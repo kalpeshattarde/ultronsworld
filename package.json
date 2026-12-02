@@ -1,0 +1,24 @@
+{
+  "name": "agents-virtual-world",
+  "version": "0.1.0",
+  "description": "Local developer tool that watches any project's AI builders as an original isometric village and fleet view.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "avw": "./bin/avw.mjs"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node bin/avw.mjs serve",
+    "demo": "node bin/avw.mjs serve --demo",
+    "test": "vitest run",
+    "format": "prettier --write \"bin/**/*.mjs\" \"src/**/*.mjs\" \"public/**/*.{js,mjs,css,html}\" \"test/**/*.ts\" \"examples/**/*.json\" \"package.json\" \"vitest.config.mts\"",
+    "format:check": "prettier --check \"bin/**/*.mjs\" \"src/**/*.mjs\" \"public/**/*.{js,mjs,css,html}\" \"test/**/*.ts\" \"examples/**/*.json\" \"package.json\" \"vitest.config.mts\""
+  },
+  "devDependencies": {
+    "prettier": "^3.10.1",
+    "vitest": "^5.1.2"
+  }
+}

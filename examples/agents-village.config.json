@@ -1,0 +1,104 @@
+{
+  "projectName": "Acme Web App",
+  "port": 4319,
+  "tasksFile": "TASKS.md",
+  "statusColumn": "Status",
+  "buildings": [
+    {
+      "id": "web",
+      "name": "Web App",
+      "about": "Browser pages and components",
+      "paths": ["src/web/"],
+      "taskPrefixes": ["UI-"],
+      "shape": "market_hall"
+    },
+    {
+      "id": "api",
+      "name": "API Service",
+      "about": "REST endpoints and auth",
+      "paths": ["src/api/"],
+      "taskPrefixes": ["API-"],
+      "shape": "engine_house"
+    },
+    {
+      "id": "vault",
+      "name": "Database",
+      "about": "Tables and migrations",
+      "paths": ["db/"],
+      "taskPrefixes": ["DB-"],
+      "shape": "vault"
+    },
+    {
+      "id": "archive",
+      "name": "Docs",
+      "about": "Guides and task tracker",
+      "paths": ["docs/", "TASKS.md", "README.md"],
+      "taskPrefixes": ["DOC-"],
+      "shape": "archive"
+    },
+    {
+      "id": "proving_ground",
+      "name": "Proving Ground",
+      "about": "Tests and checks",
+      "paths": ["tests/"],
+      "taskPrefixes": ["QA-"]
+    },
+    {
+      "id": "gatehouse",
+      "name": "Gatehouse",
+      "about": "Git and CI workflows",
+      "paths": [".github/"],
+      "taskPrefixes": ["OPS-"]
+    },
+    {
+      "id": "town_square",
+      "name": "Town Square",
+      "about": "Everything else",
+      "paths": [],
+      "taskPrefixes": []
+    }
+  ],
+  "gates": [
+    { "id": "typecheck", "name": "Typecheck", "commandPatterns": ["npm run typecheck", "tsc"] },
+    {
+      "id": "lint",
+      "name": "Lint",
+      "commandPatterns": ["npm run lint", "eslint", "prettier --check"]
+    },
+    { "id": "tests", "name": "Tests", "commandPatterns": ["vitest", "pytest", "npm test"] },
+    { "id": "build", "name": "Build", "commandPatterns": ["npm run build", "vite build"] }
+  ],
+  "commitSignatures": ["[antigravity]"],
+  "squads": [
+    {
+      "id": "api",
+      "name": "API Squad",
+      "focus": "Endpoints, validation, auth",
+      "shape": "pump_house",
+      "tone": 1
+    },
+    {
+      "id": "web",
+      "name": "Web Squad",
+      "focus": "Pages, state, accessibility",
+      "shape": "library",
+      "tone": 3
+    },
+    {
+      "id": "qa",
+      "name": "QA Squad",
+      "focus": "Unit tests, E2E checks, lint",
+      "shape": "judging_stand",
+      "tone": 5
+    },
+    {
+      "id": "ops",
+      "name": "Ops Squad",
+      "focus": "CI, builds, releases",
+      "shape": "launch_yard",
+      "tone": 8
+    }
+  ],
+  "coverageDir": "fleet/coverage",
+  "messageLog": "fleet/messages.jsonl"
+}

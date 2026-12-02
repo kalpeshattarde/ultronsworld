@@ -1,0 +1,93 @@
+// @ts-nocheck
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { HOOK_EVENTS } from "../src/hook.mjs";
+import { HOOK_COMMAND, HOOK_FILE, installHooks } from "../src/install-hooks.mjs";
+
+let dir: string;
+const file = () => path.join(dir, ".claude", "settings.local.json");
+const read = async () => JSON.parse(await readFile(file(), "utf8"));
+
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(os.tmpdir(), "avw-hooks-"));
+});
+afterEach(() => rm(dir, { recursive: true, force: true }));
+
+describe("installHooks", () => {
+  it("adds the 10 events pointing to this tool's absolute hook path, with matcher only on tool events", async () => {
+    expect(path.isAbsolute(HOOK_FILE)).toBe(true);
+    const r = await installHooks(dir);
+    expect(r.added).toHaveLength(10);
+    const s = await read();
+    expect(Object.keys(s.hooks).sort()).toEqual([...HOOK_EVENTS].sort());
+    const h = s.hooks.PreToolUse[0];
+    expect(h.matcher).toBe("*");
+    expect(h.hooks[0]).toEqual({
+      type: "command",
+      command: HOOK_COMMAND,
+      async: true,
+      timeout: 5,
+    });
+    expect(s.hooks.Stop[0].matcher).toBeUndefined();
+  });
+
+  it("is idempotent", async () => {
+    await installHooks(dir);
+    const first = await readFile(file(), "utf8");
+    const r = await installHooks(dir);
+    expect(r.added).toHaveLength(0);
+    expect(r.unchanged).toHaveLength(10);
+    expect(await readFile(file(), "utf8")).toBe(first);
+  });
+
+  it("keeps other settings and other hooks, and remove deletes only ours", async () => {
+    await mkdir(path.dirname(file()), { recursive: true });
+    const other = { matcher: "Bash", hooks: [{ type: "command", command: "echo mine" }] };
+    await writeFile(
+      file(),
+      JSON.stringify({ permissions: { allow: ["Bash(ls)"] }, hooks: { PreToolUse: [other] } }),
+    );
+    await installHooks(dir);
+    let s = await read();
+    expect(s.permissions.allow).toEqual(["Bash(ls)"]);
+    expect(s.hooks.PreToolUse[0]).toEqual(other);
+    expect(s.hooks.PreToolUse).toHaveLength(2);
+
+    const r = await installHooks(dir, { remove: true });
+    expect(r.removed).toHaveLength(10);
+    s = await read();
+    expect(s.permissions.allow).toEqual(["Bash(ls)"]);
+    expect(s.hooks).toEqual({ PreToolUse: [other] });
+  });
+
+  it("upgrades an older repo-local hook command when installing", async () => {
+    await mkdir(path.dirname(file()), { recursive: true });
+    const legacy = {
+      matcher: "*",
+      hooks: [
+        { type: "command", command: 'node "$CLAUDE_PROJECT_DIR/scripts/agent-village/hook.mjs"' },
+      ],
+    };
+    await writeFile(file(), JSON.stringify({ hooks: { PreToolUse: [legacy] } }));
+    const r = await installHooks(dir);
+    expect(r.added).toContain("PreToolUse");
+    const s = await read();
+    expect(s.hooks.PreToolUse).toHaveLength(1);
+    expect(s.hooks.PreToolUse[0].hooks[0].command).toBe(HOOK_COMMAND);
+  });
+
+  it("remove on a missing file changes nothing", async () => {
+    const r = await installHooks(dir, { remove: true });
+    expect(r.removed).toHaveLength(0);
+    await expect(readFile(file(), "utf8")).rejects.toThrow();
+  });
+
+  it("refuses to overwrite a broken settings file", async () => {
+    await mkdir(path.dirname(file()), { recursive: true });
+    await writeFile(file(), "{ not json");
+    await expect(installHooks(dir)).rejects.toThrow(/not valid JSON/);
+    expect(await readFile(file(), "utf8")).toBe("{ not json");
+  });
+});

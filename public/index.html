@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Agent Village</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="village.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="top-main">
+        <h1 id="project-title">Agent Village</h1>
+        <p id="project-subtitle" class="note">Local developer tool. Never shipped to customers.</p>
+      </div>
+      <div class="top-status">
+        <div class="tab-bar" role="tablist" aria-label="View mode">
+          <button id="tab-village" class="tab" type="button" role="tab" aria-selected="true">
+            Village
+          </button>
+          <button id="tab-fleet" class="tab" type="button" role="tab" aria-selected="false">
+            Fleet
+          </button>
+        </div>
+        <p id="conn" class="pill" role="status" aria-live="polite" data-mode="connecting">
+          Connecting
+        </p>
+        <p id="updated" class="muted"></p>
+        <button id="reconnect" class="btn" type="button">Reconnect</button>
+      </div>
+    </header>
+
+    <div id="boot-note" class="boot-note" hidden></div>
+
+    <main class="app">
+      <section id="stage" class="stage" aria-label="Village map">
+        <canvas
+          id="village"
+          class="village"
+          tabindex="0"
+          role="img"
+          aria-label="Village map. Arrow keys move between buildings. Enter shows details, Escape closes."
+        ></canvas>
+        <div id="tip" class="tip" role="tooltip" hidden>
+          <p id="tip-name" class="tip-name"></p>
+          <p id="tip-about" class="tip-about"></p>
+          <p id="tip-level"></p>
+          <p id="tip-tasks"></p>
+          <p id="tip-activity"></p>
+        </div>
+        <p class="map-help">
+          Hover or tap a building. Arrow keys move between buildings when the map has focus.
+        </p>
+      </section>
+
+      <section id="fleet-stage" class="stage" aria-label="Fleet map" hidden>
+        <canvas
+          id="fleet-canvas"
+          class="village"
+          tabindex="0"
+          role="img"
+          aria-label="Fleet squad map. Arrow keys move between squad districts. Enter shows details, Escape closes."
+        ></canvas>
+        <div id="fleet-tip" class="tip" role="tooltip" hidden>
+          <p id="fleet-tip-name" class="tip-name"></p>
+          <p id="fleet-tip-focus" class="tip-about"></p>
+          <p id="fleet-tip-members"></p>
+          <p id="fleet-tip-cov"></p>
+          <p id="fleet-tip-active"></p>
+        </div>
+        <div class="fleet-legend" aria-label="Message kinds">
+          <span class="chip tone-run">Handoff</span>
+          <span class="chip tone-warn">Question</span>
+          <span class="chip tone-ag">Answer</span>
+          <span class="chip tone-stop">Blocker</span>
+          <span class="chip tone-ok">Done</span>
+          <span class="chip tone-muted">Note</span>
+        </div>
+        <p class="map-help">Hover or tap a squad district to see focus, members, and coverage.</p>
+      </section>
+
+      <aside class="panel" aria-label="Village details">
+        <p id="sample-note" class="sample-note" hidden>
+          Sample data. The village server is not running, so this is a made-up snapshot that walks.
+        </p>
+
+        <details id="sec-builders" open>
+          <summary><h2 class="sec-title">Builders</h2></summary>
+          <ul id="builders" class="list"></ul>
+          <p id="builders-empty" class="muted" hidden>No builders seen yet.</p>
+        </details>
+
+        <details id="sec-gates" open>
+          <summary><h2 class="sec-title">Proving Ground</h2></summary>
+          <ul id="gates" class="list"></ul>
+        </details>
+
+        <details id="sec-progress" open>
+          <summary><h2 class="sec-title">Village progress</h2></summary>
+          <ul id="progress" class="list"></ul>
+        </details>
+
+        <details id="sec-squads" open hidden>
+          <summary><h2 class="sec-title">Squads</h2></summary>
+          <ul id="squads-list" class="list"></ul>
+          <p id="squads-empty" class="muted" hidden>
+            No squads configured in agents-village.config.json yet.
+          </p>
+        </details>
+
+        <details id="sec-messages" open hidden>
+          <summary><h2 class="sec-title">Fleet message board</h2></summary>
+          <ul id="fleet-messages" class="list"></ul>
+          <p id="fleet-messages-empty" class="muted" hidden>No messages yet.</p>
+        </details>
+
+        <details id="sec-git" open>
+          <summary><h2 class="sec-title">Git</h2></summary>
+          <p id="git-head" class="git-head"></p>
+          <ul id="git-recent" class="list"></ul>
+        </details>
+
+        <details id="sec-log" open>
+          <summary><h2 class="sec-title">Activity log</h2></summary>
+          <ol id="log" class="list"></ol>
+        </details>
+      </aside>
+    </main>
+
+    <script type="module" src="village.mjs" id="village-main"></script>
+    <script src="boot.js"></script>
+  </body>
+</html>

@@ -1,0 +1,364 @@
+// Config-driven state reducer for Agent Village. Pure: no I/O, no clock (callers pass `nowIso`).
+import { DEFAULT_COMMIT_SIGNATURES, DEFAULT_CONFIG } from "./config.mjs";
+import { STATE_VERSION } from "./contract.mjs";
+
+export const MAX_LOG = 40;
+export const MAX_VILLAGERS = 30;
+export const MAX_NAME = 40;
+export const BUILDING_IDLE_MS = 20_000;
+export const DONE_REMOVE_MS = 60_000;
+export const STALE_IDLE_MS = 5 * 60_000;
+export const STALE_REMOVE_MS = 30 * 60_000;
+export const COMMIT_VILLAGER_WINDOW_MS = 24 * 60 * 60_000;
+
+const FILE_TOOLS = new Set(["Read", "Edit", "Write", "MultiEdit", "NotebookEdit"]);
+const TEST_FILE_RE =
+  /\.(test|spec)\.[cm]?[jt]sx?$|_test\.(py|go|rs)$|(^|\/)(test|tests|__tests__)\//i;
+
+/**
+ * Which building a repo-relative path belongs to.
+ * Test paths / proving_ground paths match first; otherwise first matching building path wins.
+ */
+export function classifyPath(relPath, buildings = DEFAULT_CONFIG.buildings) {
+  const p = String(relPath ?? "")
+    .replace(/\\/g, "/")
+    .replace(/^\.\//, "");
+  const pg = buildings.find((b) => b.id === "proving_ground");
+  if (pg && (pg.paths.some((prefix) => p.startsWith(prefix)) || TEST_FILE_RE.test(p))) {
+    return "proving_ground";
+  }
+  for (const b of buildings) {
+    if (b.id === "proving_ground") continue;
+    if ((b.paths ?? []).some((prefix) => p.startsWith(prefix))) return b.id;
+  }
+  const fallback = buildings.find((b) => b.id === "town_square");
+  return fallback ? fallback.id : (buildings[buildings.length - 1]?.id ?? "town_square");
+}
+
+function gateNameMap(config, state) {
+  const map = new Map();
+  for (const g of config?.gates ?? []) map.set(g.id, g.name);
+  for (const g of state?.gateMeta ?? []) if (!map.has(g.id)) map.set(g.id, g.name);
+  return map;
+}
+
+/** Create an initial empty VillageState from config. */
+export function createVillage({
+  demo = false,
+  nowIso = new Date(0).toISOString(),
+  config = DEFAULT_CONFIG,
+} = {}) {
+  const buildings = config?.buildings ?? DEFAULT_CONFIG.buildings;
+  const gates = config?.gates ?? DEFAULT_CONFIG.gates;
+  const commitSigs = config?.commitSignatures ?? DEFAULT_COMMIT_SIGNATURES;
+  return {
+    version: STATE_VERSION,
+    projectName: config?.projectName ?? DEFAULT_CONFIG.projectName,
+    updatedAt: nowIso,
+    demo,
+    buildings: buildings.map((b) => ({
+      id: b.id,
+      name: b.name,
+      about: b.about ?? "",
+      shape: b.shape ?? b.id,
+      active: false,
+      lastActivityAt: null,
+      tasks: { done: 0, review: 0, inProgress: 0, todo: 0 },
+    })),
+    villagers: [],
+    gates: Object.fromEntries(gates.map((g) => [g.id, { status: "unknown", at: null }])),
+    gateMeta: gates.map((g) => ({ id: g.id, name: g.name })),
+    commitLabels: Object.fromEntries(commitSigs.map((s) => [s.id, s.name])),
+    git: { branch: null, ahead: 0, behind: 0, recent: [] },
+    log: [],
+  };
+}
+
+const baseName = (p) => String(p).split("/").pop() || String(p);
+const capName = (s) => String(s).slice(0, MAX_NAME);
+
+function addLog(state, at, who, text) {
+  state.log.unshift({ at, who: capName(who), text: text.slice(0, 120) });
+  if (state.log.length > MAX_LOG) state.log.length = MAX_LOG;
+}
+
+function touchBuilding(state, id, at) {
+  const b = state.buildings.find((x) => x.id === id);
+  if (b) {
+    b.active = true;
+    b.lastActivityAt = at;
+  }
+}
+
+const isCommitVillager = (v) => v.role === "antigravity" || v.role === "commit";
+
+function enforceVillagerCap(state) {
+  while (state.villagers.length > MAX_VILLAGERS) {
+    const removable = state.villagers.filter((v) => !isCommitVillager(v));
+    const pool = removable.length ? removable : state.villagers;
+    const done = pool.filter((v) => v.status === "done");
+    const from = done.length ? done : pool;
+    const oldest = from.reduce((a, b) => (a.lastSeenAt <= b.lastSeenAt ? a : b));
+    state.villagers.splice(state.villagers.indexOf(oldest), 1);
+  }
+}
+
+function fallbackBuildingId(state) {
+  return (
+    state.buildings.find((b) => b.id === "town_square")?.id ??
+    state.buildings[0]?.id ??
+    "town_square"
+  );
+}
+
+function villagerFor(state, ev, nowIso) {
+  const session = ev.session || "x";
+  const isSub = typeof ev.agentId === "string" && ev.agentId.length > 0;
+  const id = isSub ? `sub:${session}:${ev.agentId}` : `lead:${session}`;
+  let v = state.villagers.find((x) => x.id === id);
+  if (!v) {
+    const agentType = isSub && ev.agentType ? ev.agentType : null;
+    v = {
+      id,
+      name: isSub ? capName(agentType ?? "Helper") : "Claude Code",
+      role: isSub ? "subagent" : "lead",
+      agentType,
+      at: fallbackBuildingId(state),
+      activity: isSub ? "Just arrived" : "Getting started",
+      status: "working",
+      lastSeenAt: nowIso,
+    };
+    state.villagers.push(v);
+    enforceVillagerCap(state);
+  }
+  v.lastSeenAt = nowIso;
+  if (v.status === "idle") v.status = "working";
+  return v;
+}
+
+const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+
+/**
+ * Apply one sanitised hook event. Returns a new state; the input is not changed.
+ */
+export function applyEvent(prev, ev, nowIso, config = DEFAULT_CONFIG) {
+  const state = structuredClone(prev);
+  state.updatedAt = nowIso;
+  if (!ev || typeof ev !== "object") return state;
+  const kind = ev.event;
+  const names = gateNameMap(config, state);
+
+  if (kind === "SessionEnd") {
+    const session = ev.session || "x";
+    const leadId = `lead:${session}`;
+    const lead = state.villagers.find((v) => v.id === leadId);
+    state.villagers = state.villagers.filter(
+      (v) => v.id !== leadId && !v.id.startsWith(`sub:${session}:`),
+    );
+    if (lead) addLog(state, nowIso, lead.name, `${lead.name} finished the session`);
+    return state;
+  }
+
+  const v = villagerFor(state, ev, nowIso);
+  const isSub = v.role === "subagent";
+
+  switch (kind) {
+    case "SessionStart":
+      v.status = "working";
+      v.activity = "Getting started";
+      addLog(state, nowIso, v.name, `${v.name} arrived in the village`);
+      break;
+    case "SubagentStart":
+      v.status = "working";
+      v.at = fallbackBuildingId(state);
+      v.activity = "Just arrived";
+      addLog(state, nowIso, v.name, `${v.name} joined to help`);
+      break;
+    case "SubagentStop":
+      v.status = "done";
+      v.activity = "Finished";
+      addLog(state, nowIso, v.name, `${v.name} finished`);
+      break;
+    case "UserPromptSubmit":
+      if (!isSub) {
+        v.status = "working";
+        v.activity = "Thinking about your request";
+      }
+      break;
+    case "Stop":
+      if (!isSub) {
+        v.status = "waiting";
+        v.activity = "Waiting for you";
+      }
+      break;
+    case "PreCompact":
+      v.activity = "Tidying up notes";
+      break;
+    case "PreToolUse":
+      onPreTool(state, v, ev, nowIso, config, names);
+      break;
+    case "PostToolUse":
+    case "PostToolUseFailure": {
+      const cat = ev.bash?.category;
+      if (ev.tool === "Bash" && cat && Object.hasOwn(state.gates, cat)) {
+        const ok = kind === "PostToolUse";
+        state.gates[cat] = { status: ok ? "pass" : "fail", at: nowIso };
+        const gateLabel = names.get(cat) ?? cat;
+        addLog(state, nowIso, v.name, `${gateLabel} ${ok ? "passed" : "failed"}`);
+        touchBuilding(state, "proving_ground", nowIso);
+      }
+      break;
+    }
+    default:
+      break;
+  }
+  return state;
+}
+
+function onPreTool(state, v, ev, nowIso, config, names) {
+  const tool = typeof ev.tool === "string" ? ev.tool : "";
+  const buildings = config?.buildings ?? DEFAULT_CONFIG.buildings;
+  if (FILE_TOOLS.has(tool)) {
+    const rel = typeof ev.path === "string" ? ev.path : "";
+    const outside = rel === "(outside repo)" || !rel;
+    const at = outside ? fallbackBuildingId(state) : classifyPath(rel, buildings);
+    const reading = tool === "Read";
+    const file = outside ? "a file outside the repo" : baseName(rel);
+    v.at = at;
+    v.activity = `${reading ? "Reading" : "Editing"} ${file}`;
+    touchBuilding(state, at, nowIso);
+    addLog(state, nowIso, v.name, `${v.name} is ${lower(v.activity)}`);
+    return;
+  }
+  if (tool === "Bash") {
+    const cat = ev.bash?.category ?? "other";
+    if (Object.hasOwn(state.gates, cat)) {
+      const gateLabel = names.get(cat) ?? cat;
+      v.at = state.buildings.some((b) => b.id === "proving_ground")
+        ? "proving_ground"
+        : fallbackBuildingId(state);
+      v.activity = `Running ${lower(gateLabel)}`;
+      state.gates[cat] = { status: "running", at: nowIso };
+      touchBuilding(state, v.at, nowIso);
+    } else if (cat === "git_commit" || cat === "git_push") {
+      v.at = state.buildings.some((b) => b.id === "gatehouse")
+        ? "gatehouse"
+        : fallbackBuildingId(state);
+      v.activity = cat === "git_commit" ? "Committing changes" : "Pushing changes";
+      touchBuilding(state, v.at, nowIso);
+    } else if (cat === "git_other") {
+      v.activity = "Checking git";
+    } else {
+      v.activity = "Running a command";
+    }
+    addLog(state, nowIso, v.name, `${v.name} is ${lower(v.activity)}`);
+    return;
+  }
+  if (tool === "Grep" || tool === "Glob") {
+    v.activity = "Searching the code";
+    return;
+  }
+  v.activity = tool === "Task" || tool === "Agent" ? "Handing out work" : "Working";
+}
+
+/**
+ * Time-based clean-up: buildings go quiet after 20 s, finished helpers leave after 60 s,
+ * silent villagers go idle after 5 minutes and are dropped after 30 minutes.
+ */
+export function prune(prev, nowIso) {
+  const state = structuredClone(prev);
+  const now = Date.parse(nowIso);
+  for (const b of state.buildings) {
+    if (b.active && (!b.lastActivityAt || now - Date.parse(b.lastActivityAt) > BUILDING_IDLE_MS))
+      b.active = false;
+  }
+  state.villagers = state.villagers.filter((v) => {
+    if (isCommitVillager(v)) return true;
+    const age = now - Date.parse(v.lastSeenAt);
+    if (v.status === "done") return age <= DONE_REMOVE_MS;
+    return age <= STALE_REMOVE_MS;
+  });
+  for (const v of state.villagers) {
+    if (
+      !isCommitVillager(v) &&
+      v.status === "working" &&
+      now - Date.parse(v.lastSeenAt) > STALE_IDLE_MS
+    )
+      v.status = "idle";
+  }
+  return state;
+}
+
+/**
+ * Merge repo-scan results: task counts, git info, and commit-signature villagers (e.g. Antigravity).
+ */
+export function applyRepoScan(
+  prev,
+  scan,
+  nowIso = new Date().toISOString(),
+  config = DEFAULT_CONFIG,
+) {
+  const state = structuredClone(prev);
+  for (const b of state.buildings) {
+    const t = scan.tasks?.[b.id];
+    if (t) {
+      b.tasks = {
+        done: t.done | 0,
+        review: t.review | 0,
+        inProgress: t.inProgress | 0,
+        todo: t.todo | 0,
+      };
+    }
+  }
+  state.git = {
+    branch: scan.branch ?? null,
+    ahead: scan.ahead | 0,
+    behind: scan.behind | 0,
+    recent: (scan.recent ?? []).slice(0, 20),
+  };
+
+  const sigs = (config?.commitSignatures ?? DEFAULT_COMMIT_SIGNATURES).filter((s) => s.villager);
+  const now = Date.parse(nowIso);
+  const gatehouseId = state.buildings.some((b) => b.id === "gatehouse")
+    ? "gatehouse"
+    : fallbackBuildingId(state);
+
+  for (const sig of sigs) {
+    const villagerId = sig.id === "antigravity" ? "ag:1" : `sig:${sig.id}`;
+    const role = sig.id === "antigravity" ? "antigravity" : "commit";
+    const latest = state.git.recent.find((r) => r.by === sig.id);
+    const iso =
+      scan.newestBySignature?.[sig.id] ??
+      (sig.id === "antigravity" ? scan.newestAntigravityAt : null);
+    const when = iso ? Date.parse(iso) : NaN;
+    let existing = state.villagers.find((v) => v.id === villagerId);
+    const fresh = latest && Number.isFinite(when) && now - when <= COMMIT_VILLAGER_WINDOW_MS;
+
+    if (fresh) {
+      if (!existing) {
+        existing = {
+          id: villagerId,
+          name: sig.name,
+          role,
+          agentType: null,
+          at: gatehouseId,
+          activity: "",
+          status: "idle",
+          lastSeenAt: nowIso,
+        };
+        state.villagers.push(existing);
+      }
+      existing.name = sig.name;
+      existing.at = gatehouseId;
+      const cleaned = latest.subject.split(sig.pattern).join(" ").replace(/\s+/g, " ").trim();
+      existing.activity = `Committed: ${cleaned}`.slice(0, 100);
+      existing.status = now - when <= 10 * 60_000 ? "working" : "waiting";
+      existing.lastSeenAt = new Date(when).toISOString();
+    } else if (existing) {
+      existing.status = "idle";
+    }
+  }
+
+  enforceVillagerCap(state);
+  return state;
+}
