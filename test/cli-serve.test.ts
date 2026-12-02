@@ -95,6 +95,33 @@ describe("avw CLI end-to-end against a temp sample project", () => {
 
     const html = await (await fetch(`http://127.0.0.1:${port}/`)).text();
     expect(html).toContain("tab-fleet");
+    expect(html).toContain("btn-fullscreen");
+    expect(html).toContain("btn-theme");
+
+    // Send a live event from another AI tool via `avw emit`
+    await execFileAsync(process.execPath, [
+      BIN,
+      "emit",
+      "--project",
+      dir,
+      "--port",
+      String(port),
+      "--provider",
+      "chatgpt",
+      "--event",
+      "PreToolUse",
+      "--tool",
+      "Edit",
+      "--path",
+      "src/api/auth.ts",
+    ]);
+    const afterEmit: any = await (await fetch(`http://127.0.0.1:${port}/state`)).json();
+    expect(afterEmit.villagers.some((v: any) => v.role === "chatgpt" && v.at === "api")).toBe(true);
+
+    // Verify `avw prompt` outputs an auto-start prompt
+    const pr = await execFileAsync(process.execPath, [BIN, "prompt", "--project", dir]);
+    expect(pr.stdout).toContain("Auto-start prompt");
+    expect(pr.stdout).toContain("ensure");
 
     // Cleanly remove hooks
     const rem = await execFileAsync(process.execPath, [BIN, "hooks", "remove", "--project", dir]);

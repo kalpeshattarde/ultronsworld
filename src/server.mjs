@@ -62,7 +62,7 @@ const clean = (v, max, re) =>
   typeof v === "string" && v.length > 0 ? v.replace(re, "").slice(0, max) : undefined;
 
 /**
- * Validate a posted hook event and strip all unknown fields.
+ * Validate a posted hook or agent event and strip all unknown fields.
  * @param {any} body
  * @param {Array<{ id: string }>} [gates]
  * @returns {Record<string, any> | null}
@@ -74,6 +74,10 @@ export function validateEvent(body, gates = DEFAULT_GATES) {
   if (!session) return null;
   /** @type {Record<string, any>} */
   const ev = { v: 1, event: body.event, session };
+  const provider = clean(String(body.provider ?? "").toLowerCase(), 32, /[^a-z0-9_-]/g);
+  if (provider) ev.provider = provider;
+  const name = clean(body.name, 40, /[^A-Za-z0-9 _.-]/g)?.trim();
+  if (name) ev.name = name;
   const agentId = clean(body.agentId, 80, /[^A-Za-z0-9_.:-]/g);
   if (agentId) ev.agentId = agentId;
   const agentType = clean(body.agentType, 80, /[^A-Za-z0-9_.-]/g);

@@ -1,4 +1,5 @@
 // Config-driven state reducer for Agent Village. Pure: no I/O, no clock (callers pass `nowIso`).
+// Supports all AI builders (Claude Code, ChatGPT/Codex, Gemini, Antigravity, Cursor, Copilot, Aider, Local LLM).
 import { DEFAULT_COMMIT_SIGNATURES, DEFAULT_CONFIG } from "./config.mjs";
 import { STATE_VERSION } from "./contract.mjs";
 
@@ -14,6 +15,23 @@ export const COMMIT_VILLAGER_WINDOW_MS = 24 * 60 * 60_000;
 const FILE_TOOLS = new Set(["Read", "Edit", "Write", "MultiEdit", "NotebookEdit"]);
 const TEST_FILE_RE =
   /\.(test|spec)\.[cm]?[jt]sx?$|_test\.(py|go|rs)$|(^|\/)(test|tests|__tests__)\//i;
+
+const PROVIDER_META = {
+  claude: { role: "lead", name: "Claude Code" },
+  "claude-code": { role: "lead", name: "Claude Code" },
+  lead: { role: "lead", name: "Claude Code" },
+  chatgpt: { role: "chatgpt", name: "ChatGPT / Codex" },
+  codex: { role: "chatgpt", name: "ChatGPT / Codex" },
+  openai: { role: "chatgpt", name: "ChatGPT / Codex" },
+  gemini: { role: "gemini", name: "Gemini" },
+  antigravity: { role: "antigravity", name: "Antigravity" },
+  cursor: { role: "cursor", name: "Cursor" },
+  copilot: { role: "copilot", name: "Copilot" },
+  aider: { role: "aider", name: "Aider" },
+  local: { role: "local", name: "Local LLM" },
+  ollama: { role: "local", name: "Local LLM" },
+  lmstudio: { role: "local", name: "Local LLM" },
+};
 
 /**
  * Which building a repo-relative path belongs to.
@@ -90,7 +108,8 @@ function touchBuilding(state, id, at) {
   }
 }
 
-const isCommitVillager = (v) => v.role === "antigravity" || v.role === "commit";
+const isCommitVillager = (v) =>
+  v.role === "antigravity" || v.role === "commit" || v.id.startsWith("sig:") || v.id === "ag:1";
 
 function enforceVillagerCap(state) {
   while (state.villagers.length > MAX_VILLAGERS) {
@@ -114,14 +133,26 @@ function fallbackBuildingId(state) {
 function villagerFor(state, ev, nowIso) {
   const session = ev.session || "x";
   const isSub = typeof ev.agentId === "string" && ev.agentId.length > 0;
-  const id = isSub ? `sub:${session}:${ev.agentId}` : `lead:${session}`;
+  const provKey = typeof ev.provider === "string" ? ev.provider.toLowerCase() : "";
+  const prov = PROVIDER_META[provKey];
+  const id = isSub
+    ? `sub:${session}:${ev.agentId}`
+    : provKey && provKey !== "claude" && provKey !== "claude-code" && provKey !== "lead"
+      ? `agent:${provKey}:${session}`
+      : `lead:${session}`;
+
   let v = state.villagers.find((x) => x.id === id);
   if (!v) {
     const agentType = isSub && ev.agentType ? ev.agentType : null;
+    const role = isSub ? "subagent" : prov ? prov.role : provKey || "lead";
+    const defaultName = isSub
+      ? capName(agentType ?? "Helper")
+      : capName(ev.name || prov?.name || (provKey ? provKey : "Claude Code"));
     v = {
       id,
-      name: isSub ? capName(agentType ?? "Helper") : "Claude Code",
-      role: isSub ? "subagent" : "lead",
+      name: defaultName,
+      role,
+      provider: provKey || (isSub ? "subagent" : "claude"),
       agentType,
       at: fallbackBuildingId(state),
       activity: isSub ? "Just arrived" : "Getting started",
@@ -130,6 +161,8 @@ function villagerFor(state, ev, nowIso) {
     };
     state.villagers.push(v);
     enforceVillagerCap(state);
+  } else if (ev.name) {
+    v.name = capName(ev.name);
   }
   v.lastSeenAt = nowIso;
   if (v.status === "idle") v.status = "working";
@@ -138,9 +171,7 @@ function villagerFor(state, ev, nowIso) {
 
 const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 
-/**
- * Apply one sanitised hook event. Returns a new state; the input is not changed.
- */
+/** Apply one sanitised hook or live builder event. Returns a new state. */
 export function applyEvent(prev, ev, nowIso, config = DEFAULT_CONFIG) {
   const state = structuredClone(prev);
   state.updatedAt = nowIso;
@@ -150,10 +181,14 @@ export function applyEvent(prev, ev, nowIso, config = DEFAULT_CONFIG) {
 
   if (kind === "SessionEnd") {
     const session = ev.session || "x";
-    const leadId = `lead:${session}`;
-    const lead = state.villagers.find((v) => v.id === leadId);
+    const provKey = typeof ev.provider === "string" ? ev.provider.toLowerCase() : "";
+    const mainId =
+      provKey && provKey !== "claude" && provKey !== "claude-code" && provKey !== "lead"
+        ? `agent:${provKey}:${session}`
+        : `lead:${session}`;
+    const lead = state.villagers.find((v) => v.id === mainId);
     state.villagers = state.villagers.filter(
-      (v) => v.id !== leadId && !v.id.startsWith(`sub:${session}:`),
+      (v) => v.id !== mainId && !v.id.startsWith(`sub:${session}:`),
     );
     if (lead) addLog(state, nowIso, lead.name, `${lead.name} finished the session`);
     return state;
@@ -261,10 +296,6 @@ function onPreTool(state, v, ev, nowIso, config, names) {
   v.activity = tool === "Task" || tool === "Agent" ? "Handing out work" : "Working";
 }
 
-/**
- * Time-based clean-up: buildings go quiet after 20 s, finished helpers leave after 60 s,
- * silent villagers go idle after 5 minutes and are dropped after 30 minutes.
- */
 export function prune(prev, nowIso) {
   const state = structuredClone(prev);
   const now = Date.parse(nowIso);
@@ -289,8 +320,14 @@ export function prune(prev, nowIso) {
   return state;
 }
 
+function signatureRole(sigId) {
+  if (sigId === "antigravity") return "antigravity";
+  if (PROVIDER_META[sigId]) return PROVIDER_META[sigId].role;
+  return "commit";
+}
+
 /**
- * Merge repo-scan results: task counts, git info, and commit-signature villagers (e.g. Antigravity).
+ * Merge repo-scan results: task counts, git info, commit-signature villagers, and live dirty-file highlights.
  */
 export function applyRepoScan(
   prev,
@@ -310,6 +347,9 @@ export function applyRepoScan(
       };
     }
   }
+  for (const buildingId of scan.activeBuildings ?? []) {
+    touchBuilding(state, buildingId, nowIso);
+  }
   state.git = {
     branch: scan.branch ?? null,
     ahead: scan.ahead | 0,
@@ -325,7 +365,7 @@ export function applyRepoScan(
 
   for (const sig of sigs) {
     const villagerId = sig.id === "antigravity" ? "ag:1" : `sig:${sig.id}`;
-    const role = sig.id === "antigravity" ? "antigravity" : "commit";
+    const role = signatureRole(sig.id);
     const latest = state.git.recent.find((r) => r.by === sig.id);
     const iso =
       scan.newestBySignature?.[sig.id] ??
@@ -340,6 +380,7 @@ export function applyRepoScan(
           id: villagerId,
           name: sig.name,
           role,
+          provider: sig.id,
           agentType: null,
           at: gatehouseId,
           activity: "",
@@ -349,8 +390,13 @@ export function applyRepoScan(
         state.villagers.push(existing);
       }
       existing.name = sig.name;
+      existing.role = role;
       existing.at = gatehouseId;
-      const cleaned = latest.subject.split(sig.pattern).join(" ").replace(/\s+/g, " ").trim();
+      let cleaned = latest.subject;
+      for (const pat of sig.patterns ?? [sig.pattern]) {
+        cleaned = cleaned.split(pat).join(" ");
+      }
+      cleaned = cleaned.replace(/\s+/g, " ").trim();
       existing.activity = `Committed: ${cleaned}`.slice(0, 100);
       existing.status = now - when <= 10 * 60_000 ? "working" : "waiting";
       existing.lastSeenAt = new Date(when).toISOString();

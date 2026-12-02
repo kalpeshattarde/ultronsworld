@@ -153,6 +153,24 @@ export const DEFAULT_GATES = Object.freeze([
 export const DEFAULT_COMMIT_SIGNATURES = Object.freeze([
   { id: "claude-code", name: "Claude Code", pattern: "[claude-code]", villager: false },
   { id: "antigravity", name: "Antigravity", pattern: "[antigravity]", villager: true },
+  {
+    id: "chatgpt",
+    name: "ChatGPT / Codex",
+    pattern: "[codex]",
+    patterns: ["[codex]", "[chatgpt]"],
+    villager: true,
+  },
+  { id: "gemini", name: "Gemini", pattern: "[gemini]", villager: true },
+  { id: "cursor", name: "Cursor", pattern: "[cursor]", villager: true },
+  { id: "copilot", name: "Copilot", pattern: "[copilot]", villager: true },
+  { id: "aider", name: "Aider", pattern: "[aider]", villager: true },
+  {
+    id: "local",
+    name: "Local LLM",
+    pattern: "[local]",
+    patterns: ["[local]", "[ollama]"],
+    villager: true,
+  },
 ]);
 
 export const DEFAULT_CONFIG = Object.freeze({

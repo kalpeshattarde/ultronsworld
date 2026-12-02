@@ -8,6 +8,7 @@ import { HOOK_EVENTS } from "./hook.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const HOOK_FILE = path.resolve(HERE, "hook.mjs").split(path.sep).join("/");
 export const HOOK_COMMAND = `node "${HOOK_FILE}"`;
+export const HOOK_COMMAND_AUTOSTART = `node "${HOOK_FILE}" --autostart`;
 const LEGACY_MARKERS = [HOOK_FILE, "agents-virtual-world/src/hook.mjs", "agent-village/hook.mjs"];
 const TOOL_EVENTS = new Set(["PreToolUse", "PostToolUse", "PostToolUseFailure"]);
 
@@ -20,12 +21,15 @@ function isOurs(h) {
 /**
  * Install or remove hooks in `<projectRoot>/.claude/settings.local.json`.
  * @param {string} projectRoot
- * @param {{ remove?: boolean, hookCommand?: string }} [opts]
- * @returns {Promise<{ file: string, hookCommand: string, added: string[], removed: string[], unchanged: string[] }>}
+ * @param {{ remove?: boolean, autostart?: boolean, hookCommand?: string }} [opts]
  */
 export async function installHooks(
   projectRoot,
-  { remove = false, hookCommand = HOOK_COMMAND } = {},
+  {
+    remove = false,
+    autostart = false,
+    hookCommand = autostart ? HOOK_COMMAND_AUTOSTART : HOOK_COMMAND,
+  } = {},
 ) {
   const file = path.join(path.resolve(projectRoot), ".claude", "settings.local.json");
   let settings = {};
@@ -66,7 +70,6 @@ export async function installHooks(
     } else if (hasExact) {
       unchanged.push(event);
     } else {
-      // Replace any older hook path (e.g. legacy repo-local hook) with the current absolute path.
       const cleaned = hasOurs
         ? groups
             .map((g) => ({

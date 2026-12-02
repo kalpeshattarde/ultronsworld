@@ -11,6 +11,7 @@ import {
   commitByLabel,
   formatAgo,
   gateRows,
+  providerRoleLabel,
   sortLog,
   statusView,
   taskSummary,
@@ -48,7 +49,7 @@ function renderBuilders(doc, state, now) {
     const head = el("div", "row-head");
     head.append(el("span", "row-name", truncate(v.name, 48)), chip(status.token, status.label));
     const where = buildings.get(v.at)?.name ?? v.at;
-    const role = v.role === "lead" ? "Lead builder" : v.role === "subagent" ? "Subagent" : v.name;
+    const role = providerRoleLabel(v);
     const meta = el(
       "p",
       "row-meta",

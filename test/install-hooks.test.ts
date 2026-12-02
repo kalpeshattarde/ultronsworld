@@ -4,7 +4,12 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { HOOK_EVENTS } from "../src/hook.mjs";
-import { HOOK_COMMAND, HOOK_FILE, installHooks } from "../src/install-hooks.mjs";
+import {
+  HOOK_COMMAND,
+  HOOK_COMMAND_AUTOSTART,
+  HOOK_FILE,
+  installHooks,
+} from "../src/install-hooks.mjs";
 
 let dir: string;
 const file = () => path.join(dir, ".claude", "settings.local.json");
@@ -89,5 +94,12 @@ describe("installHooks", () => {
     await writeFile(file(), "{ not json");
     await expect(installHooks(dir)).rejects.toThrow(/not valid JSON/);
     expect(await readFile(file(), "utf8")).toBe("{ not json");
+  });
+
+  it("supports --autostart option for SessionStart backend launch", async () => {
+    const r = await installHooks(dir, { autostart: true });
+    expect(r.added).toHaveLength(10);
+    const s = await read();
+    expect(s.hooks.SessionStart[0].hooks[0].command).toBe(HOOK_COMMAND_AUTOSTART);
   });
 });

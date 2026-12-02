@@ -17,9 +17,11 @@ import {
   gateRows,
   gateView,
   labelForConnection,
+  providerRoleLabel,
   sortLog,
   statusView,
   taskSummary,
+  topicForVillager,
   truncate,
   villagerTargets,
 } from "../public/render-model.mjs";
@@ -188,6 +190,18 @@ describe("formatAgo and small helpers", () => {
     expect(truncate("long-agent-name-here", 10)).toHaveLength(10);
     expect(labelForConnection("live", true)).toBe("Live demo");
     expect(statusView("waiting")).toMatchObject({ label: "Waiting", token: "warn" });
+  });
+
+  it("maps agent roles and topics to engineering animations", () => {
+    expect(providerRoleLabel({ role: "chatgpt" })).toBe("ChatGPT / Codex");
+    expect(providerRoleLabel({ role: "local" })).toBe("Local LLM");
+    expect(topicForVillager({ agentType: "security-auditor" })).toBe("security");
+    expect(topicForVillager({ agentType: "ui-designer" })).toBe("designer");
+    expect(topicForVillager({ agentType: "qa-tester" })).toBe("tester");
+    expect(topicForVillager({ agentType: "backend-mechanic" })).toBe("mechanic");
+    expect(topicForVillager({ agentType: "prompt-engineer", at: "town_square" })).toBe("ai");
+    expect(topicForVillager({ at: "gatehouse", activity: "Committing changes" })).toBe("devops");
+    expect(topicForVillager({ at: "archive", activity: "Reading guide.md" })).toBe("writer");
   });
 
   it("sorts the log newest first and drops unreadable entries", () => {

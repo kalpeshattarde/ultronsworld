@@ -1,4 +1,4 @@
-// Agent Village browser entry point: connects to GET /state + SSE /stream and drives Village & Fleet views.
+// Agent Village browser controller: Day/Night theme, Full-Screen Village mode, Village & Fleet canvases, SSE.
 import { TILES, WORLD, cssToWorld, layoutTiles, resolveBuildingId } from "./layout.mjs";
 import { buildingAt, buildingCentre, drawScene, readPalette, worldToCss } from "./scene.mjs";
 import {
@@ -21,6 +21,7 @@ import {
   labelForConnection,
   statusView,
   taskSummary,
+  topicForVillager,
   villagerTargets,
 } from "./render-model.mjs";
 
@@ -28,20 +29,39 @@ const SAMPLE_EVERY_MS = 4000;
 const STATE_RETRY_MS = 5000;
 const CLOCK_EVERY_MS = 10000;
 const MAX_BACKOFF_MS = 10000;
+const AMBIENT_FPS_MS = 80;
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const forcedSample = params.get("sample") === "1";
 const initialView =
   params.get("view") === "fleet" || location.hash === "#fleet" ? "fleet" : "village";
+const initialFullscreen = params.get("fullscreen") === "1";
 const reducedQuery = matchMedia("(prefers-reduced-motion: reduce)");
 const reduced = () => reducedQuery.matches;
 
+function readInitialTheme() {
+  const param = params.get("theme");
+  if (param === "night" || param === "day") return param;
+  try {
+    const saved = localStorage.getItem("avw-theme");
+    if (saved === "night" || saved === "day") return saved;
+  } catch {
+    /* ignore storage block */
+  }
+  return "day";
+}
+
 const els = {
   title: $("project-title"),
-  subtitle: $("project-subtitle"),
   tabVillage: $("tab-village"),
   tabFleet: $("tab-fleet"),
+  btnTheme: $("btn-theme"),
+  btnFullscreen: $("btn-fullscreen"),
+  fsHud: $("fs-hud"),
+  fsView: $("fs-view"),
+  fsTheme: $("fs-theme"),
+  btnExitFs: $("btn-exit-fs"),
   stage: $("stage"),
   canvas: $("village"),
   tip: $("tip"),
@@ -58,6 +78,10 @@ const els = {
   fleetTipMembers: $("fleet-tip-members"),
   fleetTipCov: $("fleet-tip-cov"),
   fleetTipActive: $("fleet-tip-active"),
+  autostartBox: $("autostart-box"),
+  copyCmd: $("copy-cmd"),
+  copyPrompt: $("copy-prompt"),
+  copyStatus: $("copy-status"),
   secBuilders: $("sec-builders"),
   secGates: $("sec-gates"),
   secProgress: $("sec-progress"),
@@ -74,6 +98,8 @@ const fleetCtx = els.fleetCanvas.getContext("2d");
 
 const model = {
   view: initialView,
+  theme: readInitialTheme(),
+  fullscreen: initialFullscreen,
   state: null,
   mode: "connecting",
   names: {},
@@ -99,6 +125,7 @@ const fleetMotion = createFleetMotion();
 
 let contract = null;
 let drawHandle = 0;
+let lastAmbientDraw = 0;
 let stream = null;
 let streamRetry = 0;
 let retryDelay = 1000;
@@ -135,11 +162,48 @@ function activeSquadList(state = model.state) {
   return model.squads;
 }
 
+function applyTheme(nextTheme) {
+  model.theme = nextTheme === "night" ? "night" : "day";
+  if (model.theme === "night") {
+    document.documentElement.dataset.theme = "night";
+  } else {
+    delete document.documentElement.dataset.theme;
+  }
+  const isNight = model.theme === "night";
+  const label = isNight ? "Day mode" : "Night mode";
+  els.btnTheme.textContent = label;
+  els.btnTheme.setAttribute("aria-pressed", String(isNight));
+  els.fsTheme.textContent = label;
+  model.palette = null;
+  model.fleetPalette = null;
+  try {
+    localStorage.setItem("avw-theme", model.theme);
+  } catch {
+    /* ignore */
+  }
+  requestDraw();
+}
+
+function setFullscreen(next) {
+  model.fullscreen = Boolean(next);
+  if (model.fullscreen) {
+    document.body.dataset.fullscreen = "true";
+  } else {
+    delete document.body.dataset.fullscreen;
+  }
+  els.fsHud.hidden = !model.fullscreen;
+  els.btnFullscreen.setAttribute("aria-pressed", String(model.fullscreen));
+  els.fsView.textContent = model.view === "fleet" ? "Village" : "Fleet";
+  resize();
+  requestDraw();
+}
+
 function setView(nextView) {
   model.view = nextView === "fleet" ? "fleet" : "village";
   const isFleet = model.view === "fleet";
   els.tabVillage.setAttribute("aria-selected", String(!isFleet));
   els.tabFleet.setAttribute("aria-selected", String(isFleet));
+  els.fsView.textContent = isFleet ? "Village" : "Fleet";
   els.stage.hidden = isFleet;
   els.fleetStage.hidden = !isFleet;
   els.secBuilders.hidden = isFleet;
@@ -160,6 +224,7 @@ function setMode(mode) {
   els.conn.textContent = labelForConnection(mode, demo);
   els.conn.dataset.mode = mode;
   els.sampleNote.hidden = !(mode === "sample" || demo);
+  els.autostartBox.hidden = !(mode === "sample" || demo || mode === "unavailable");
   els.sampleNote.textContent =
     mode === "sample"
       ? "Sample data. The village server is not running, so this is a made-up snapshot that walks."
@@ -268,7 +333,7 @@ function openStream() {
       applyState(json);
       if (model.mode !== "live") setMode("live");
     } catch {
-      /* ignore bad frame */
+      /* ignore */
     }
   });
   source.addEventListener("error", () => {
@@ -316,11 +381,32 @@ function requestDraw() {
   if (!drawHandle) drawHandle = requestAnimationFrame(onFrame);
 }
 
+function needsAmbientLoop() {
+  if (reduced()) return false;
+  if (model.view === "village") {
+    const hasWorking = (model.state?.villagers ?? []).some((v) => v.status === "working");
+    const hasActive = (model.state?.buildings ?? []).some((b) => b.active);
+    return hasWorking || hasActive || model.theme === "night";
+  }
+  return fleetMotion.busy(Date.now());
+}
+
 function onFrame(now) {
   drawHandle = 0;
   if (model.view === "fleet") drawFleet(now);
   else draw(now);
-  if (motion.busy(now) || fleetMotion.busy(Date.now())) requestDraw();
+  lastAmbientDraw = now;
+  if (motion.busy(now) || fleetMotion.busy(Date.now()) || needsAmbientLoop()) {
+    drawHandle = requestAnimationFrame((nextNow) => {
+      if (motion.busy(nextNow) || fleetMotion.busy(Date.now())) {
+        onFrame(nextNow);
+      } else if (nextNow - lastAmbientDraw >= AMBIENT_FPS_MS) {
+        onFrame(nextNow);
+      } else {
+        requestDraw();
+      }
+    });
+  }
 }
 
 function resize() {
@@ -382,6 +468,9 @@ function draw(now) {
       id: String(v.id),
       name: v.name,
       role: v.role,
+      provider: v.provider,
+      agentType: v.agentType,
+      topic: topicForVillager(v),
       activity: v.activity,
       status: statusView(v.status).status,
       col: pos.col,
@@ -515,6 +604,15 @@ function pointToDistrict(event) {
   return districtAt(pt.x, pt.y, model.fleetLayout.tiles);
 }
 
+async function copyText(text, label) {
+  try {
+    await navigator.clipboard.writeText(text);
+    els.copyStatus.textContent = `${label} copied.`;
+  } catch {
+    els.copyStatus.textContent = text;
+  }
+}
+
 function setupCanvases() {
   els.canvas.addEventListener("pointermove", (event) => {
     if (event.pointerType !== "mouse" || model.pinnedId) return;
@@ -629,6 +727,7 @@ function setupCanvases() {
 }
 
 async function main() {
+  applyTheme(model.theme);
   contract = await loadContract();
   if (contract) {
     model.names = Object.fromEntries((contract.GATES ?? []).map((g) => [g.id, g.name]));
@@ -639,8 +738,36 @@ async function main() {
   }
   els.tabVillage.addEventListener("click", () => setView("village"));
   els.tabFleet.addEventListener("click", () => setView("fleet"));
+  els.btnTheme.addEventListener("click", () =>
+    applyTheme(model.theme === "night" ? "day" : "night"),
+  );
+  els.fsTheme.addEventListener("click", () =>
+    applyTheme(model.theme === "night" ? "day" : "night"),
+  );
+  els.btnFullscreen.addEventListener("click", () => setFullscreen(!model.fullscreen));
+  els.btnExitFs.addEventListener("click", () => setFullscreen(false));
+  els.fsView.addEventListener("click", () => setView(model.view === "fleet" ? "village" : "fleet"));
+  document.addEventListener("keydown", (e) => {
+    if (e.target && ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) return;
+    if (e.key === "f" || e.key === "F") {
+      setFullscreen(!model.fullscreen);
+    } else if (e.key === "Escape" && model.fullscreen) {
+      setFullscreen(false);
+    }
+  });
+  els.copyCmd.addEventListener("click", () =>
+    copyText("node ../agents-virtual-world/bin/avw.mjs ensure --project .", "Start command"),
+  );
+  els.copyPrompt.addEventListener("click", () =>
+    copyText(
+      "Ensure Agent Village is running locally (check http://127.0.0.1:4319/state; if down run `node ../agents-virtual-world/bin/avw.mjs ensure --project .`) and ping `avw emit` as you work.",
+      "AI auto-start prompt",
+    ),
+  );
+
   setupCanvases();
   setView(initialView);
+  setFullscreen(initialFullscreen);
   els.reconnect.addEventListener("click", () => {
     forcedMode = false;
     connect();

@@ -1,6 +1,6 @@
 # Agent Village (`agents-virtual-world`)
 
-A local developer tool that watches any project's AI builders as an original isometric village and fleet view. Each building represents an area of your repository, its level comes from finished tasks in your tracker, checks light up at the Proving Ground, and builders walk between buildings as they work.
+A local developer tool that watches any project's AI builders (Claude Code, ChatGPT/Codex, Gemini, Antigravity, Cursor, Copilot, Aider, or local LLMs like Ollama) as an original isometric village and fleet view. Each building represents an area of your repository with a wall plaque icon, its level comes from finished tasks in your tracker, checks light up at the Proving Ground, and builders show topic-wise engineering animations (mechanics with wrenches and sparks, security scanners, UI drafting boards, test gauges, and neural nodes).
 
 Built with Node 22+ built-ins, plain HTML/CSS/Canvas 2D, and **zero runtime dependencies**. It runs strictly on your own computer (`127.0.0.1`) and is never shipped to customers.
 
@@ -21,7 +21,7 @@ Try the included generic example project in demo mode:
 node bin/avw.mjs serve --project examples --demo
 ```
 
-Open `http://127.0.0.1:4319` in your browser. A scripted work session loops through buildings, runs checks (showing pass/fail states), and sends sample fleet messages while reading real task counts and git commits from the watched folder.
+Open `http://127.0.0.1:4319` in your browser. A scripted multi-agent session loops through buildings, runs checks (showing pass/fail states), and sends sample fleet messages while reading real task counts and git commits from the watched folder.
 
 Watch any real project on your machine:
 
@@ -33,9 +33,48 @@ Pass `--port <number>` (or set `AVW_PORT`) to use a different port.
 
 ---
 
+## Day/Night & Full-Screen Modes
+
+- **Day / Night mode:** Click **Night mode** / **Day mode** in the header (or add `?theme=night` to the URL). Buildings switch on warm lit windows and village street lanterns glow across the 11×11 grounds.
+- **Full-screen Village mode:** Click **Full screen** (or press `F`) to hide the header and side panel and view **only** the Village or Fleet map across the full screen. Press `F`, `Esc`, or click **Exit full screen** to return.
+
+---
+
+## Watching ALL AI builders live (Claude, ChatGPT, Gemini, Antigravity, Local LLMs)
+
+Agent Village listens to all AI builders in four ways at once:
+1. **Claude Code hooks:** `avw hooks install` streams real-time tool/subagent events.
+2. **Any AI agent via `avw emit` or `POST /events`:** Any tool (ChatGPT/Codex, Gemini CLI, Cursor, Ollama/local script, Aider) can send live session pings:
+   ```bash
+   node bin/avw.mjs emit --project ../my-project --provider chatgpt --event PreToolUse --tool Edit --path src/api/auth.ts
+   node bin/avw.mjs emit --project ../my-project --provider local --event PreToolUse --tool Read --path docs/guide.md
+   ```
+3. **Commit signatures:** Commits tagged with `[antigravity]`, `[codex]`, `[chatgpt]`, `[gemini]`, `[cursor]`, `[copilot]`, `[aider]`, `[local]`, or `[ollama]` automatically bring that builder to the Gatehouse with its latest commit.
+4. **Live modified files:** Even without hooks, edits in the working tree within the last 20 seconds light up the matching building on the village scan.
+
+---
+
+## Auto-start prompt and background starter
+
+Because browsers cannot launch local OS processes directly, you have two easy ways to auto-start the backend:
+
+1. **One command (`avw ensure`):** Starts the server detached in the background only if it is not already running:
+   ```bash
+   node bin/avw.mjs ensure --project ../my-project
+   ```
+2. **Opt-in hook auto-start:**
+   ```bash
+   node bin/avw.mjs hooks install --project ../my-project --autostart
+   ```
+   When Claude Code starts a session and the village server is down, the hook starts it in the background automatically.
+3. **Universal AI auto-start prompt:** Run `node bin/avw.mjs prompt --project ../my-project` (or click **Copy AI auto-start prompt** in the browser panel) and paste into Claude Code, ChatGPT, Gemini, Cursor, or Antigravity:
+   > Before starting work, ensure Agent Village is running locally: check `http://127.0.0.1:4319/state`, and if it is not responding, run `node /path/to/agents-virtual-world/bin/avw.mjs ensure --project .` in the background. Ping `avw emit` as you edit files so I can watch you live.
+
+---
+
 ## Config file (`agents-village.config.json`)
 
-Place an optional `agents-village.config.json` in the root of your watched project. If the file is missing, Agent Village falls back to sensible generic defaults. If the file is invalid, Agent Village reports the exact problem in plain words and stops safely.
+Place an optional `agents-village.config.json` in the root of your watched project. If missing, Agent Village uses sensible generic defaults. If invalid, Agent Village reports the problem in plain words and stops safely.
 
 See [examples/agents-village.config.json](examples/agents-village.config.json) for a full sample. Supported options:
 
@@ -47,45 +86,34 @@ See [examples/agents-village.config.json](examples/agents-village.config.json) f
 | `statusColumn` | Header name of the status column in your tasks table | `Status` |
 | `buildings` | Array of `{ id, name, about, paths, taskPrefixes, shape? }` | Generic software layout (`workshop`, `engine_house`, `vault`, `archive`, `proving_ground`, `gatehouse`, `town_square`) |
 | `gates` | Array of `{ id, name, commandPatterns }` matched against shell commands | `typecheck`, `lint`, `tests`, `build` |
-| `commitSignatures` | Tags in git commit subjects marking tools without hooks, e.g. `["[antigravity]"]` or `{ id, name, pattern }` | `["[claude-code]", "[antigravity]"]` |
+| `commitSignatures` | Tags in git commit subjects marking tools without hooks | `claude-code`, `antigravity`, `chatgpt`, `gemini`, `cursor`, `copilot`, `aider`, `local` |
 | `squads` | Optional array of `{ id, name, focus, homes?, shape?, tone? }` for the Fleet view | `[]` |
 | `coverageDir` | Optional folder containing `<squad-id>.json` coverage arrays | `fleet/coverage` |
 | `messageLog` | Relative path to the JSON Lines message log | `fleet/messages.jsonl` |
-
-Notes:
-- `commandPatterns` accepts plain command words (e.g. `"pytest"`, `"npm test"`) or regex strings wrapped in slashes (e.g. `"/\\bprettier\\b.*--check/"`).
-- `proving_ground`, `gatehouse`, and `town_square` are added automatically if your custom `buildings` list omits them so test runs, git commits, and unmatched files always have a home.
 
 ---
 
 ## Hooks on and off
 
-Hooks let live Claude Code sessions (and subagents) show up in the village as they read, edit, run checks, and commit.
-
 ```bash
 # Turn hooks ON for a project
 node bin/avw.mjs hooks install --project ../my-project
+
+# Turn hooks ON with automatic background server launch on SessionStart
+node bin/avw.mjs hooks install --project ../my-project --autostart
 
 # Turn hooks OFF for a project
 node bin/avw.mjs hooks remove --project ../my-project
 ```
 
-Restart Claude Code after installing or removing hooks.
-
-What `hooks install` does:
-- Edits **only** `<project>/.claude/settings.local.json` (your per-PC ignored settings file) and never touches `.claude/settings.json`.
-- Keeps your existing permissions and other hooks intact.
-- Points at this tool's absolute hook path (`src/hook.mjs`).
-- Runs asynchronously with a short timeout: if the village server is not running, the hook exits `0` immediately and never slows down or blocks Claude Code.
+Restart Claude Code after installing or removing hooks. `hooks install` edits **only** `<project>/.claude/settings.local.json`, points to this tool's absolute hook path (`src/hook.mjs`), and never blocks Claude Code if the server is offline.
 
 ---
 
 ## Privacy and safety
 
 Only minimal metadata ever leaves Claude Code to your own computer (`127.0.0.1`):
-- Event name (`SessionStart`, `PreToolUse`, `PostToolUse`, `SubagentStart`, etc.)
-- A 12-character SHA-256 hash of the session ID
-- Agent ID / type and tool name
+- Event name, 12-character SHA-256 session hash, provider/agent ID/type, tool name
 - **Project-relative** file path for file tools (files outside the repo become `"(outside repo)"`; the UI displays only the file base name)
 - For shell commands: only the program name and a matched category (`typecheck`, `lint`, `tests`, `git_commit`, etc.)
 
@@ -99,40 +127,21 @@ Server guards:
 
 ---
 
-## Fleet message board (`avw msg`)
+## Fleet message board (`avw msg`) & Fleet view
 
-Agents and coordinators can post plain-text handoffs, questions, answers, blockers, done notes, and status notes to each other, to a squad, to `coordinator`, `founder`, or `all`.
-
-Works with the server running (posts to `POST /fleet/messages`) or stopped (validates and appends directly to your configured `messageLog`):
+Works with the server running (`POST /fleet/messages`) or stopped (appends directly to `messageLog`):
 
 ```bash
-# Send a message (prints the new message id)
 node bin/avw.mjs msg send --project ../my-project \
   --from fleet-qa-lead --to fleet-ui-lead --kind question \
   --subject "Which test fixtures cover auth?" --body "Need cases for token expiry." \
   --ref QA-01 --ref docs/GUIDE.md
 
-# Read an inbox (use --members to include messages to individuals in a squad)
 node bin/avw.mjs msg inbox --project ../my-project --to fleet-ui-lead --limit 20
-node bin/avw.mjs msg inbox --project ../my-project --to ui --members --json
-
-# Read a conversation thread
 node bin/avw.mjs msg thread m-1764700000000-ab12 --project ../my-project
 ```
 
-Kinds: `handoff`, `question`, `answer`, `blocker`, `done`, `note`. Reply with `--reply <message-id>`.
-
-Never put secrets, API keys, tokens, passwords, or private customer data in a message — use `--ref path/in/repo` instead. The board rejects credential-like patterns and never echoes them back.
-
----
-
-## Fleet view
-
-Click the **Fleet** tab at the top of the village page (or open `http://127.0.0.1:4319/#fleet`) to inspect:
-- **Squad districts** arranged around the central Town Hall (`Coordinator · Founder`).
-- **Member counts** (counted from `.claude/agents/fleet-<squad>-*.md` in the watched project) and **active builders**.
-- **Coverage bars** (`Built`, `Partial`, `Gap`, `Not needed`) read from `<coverageDir>/<squad>.json`.
-- **Animated message runners** carrying shape-coded packets across the map as new messages arrive on the board (message bodies stay in the log/CLI and are not streamed to `/state`).
+Switch to the **Fleet** tab to view squad districts, member counts, coverage bars, active leads/specialists, and animated message runners.
 
 ---
 
@@ -158,5 +167,6 @@ npm run format:check
 ## Credit and licence
 
 Inspired by `paulrobello/claude-office` (MIT); original code and art.
+Subagent role ideas adapted cleanly from the open-source template directory at `aitmpl.com`.
 
 Licensed under the [MIT License](LICENSE).

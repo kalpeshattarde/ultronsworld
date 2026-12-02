@@ -27,6 +27,24 @@ const CONNECTION_LABEL = Object.freeze({
 const DEFAULT_BY_LABEL = Object.freeze({
   "claude-code": "Claude Code",
   antigravity: "Antigravity",
+  chatgpt: "ChatGPT / Codex",
+  gemini: "Gemini",
+  cursor: "Cursor",
+  copilot: "Copilot",
+  aider: "Aider",
+  local: "Local LLM",
+});
+
+const PROVIDER_ROLE_LABELS = Object.freeze({
+  lead: "Lead builder",
+  subagent: "Subagent",
+  antigravity: "Antigravity",
+  chatgpt: "ChatGPT / Codex",
+  gemini: "Gemini",
+  cursor: "Cursor",
+  copilot: "Copilot",
+  aider: "Aider",
+  local: "Local LLM",
 });
 
 export function buildingLevel(tasks) {
@@ -67,6 +85,52 @@ export function statusView(status) {
   return Object.hasOwn(STATUS_VIEW, status)
     ? { status, ...STATUS_VIEW[status] }
     : { status: "idle", ...STATUS_VIEW.idle };
+}
+
+export function providerRoleLabel(v) {
+  if (!v) return "Builder";
+  if (Object.hasOwn(PROVIDER_ROLE_LABELS, v.role)) return PROVIDER_ROLE_LABELS[v.role];
+  if (v.provider && Object.hasOwn(PROVIDER_ROLE_LABELS, v.provider)) {
+    return PROVIDER_ROLE_LABELS[v.provider];
+  }
+  return v.name || "Builder";
+}
+
+/**
+ * Pick an engineering animation topic from agent type, building, and activity
+ * (inspired by aitmpl.com functional categories).
+ * @returns {"mechanic"|"security"|"designer"|"tester"|"ai"|"devops"|"writer"}
+ */
+export function topicForVillager(v) {
+  const text =
+    `${v?.agentType ?? ""} ${v?.name ?? ""} ${v?.at ?? ""} ${v?.activity ?? ""}`.toLowerCase();
+  if (/\b(guard|guard_tower|security|auth|audit|pii|inject|redteam|shield)\b/.test(text))
+    return "security";
+  if (
+    /\b(test|tester|qa|eval|evals|proving|proving_ground|vitest|pytest|lint|typecheck|check)\b/.test(
+      text,
+    )
+  )
+    return "tester";
+  if (
+    /\b(ui|web|design|designer|frontend|extension|market|market_hall|workshop|css|layout)\b/.test(
+      text,
+    )
+  )
+    return "designer";
+  if (/\b(llm|rag|prompt|ai|model|local|ollama|gemini|chatgpt|codex|claude)\b/.test(text)) {
+    if (/\b(git|commit|committing|push|gatehouse|deploy|release|ci|ops)\b/.test(text))
+      return "devops";
+    if (/\b(doc|docs|archive|plan|guide|readme|write|writing|reviewing)\b/.test(text))
+      return "writer";
+    if (/\b(engine|engine_house|db|sql|vault|api|backend|migration|service)\b/.test(text))
+      return "mechanic";
+    return "ai";
+  }
+  if (/\b(git|commit|committing|push|gatehouse|deploy|release|ci|ops)\b/.test(text))
+    return "devops";
+  if (/\b(doc|docs|archive|plan|guide|readme|research|write|writing)\b/.test(text)) return "writer";
+  return "mechanic";
 }
 
 export function formatAgo(iso, now = Date.now()) {
@@ -131,7 +195,6 @@ export function labelForConnection(mode, demo = false) {
     : CONNECTION_LABEL.connecting;
 }
 
-/** Label for a commit author tag id, using configured `labels` when supplied. */
 export function commitByLabel(by, labels = {}) {
   if (labels && typeof labels === "object" && Object.hasOwn(labels, by)) return labels[by];
   if (Object.hasOwn(DEFAULT_BY_LABEL, by)) return DEFAULT_BY_LABEL[by];

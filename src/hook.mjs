@@ -1,10 +1,16 @@
-// Privacy-preserving Claude Code hook. Reads stdin JSON, keeps only harmless metadata, posts to 127.0.0.1,
+// Privacy-preserving AI tool hook. Reads stdin JSON, keeps only harmless metadata, posts to 127.0.0.1,
 // and always exits 0 silently. Never forwards file contents, prompts, full commands, or tool output.
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { open, stat } from "node:fs/promises";
 import http from "node:http";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { compileCommandPattern, DEFAULT_GATES, loadConfigSafe } from "./config.mjs";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const CLI_PATH = path.resolve(HERE, "..", "bin", "avw.mjs");
 
 export const HOOK_EVENTS = [
   "SessionStart",
@@ -21,6 +27,7 @@ export const HOOK_EVENTS = [
 
 const FILE_TOOLS = new Set(["Read", "Edit", "Write", "MultiEdit", "NotebookEdit"]);
 const MAX_STDIN = 1024 * 1024;
+const AUTOSTART_COOLDOWN_MS = 10_000;
 
 function compileGateMatchers(gates) {
   return (gates ?? DEFAULT_GATES).map((g) => ({
@@ -114,6 +121,20 @@ export function sanitizeHookInput(input, repoRoot, gates = DEFAULT_GATES) {
     event,
     session: createHash("sha256").update(sid).digest("hex").slice(0, 12),
   };
+  if (typeof input.provider === "string" && input.provider) {
+    const p = input.provider
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, "")
+      .slice(0, 32);
+    if (p) out.provider = p;
+  }
+  if (typeof input.agent_name === "string" && input.agent_name) {
+    const n = input.agent_name
+      .replace(/[^A-Za-z0-9 _.-]/g, "")
+      .trim()
+      .slice(0, 40);
+    if (n) out.name = n;
+  }
   if (typeof input.agent_id === "string" && input.agent_id)
     out.agentId = input.agent_id.slice(0, 80);
   if (typeof input.agent_type === "string" && input.agent_type) {
@@ -163,15 +184,49 @@ function post(body, port) {
       },
       (res) => {
         res.resume();
-        res.on("end", resolve);
-        res.on("error", resolve);
+        res.on("end", () => resolve(true));
+        res.on("error", () => resolve(false));
       },
     );
-    req.on("timeout", () => req.destroy());
-    req.on("error", () => resolve(undefined));
+    req.on("timeout", () => {
+      req.destroy();
+      resolve(false);
+    });
+    req.on("error", () => resolve(false));
     req.end(body);
-    setTimeout(resolve, 600).unref();
+    setTimeout(() => resolve(false), 600).unref();
   });
+}
+
+async function tryAutostart(projectRoot, port) {
+  const key = createHash("sha256").update(`${projectRoot}:${port}`).digest("hex").slice(0, 12);
+  const lockFile = path.join(os.tmpdir(), `avw-autostart-${key}.lock`);
+  try {
+    const st = await stat(lockFile);
+    if (Date.now() - st.mtimeMs < AUTOSTART_COOLDOWN_MS) return;
+  } catch {
+    /* not locked recently */
+  }
+  try {
+    const fh = await open(lockFile, "w");
+    await fh.close();
+  } catch {
+    return;
+  }
+  try {
+    const child = spawn(
+      process.execPath,
+      [CLI_PATH, "serve", "--project", projectRoot, "--port", String(port)],
+      {
+        detached: true,
+        stdio: "ignore",
+        windowsHide: true,
+      },
+    );
+    child.unref();
+  } catch {
+    /* ignore spawn failure */
+  }
 }
 
 async function main() {
@@ -185,7 +240,17 @@ async function main() {
     const port =
       Number(process.env.AVW_PORT) || Number(process.env.RF_VILLAGE_PORT) || cfg.port || 4319;
     const ev = sanitizeHookInput(input, root, cfg.gates);
-    if (ev) await post(JSON.stringify(ev), port);
+    if (!ev) process.exit(0);
+    if (process.env.AVW_PROVIDER && !ev.provider) {
+      ev.provider = process.env.AVW_PROVIDER.toLowerCase()
+        .replace(/[^a-z0-9_-]/g, "")
+        .slice(0, 32);
+    }
+    const delivered = await post(JSON.stringify(ev), port);
+    const autostart = process.argv.includes("--autostart") || process.env.AVW_AUTOSTART === "1";
+    if (!delivered && autostart && ev.event === "SessionStart") {
+      await tryAutostart(root, port);
+    }
   } catch {
     /* silent by design */
   }

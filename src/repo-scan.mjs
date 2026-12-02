@@ -1,12 +1,14 @@
-// Reads the configured tasksFile (default plan/TASKS.md) and git facts for the watched project.
+// Reads the configured tasksFile (default plan/TASKS.md), git facts, and recent modified paths.
 // Read-only; git runs via execFile without a shell.
 import { execFile } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { DEFAULT_COMMIT_SIGNATURES, DEFAULT_CONFIG } from "./config.mjs";
+import { classifyPath } from "./event-model.mjs";
 
 const TASK_ID_RE = /^(#[0-9]+|[A-Za-z][A-Za-z0-9_.-]*-\d+)$/;
 const SEP_CELL_RE = /^:?-{2,}:?$/;
+const ACTIVE_EDIT_WINDOW_MS = 20_000;
 
 function buildingForTask(taskId, buildings) {
   let best = null;
@@ -35,13 +37,9 @@ function matchesAnyPrefix(idText, buildings) {
   return buildings.some((b) => (b.taskPrefixes ?? []).some((p) => idText.startsWith(p)));
 }
 
-/**
- * Count task rows per building. Only tables whose header has the configured Status column are counted.
- */
 export function parseTasks(markdown, config = DEFAULT_CONFIG) {
   const buildings = config?.buildings ?? DEFAULT_CONFIG.buildings;
   const statusColName = (config?.statusColumn ?? DEFAULT_CONFIG.statusColumn).trim().toLowerCase();
-  /** @type {Record<string, {done:number, review:number, inProgress:number, todo:number}>} */
   const out = {};
   for (const b of buildings) out[b.id] = { done: 0, review: 0, inProgress: 0, todo: 0 };
 
@@ -87,8 +85,12 @@ export function parseTasks(markdown, config = DEFAULT_CONFIG) {
   return out;
 }
 
+function sigPatterns(sig) {
+  return Array.isArray(sig.patterns) && sig.patterns.length ? sig.patterns : [sig.pattern];
+}
+
 /**
- * Parse `git log -20 --format=%h%x09%s` using configured commit signatures.
+ * Parse `git log -20 --format=%h%x09%s` using configured commit signatures (or Co-Authored-By clues).
  */
 export function parseGitLog(text, commitSignatures = DEFAULT_COMMIT_SIGNATURES) {
   const sigs = commitSignatures?.length ? commitSignatures : DEFAULT_COMMIT_SIGNATURES;
@@ -98,7 +100,7 @@ export function parseGitLog(text, commitSignatures = DEFAULT_COMMIT_SIGNATURES) 
     const i = line.indexOf("\t");
     if (i < 0) continue;
     const subject = line.slice(i + 1).trim();
-    const hit = sigs.find((s) => subject.includes(s.pattern));
+    const hit = sigs.find((s) => sigPatterns(s).some((p) => subject.includes(p)));
     rows.push({
       hash: line.slice(0, i).trim(),
       subject,
@@ -131,18 +133,42 @@ async function readTasksText(repoRoot, tasksFile) {
   }
 }
 
-/** Scan tasks file and git status/history in `repoRoot`. */
+async function detectActiveBuildings(repoRoot, statusOut, buildings) {
+  if (!statusOut) return [];
+  const now = Date.now();
+  const active = new Set();
+  const lines = statusOut.split(/\r?\n/).slice(0, 20);
+  await Promise.all(
+    lines.map(async (line) => {
+      if (line.length < 4) return;
+      const rawPath = line.slice(3).trim().split(" -> ").pop()?.replace(/^"|"$/g, "");
+      if (!rawPath) return;
+      try {
+        const st = await stat(path.join(repoRoot, rawPath));
+        if (now - st.mtimeMs <= ACTIVE_EDIT_WINDOW_MS) {
+          active.add(classifyPath(rawPath, buildings));
+        }
+      } catch {
+        /* ignore deleted or inaccessible path */
+      }
+    }),
+  );
+  return [...active];
+}
+
+/** Scan tasks file, git status/history, and active modified files in `repoRoot`. */
 export async function scanRepo(repoRoot, config = DEFAULT_CONFIG) {
   const tasksFile = config?.tasksFile ?? DEFAULT_CONFIG.tasksFile;
   const sigs = config?.commitSignatures ?? DEFAULT_COMMIT_SIGNATURES;
   const md = await readTasksText(repoRoot, tasksFile);
   const tasks = parseTasks(md, config);
 
-  const [branchOut, countOut, logOut, sigOut] = await Promise.all([
+  const [branchOut, countOut, logOut, sigOut, statusOut] = await Promise.all([
     git(repoRoot, ["rev-parse", "--abbrev-ref", "HEAD"]),
     git(repoRoot, ["rev-list", "--left-right", "--count", "HEAD...@{u}"]),
     git(repoRoot, ["log", "-20", "--format=%h%x09%s"]),
     git(repoRoot, ["log", "-20", "--format=%cI%x09%s"]),
+    git(repoRoot, ["status", "--porcelain"]),
   ]);
 
   const branch = branchOut ? branchOut.trim() || null : null;
@@ -155,13 +181,17 @@ export async function scanRepo(repoRoot, config = DEFAULT_CONFIG) {
   }
   const recent = logOut ? parseGitLog(logOut, sigs) : [];
   const sigLines = sigOut ? sigOut.split(/\r?\n/) : [];
-  /** @type {Record<string, string | null>} */
   const newestBySignature = {};
   for (const s of sigs) {
     if (!s.villager) continue;
-    const match = sigLines.find((l) => l.includes(s.pattern));
+    const match = sigLines.find((l) => sigPatterns(s).some((p) => l.includes(p)));
     newestBySignature[s.id] = match ? match.split("\t")[0] : null;
   }
+  const activeBuildings = await detectActiveBuildings(
+    repoRoot,
+    statusOut,
+    config?.buildings ?? DEFAULT_CONFIG.buildings,
+  );
 
   return {
     tasks,
@@ -171,5 +201,6 @@ export async function scanRepo(repoRoot, config = DEFAULT_CONFIG) {
     recent,
     newestBySignature,
     newestAntigravityAt: newestBySignature.antigravity ?? null,
+    activeBuildings,
   };
 }

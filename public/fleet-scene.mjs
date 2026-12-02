@@ -12,6 +12,7 @@ export function readFleetPalette(root = document.documentElement) {
   const style = getComputedStyle(root);
   const get = (name) => style.getPropertyValue(name).trim() || FALLBACK;
   return {
+    isNight: root.dataset?.theme === "night",
     bg: get("--v-bg"),
     surface: get("--v-surface"),
     ink: get("--v-ink"),
@@ -31,6 +32,7 @@ export function readFleetPalette(root = document.documentElement) {
     sand: get("--v-sand"),
     dark: get("--v-dark"),
     glow: get("--v-glow"),
+    winLit: get("--v-win-lit"),
     skin: get("--v-skin"),
     ok: get("--v-ok"),
     warn: get("--v-warn"),

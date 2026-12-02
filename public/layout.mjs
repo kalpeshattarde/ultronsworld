@@ -1,51 +1,77 @@
-// Village grid and isometric projection. Pure: no DOM, so tests can import it directly.
-export const GRID_SIZE = 9;
-export const STREAM_ROW = 5;
-export const TILE_W = 64;
-export const TILE_H = 32;
-export const WORLD = Object.freeze({ minX: -300, minY: -150, width: 600, height: 450 });
+// Bigger 11x11 village grid and isometric projection. Pure: no DOM, so tests import it directly.
+export const GRID_SIZE = 11;
+export const STREAM_ROW = 6;
+export const TILE_W = 60;
+export const TILE_H = 30;
+export const WORLD = Object.freeze({ minX: -360, minY: -165, width: 720, height: 525 });
 
-/** Canonical tile positions for well-known village building ids. */
+/** Canonical tile positions on the 11x11 village for well-known building ids. */
 export const TILES = Object.freeze({
   guard_tower: Object.freeze({ col: 1, row: 1 }),
-  workshop: Object.freeze({ col: 4, row: 1 }),
-  signal_post: Object.freeze({ col: 7, row: 1 }),
-  archive: Object.freeze({ col: 1, row: 3 }),
-  proving_ground: Object.freeze({ col: 4, row: 3 }),
-  market_hall: Object.freeze({ col: 7, row: 3 }),
-  town_square: Object.freeze({ col: 4, row: 4 }),
-  bridge: Object.freeze({ col: 4, row: 5 }),
-  vault: Object.freeze({ col: 1, row: 7 }),
-  engine_house: Object.freeze({ col: 7, row: 7 }),
-  gatehouse: Object.freeze({ col: 4, row: 8 }),
+  workshop: Object.freeze({ col: 5, row: 1 }),
+  signal_post: Object.freeze({ col: 9, row: 1 }),
+  archive: Object.freeze({ col: 1, row: 4 }),
+  proving_ground: Object.freeze({ col: 5, row: 3 }),
+  market_hall: Object.freeze({ col: 9, row: 4 }),
+  town_square: Object.freeze({ col: 5, row: 5 }),
+  bridge: Object.freeze({ col: 5, row: 6 }),
+  vault: Object.freeze({ col: 1, row: 9 }),
+  engine_house: Object.freeze({ col: 9, row: 9 }),
+  gatehouse: Object.freeze({ col: 5, row: 10 }),
 });
 
-/** Ordered candidate slots for custom building ids when a project defines its own areas. */
+/** Ordered candidate slots for custom building lists on the 11x11 board. */
 const EXTRA_SLOTS = [
-  { col: 4, row: 1 },
-  { col: 7, row: 7 },
-  { col: 1, row: 7 },
-  { col: 1, row: 3 },
-  { col: 7, row: 3 },
+  { col: 5, row: 1 },
+  { col: 9, row: 9 },
+  { col: 1, row: 9 },
+  { col: 1, row: 4 },
+  { col: 9, row: 4 },
   { col: 1, row: 1 },
-  { col: 7, row: 1 },
-  { col: 2, row: 2 },
-  { col: 6, row: 2 },
-  { col: 2, row: 6 },
-  { col: 6, row: 6 },
-  { col: 2, row: 4 },
-  { col: 6, row: 4 },
-  { col: 1, row: 8 },
+  { col: 9, row: 1 },
+  { col: 3, row: 2 },
+  { col: 7, row: 2 },
+  { col: 3, row: 8 },
   { col: 7, row: 8 },
-  { col: 2, row: 0 },
-  { col: 6, row: 0 },
+  { col: 2, row: 5 },
+  { col: 8, row: 5 },
+  { col: 2, row: 10 },
+  { col: 8, row: 10 },
+  { col: 3, row: 0 },
+  { col: 7, row: 0 },
+  { col: 0, row: 7 },
+  { col: 10, row: 7 },
 ];
+
+export const DECOR_TREES = Object.freeze([
+  { col: 0, row: 0 },
+  { col: 10, row: 0 },
+  { col: 0, row: 2 },
+  { col: 10, row: 2 },
+  { col: 3, row: 1 },
+  { col: 7, row: 1 },
+  { col: 0, row: 8 },
+  { col: 10, row: 8 },
+  { col: 2, row: 10 },
+  { col: 8, row: 10 },
+  { col: 0, row: 10 },
+  { col: 10, row: 10 },
+]);
+
+export const DECOR_LANTERNS = Object.freeze([
+  { col: 3, row: 4 },
+  { col: 7, row: 4 },
+  { col: 3, row: 7 },
+  { col: 7, row: 7 },
+  { col: 4, row: 9 },
+  { col: 6, row: 9 },
+]);
 
 export const FALLBACK_ID = "town_square";
 
 /**
- * Compute unique `(col, row)` tiles for any building list. Canonical ids keep their classic village positions;
- * custom building ids receive clean non-overlapping positions on the 9x9 grid.
+ * Compute unique `(col, row)` tiles for any building list. Canonical ids keep their spacious positions;
+ * custom building ids receive clean non-overlapping positions on the 11x11 grid.
  */
 export function layoutTiles(buildings = []) {
   const list = Array.isArray(buildings) ? buildings : [];
@@ -53,7 +79,6 @@ export function layoutTiles(buildings = []) {
   const used = new Set();
   const key = (t) => `${t.col},${t.row}`;
 
-  // First place buildings that match canonical TILES positions.
   for (const b of list) {
     if (!b?.id || Object.hasOwn(tiles, b.id)) continue;
     if (Object.hasOwn(TILES, b.id) && !used.has(key(TILES[b.id]))) {
@@ -62,7 +87,6 @@ export function layoutTiles(buildings = []) {
     }
   }
 
-  // Next place custom buildings into open EXTRA_SLOTS, avoiding STREAM_ROW.
   for (const b of list) {
     if (!b?.id || Object.hasOwn(tiles, b.id)) continue;
     let slot = EXTRA_SLOTS.find((s) => !used.has(key(s)));
@@ -77,7 +101,7 @@ export function layoutTiles(buildings = []) {
         }
       }
     }
-    const chosen = Object.freeze(slot ?? { col: 4, row: 4 });
+    const chosen = Object.freeze(slot ?? { col: 5, row: 5 });
     tiles[b.id] = chosen;
     used.add(key(chosen));
   }
@@ -85,12 +109,10 @@ export function layoutTiles(buildings = []) {
   return Object.freeze(tiles);
 }
 
-/** True only for an own key of `tiles`, so prototype names never match. */
 export function isKnownBuilding(id, tiles = TILES) {
   return typeof id === "string" && Object.hasOwn(tiles, id);
 }
 
-/** Unknown building ids fall back to `town_square` (or the first tile in `tiles`). */
 export function resolveBuildingId(id, tiles = TILES) {
   if (isKnownBuilding(id, tiles)) return id;
   if (Object.hasOwn(tiles, FALLBACK_ID)) return FALLBACK_ID;
@@ -98,27 +120,23 @@ export function resolveBuildingId(id, tiles = TILES) {
   return first ?? FALLBACK_ID;
 }
 
-/** Anchor cell for a building id (fallback for unknown ids). */
 export function tileFor(id, tiles = TILES) {
   const resolved = resolveBuildingId(id, tiles);
   return tiles[resolved] ?? TILES.town_square;
 }
 
-/** Project a (possibly fractional) grid point to iso units. */
 export function isoPoint(col, row) {
   return { x: ((col - row) * TILE_W) / 2, y: ((col + row) * TILE_H) / 2 };
 }
 
-/** Deterministic front-half fan-out offset in cells for `index` of `count` villagers. */
 export function fanOffset(index, count) {
   const n = Math.max(1, count);
   const step = Math.PI / 2 / Math.max(1, n - 1);
   const angle = Math.PI / 4 + (index - (n - 1) / 2) * step;
-  const radius = 0.8 + 0.12 * Math.max(0, n - 2);
+  const radius = 0.85 + 0.14 * Math.max(0, n - 2);
   return { dc: Math.cos(angle) * radius, dr: Math.sin(angle) * radius };
 }
 
-/** Grid cells on the route from `from` to `to`: column steps then row steps. */
 export function routeCells(from, to) {
   const cells = [];
   const step = (a, b) => (a === b ? 0 : a < b ? 1 : -1);
@@ -138,12 +156,10 @@ export function routeCells(from, to) {
   return cells;
 }
 
-/** Convert iso units to CSS pixels for `scale` CSS px per unit. */
 export function worldToCss(x, y, scale) {
   return { x: (x - WORLD.minX) * scale, y: (y - WORLD.minY) * scale };
 }
 
-/** Convert CSS pixels on the canvas to iso units. */
 export function cssToWorld(px, py, scale) {
   return { x: px / scale + WORLD.minX, y: py / scale + WORLD.minY };
 }

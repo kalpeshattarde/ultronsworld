@@ -221,6 +221,52 @@ describe("reducer", () => {
     expect(s.villagers[0].id).toBe("lead:other0000000");
   });
 
+  it("tracks multi-provider live sessions (chatgpt, local, gemini) independently", () => {
+    let s = createVillage({ nowIso: T(0), config: CUSTOM_CONFIG });
+    s = applyEvent(
+      s,
+      {
+        v: 1,
+        session: "cx1",
+        provider: "chatgpt",
+        event: "PreToolUse",
+        tool: "Edit",
+        path: "services/api/a.ts",
+      },
+      T(1),
+      CUSTOM_CONFIG,
+    );
+    s = applyEvent(
+      s,
+      {
+        v: 1,
+        session: "ol1",
+        provider: "local",
+        event: "PreToolUse",
+        tool: "Read",
+        path: "docs/a.md",
+      },
+      T(2),
+      CUSTOM_CONFIG,
+    );
+    expect(s.villagers.find((v) => v.role === "chatgpt")).toMatchObject({
+      name: "ChatGPT / Codex",
+      at: "api",
+    });
+    expect(s.villagers.find((v) => v.role === "local")).toMatchObject({
+      name: "Local LLM",
+      at: "archive",
+    });
+    s = applyEvent(
+      s,
+      { v: 1, session: "cx1", provider: "chatgpt", event: "SessionEnd" },
+      T(3),
+      CUSTOM_CONFIG,
+    );
+    expect(s.villagers.some((v) => v.role === "chatgpt")).toBe(false);
+    expect(s.villagers.some((v) => v.role === "local")).toBe(true);
+  });
+
   it("does not mutate the input state", () => {
     const s = createVillage({ nowIso: T(0), config: CUSTOM_CONFIG });
     const copy = JSON.stringify(s);

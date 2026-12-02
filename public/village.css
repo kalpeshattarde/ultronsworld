@@ -1,5 +1,5 @@
 /* Agent Village. Local developer tool, never shipped. Colours are hsl() custom properties only.
-   No gradients, no emoji, no external fonts. */
+   No gradients, no emoji, no external fonts. Supports Day/Night mode and Full-Screen Village-only mode. */
 
 :root {
   --v-bg: hsl(40 20% 96%);
@@ -23,7 +23,7 @@
   --tone-muted: hsl(220 6% 40%);
   --tone-muted-soft: hsl(220 10% 93%);
 
-  /* Canvas world */
+  /* Canvas world (Day) */
   --v-grass: hsl(96 38% 74%);
   --v-grass-alt: hsl(96 34% 69%);
   --v-grid: hsl(100 20% 45%);
@@ -44,14 +44,23 @@
   --v-awning-b: hsl(40 20% 97%);
   --v-dark: hsl(220 15% 22%);
   --v-glow: hsl(46 100% 52%);
+  --v-win-lit: hsl(44 96% 64%);
   --v-skin: hsl(28 50% 82%);
   --v-ok: hsl(150 70% 34%);
   --v-warn: hsl(38 95% 50%);
   --v-stop: hsl(352 75% 42%);
   --v-run: hsl(215 75% 38%);
+
+  /* AI Provider tokens */
   --v-lead: hsl(215 75% 38%);
   --v-sub: hsl(165 60% 30%);
   --v-ag: hsl(300 40% 42%);
+  --v-openai: hsl(160 72% 36%);
+  --v-gemini: hsl(205 85% 48%);
+  --v-cursor: hsl(245 55% 50%);
+  --v-local: hsl(28 75% 44%);
+  --v-copilot: hsl(220 65% 46%);
+  --v-aider: hsl(335 65% 46%);
 
   /* Squad district accent tokens */
   --v-sq-1: hsl(210 65% 46%);
@@ -67,6 +76,54 @@
   font-family: system-ui, "Segoe UI", Arial, sans-serif;
   color: var(--v-ink);
   background: var(--v-bg);
+}
+
+:root[data-theme="night"] {
+  --v-bg: hsl(224 24% 11%);
+  --v-surface: hsl(224 22% 16%);
+  --v-ink: hsl(216 25% 94%);
+  --v-ink-2: hsl(216 18% 82%);
+  --v-muted: hsl(218 14% 66%);
+  --v-line: hsl(224 18% 28%);
+  --v-focus: hsl(200 92% 62%);
+
+  --tone-ok: hsl(150 65% 52%);
+  --tone-ok-soft: hsl(150 40% 20%);
+  --tone-stop: hsl(352 75% 62%);
+  --tone-stop-soft: hsl(352 45% 22%);
+  --tone-warn: hsl(40 90% 56%);
+  --tone-warn-soft: hsl(38 45% 22%);
+  --tone-run: hsl(210 85% 62%);
+  --tone-run-soft: hsl(215 45% 22%);
+  --tone-ag: hsl(295 62% 68%);
+  --tone-ag-soft: hsl(295 36% 24%);
+  --tone-muted: hsl(220 12% 64%);
+  --tone-muted-soft: hsl(224 18% 22%);
+
+  /* Canvas world (Night) */
+  --v-grass: hsl(145 22% 20%);
+  --v-grass-alt: hsl(145 20% 17%);
+  --v-grid: hsl(155 18% 28%);
+  --v-path: hsl(222 16% 28%);
+  --v-water: hsl(208 48% 28%);
+  --v-water-dark: hsl(210 50% 42%);
+  --v-wall: hsl(224 16% 36%);
+  --v-wall-dark: hsl(224 18% 26%);
+  --v-wall-top: hsl(224 16% 42%);
+  --v-roof: hsl(14 48% 36%);
+  --v-roof-dark: hsl(14 45% 26%);
+  --v-stone: hsl(222 14% 40%);
+  --v-stone-dark: hsl(222 16% 28%);
+  --v-wood: hsl(28 32% 26%);
+  --v-sand: hsl(38 22% 30%);
+  --v-tree: hsl(136 30% 30%);
+  --v-awning-a: hsl(4 55% 42%);
+  --v-awning-b: hsl(220 16% 48%);
+  --v-dark: hsl(222 25% 14%);
+  --v-glow: hsl(46 98% 60%);
+  --v-win-lit: hsl(44 98% 66%);
+
+  color-scheme: dark;
 }
 
 *,
@@ -141,7 +198,7 @@ h2 {
 .top-status {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 12px;
+  gap: 8px 10px;
   align-items: center;
   min-width: 0;
 }
@@ -202,18 +259,25 @@ h2 {
 }
 
 .btn {
-  min-height: 36px;
-  padding: 6px 12px;
+  min-height: 34px;
+  padding: 5px 11px;
   border: 1px solid var(--v-ink);
   border-radius: 6px;
   background: var(--v-surface);
   color: var(--v-ink);
   font: inherit;
+  font-size: 0.9rem;
   cursor: pointer;
 }
 
 .btn:hover {
   background: var(--tone-muted-soft);
+}
+
+.btn-sm {
+  min-height: 28px;
+  padding: 3px 9px;
+  font-size: 0.82rem;
 }
 
 /* Layout */
@@ -223,7 +287,7 @@ h2 {
   gap: 16px;
   align-items: start;
   padding: 12px;
-  max-width: 1400px;
+  max-width: 1440px;
   margin: 0 auto;
 }
 
@@ -232,6 +296,49 @@ h2 {
     grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
     padding: 16px;
   }
+}
+
+/* Fullscreen village-only mode */
+body[data-fullscreen="true"] .top,
+body[data-fullscreen="true"] .panel,
+body[data-fullscreen="true"] .map-help,
+body[data-fullscreen="true"] .fleet-legend {
+  display: none;
+}
+
+body[data-fullscreen="true"] .app {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: none;
+  padding: 8px;
+  min-height: 100vh;
+  align-items: center;
+}
+
+body[data-fullscreen="true"] .stage {
+  border-color: transparent;
+  background: transparent;
+  padding: 0;
+}
+
+body[data-fullscreen="true"] .village {
+  max-height: calc(100vh - 16px);
+  width: auto;
+  max-width: 100%;
+  margin: 0 auto;
+}
+
+.fs-hud {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--v-line);
+  border-radius: 8px;
+  background: var(--v-surface);
 }
 
 /* Map stage */
@@ -248,7 +355,7 @@ h2 {
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 600 / 450;
+  aspect-ratio: 720 / 525;
   border-radius: 4px;
   cursor: pointer;
   touch-action: manipulation;
@@ -487,6 +594,21 @@ h2 {
   border-radius: 6px;
   color: var(--v-ink-2);
   font-size: 0.88rem;
+}
+
+.autostart-box {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--v-surface);
+  border: 1px solid var(--v-line);
+  border-radius: 6px;
+}
+
+.autostart-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .boot-note {

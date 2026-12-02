@@ -72,6 +72,8 @@ export function buildSampleState(config = DEFAULT_CONFIG) {
 
   const firstId = buildings[0]?.id ?? "town_square";
   const secondId = buildings[1]?.id ?? firstId;
+  const thirdId = buildings[2]?.id ?? firstId;
+  const fourthId = buildings[3]?.id ?? firstId;
   const gateNames = gates.map((g) => ({ id: g.id, name: g.name }));
   const commitLabels = Object.fromEntries(sigs.map((s) => [s.id, s.name]));
 
@@ -92,8 +94,8 @@ export function buildSampleState(config = DEFAULT_CONFIG) {
       name: b.name,
       about: b.about,
       shape: b.shape ?? b.id,
-      active: i < 2 || b.id === "proving_ground",
-      lastActivityAt: i < 4 ? "2026-12-02T16:39:00.000Z" : null,
+      active: i < 3 || b.id === "proving_ground",
+      lastActivityAt: i < 5 ? "2026-12-02T16:39:00.000Z" : null,
       tasks: { done: (i * 2 + 1) % 6, review: i % 3, inProgress: i % 2, todo: (i * 3 + 1) % 5 },
     })),
     villagers: [
@@ -101,17 +103,41 @@ export function buildSampleState(config = DEFAULT_CONFIG) {
         id: "lead:1",
         name: "Claude Code",
         role: "lead",
+        provider: "claude",
         agentType: null,
         at: secondId,
         activity: "Editing service.ts",
         status: "working",
+        lastSeenAt: "2026-12-02T16:39:55.000Z",
+      },
+      {
+        id: "agent:chatgpt:c1",
+        name: "ChatGPT / Codex",
+        role: "chatgpt",
+        provider: "chatgpt",
+        agentType: "api-mechanic",
+        at: thirdId,
+        activity: "Editing migrations.sql",
+        status: "working",
         lastSeenAt: "2026-12-02T16:39:50.000Z",
       },
       {
+        id: "agent:local:l1",
+        name: "Local LLM",
+        role: "local",
+        provider: "local",
+        agentType: "prompt-engineer",
+        at: fourthId,
+        activity: "Reviewing guide.md",
+        status: "working",
+        lastSeenAt: "2026-12-02T16:39:45.000Z",
+      },
+      {
         id: "sub:a1",
-        name: "ui-builder",
+        name: "ui-designer",
         role: "subagent",
-        agentType: "ui-builder",
+        provider: "subagent",
+        agentType: "ui-designer",
         at: firstId,
         activity: "Editing dashboard.tsx",
         status: "working",
@@ -119,9 +145,10 @@ export function buildSampleState(config = DEFAULT_CONFIG) {
       },
       {
         id: "sub:a2",
-        name: "test-runner",
+        name: "qa-tester",
         role: "subagent",
-        agentType: "test-runner",
+        provider: "subagent",
+        agentType: "qa-tester",
         at: "proving_ground",
         activity: "Running tests",
         status: "working",
@@ -131,11 +158,12 @@ export function buildSampleState(config = DEFAULT_CONFIG) {
         id: "ag:1",
         name: "Antigravity",
         role: "antigravity",
+        provider: "antigravity",
         agentType: null,
         at: "gatehouse",
         activity: "Committed: add session validation",
-        status: "idle",
-        lastSeenAt: "2026-12-02T15:10:00.000Z",
+        status: "waiting",
+        lastSeenAt: "2026-12-02T16:32:00.000Z",
       },
     ],
     gates: gateMap,
@@ -156,13 +184,14 @@ export function buildSampleState(config = DEFAULT_CONFIG) {
           subject: "feat(ui): responsive layout tweaks [antigravity]",
           by: "antigravity",
         },
-        { hash: "c7d8e9f", subject: "docs: update setup guide", by: "other" },
+        { hash: "f9e8d7c", subject: "fix(db): add session index [codex]", by: "chatgpt" },
       ],
     },
     log: [
-      { at: "2026-12-02T16:39:50.000Z", who: "Claude Code", text: "Editing src/service.ts" },
-      { at: "2026-12-02T16:39:40.000Z", who: "ui-builder", text: "Editing app/dashboard.tsx" },
-      { at: "2026-12-02T16:39:30.000Z", who: "test-runner", text: "Running tests" },
+      { at: "2026-12-02T16:39:55.000Z", who: "Claude Code", text: "Editing src/service.ts" },
+      { at: "2026-12-02T16:39:50.000Z", who: "ChatGPT / Codex", text: "Editing db/migrations.sql" },
+      { at: "2026-12-02T16:39:40.000Z", who: "ui-designer", text: "Editing app/dashboard.tsx" },
+      { at: "2026-12-02T16:39:30.000Z", who: "qa-tester", text: "Running tests" },
     ],
     fleet: {
       squads: squads.map((s, i) => ({

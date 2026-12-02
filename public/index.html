@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
     <title>Agent Village</title>
-    <link rel="icon" href="data:," />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="village.css" />
   </head>
   <body>
@@ -23,6 +23,10 @@
             Fleet
           </button>
         </div>
+        <button id="btn-theme" class="btn" type="button" aria-pressed="false">Night mode</button>
+        <button id="btn-fullscreen" class="btn" type="button" aria-pressed="false">
+          Full screen
+        </button>
         <p id="conn" class="pill" role="status" aria-live="polite" data-mode="connecting">
           Connecting
         </p>
@@ -30,6 +34,12 @@
         <button id="reconnect" class="btn" type="button">Reconnect</button>
       </div>
     </header>
+
+    <div id="fs-hud" class="fs-hud" hidden>
+      <button id="fs-view" class="btn btn-sm" type="button">Fleet</button>
+      <button id="fs-theme" class="btn btn-sm" type="button">Night mode</button>
+      <button id="btn-exit-fs" class="btn btn-sm" type="button">Exit full screen</button>
+    </div>
 
     <div id="boot-note" class="boot-note" hidden></div>
 
@@ -50,7 +60,7 @@
           <p id="tip-activity"></p>
         </div>
         <p class="map-help">
-          Hover or tap a building. Arrow keys move between buildings when the map has focus.
+          Hover or tap a building. Press F for full screen, arrows move between buildings.
         </p>
       </section>
 
@@ -84,6 +94,20 @@
         <p id="sample-note" class="sample-note" hidden>
           Sample data. The village server is not running, so this is a made-up snapshot that walks.
         </p>
+
+        <div id="autostart-box" class="autostart-box" hidden>
+          <p class="row-meta">
+            Browsers cannot launch local Node processes directly. Copy a one-line auto-start command
+            or paste this prompt into Claude Code, ChatGPT, Gemini, Cursor, or Antigravity:
+          </p>
+          <div class="autostart-actions">
+            <button id="copy-cmd" class="btn btn-sm" type="button">Copy start command</button>
+            <button id="copy-prompt" class="btn btn-sm" type="button">
+              Copy AI auto-start prompt
+            </button>
+            <span id="copy-status" class="muted" role="status" aria-live="polite"></span>
+          </div>
+        </div>
 
         <details id="sec-builders" open>
           <summary><h2 class="sec-title">Builders</h2></summary>
