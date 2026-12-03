@@ -31,23 +31,49 @@ node bin/avw.mjs serve --project ../frontend --project ../backend --demo
 - **Buildings:** Represent repository areas (`workshop`, `engine_house`, `vault`, `archive`, `gatehouse`, `proving_ground`, `town_square`). Completed task counts raise building heights/storeys (`extraFloors`), and folder growth adds machinery pods & new `feat_*` buildings (`"growth": "auto"`).
 - **Proving Ground:** Gate pedestals glow green on passing checks (`typecheck`, `lint`, `tests`, `build`) and red when a check fails.
 - **Ultron Prime Robots:** Each active AI provider (`Claude Code`, `Antigravity`, `ChatGPT/Codex`, `Gemini`, `Cursor`, `Copilot`, `Aider`, `Local LLM`) appears as an articulated metallic Ultron unit carrying domain-matched tools.
+- **Robot Animations:** A unit beams in behind a scan ring when its session starts and beams out when it ends. It strolls or runs along the streets for short trips and jet-hops over the roofs for long ones (foot-thruster flames, take-off smoke, landing dust). It powers up when it starts working, celebrates when it finishes, and turns toward its partner while messages are being sent. Idle units glance at the camera when you come close. With reduced motion turned on in your system settings, every animation snaps to its final pose.
 - **Communication Arcs:** Glowing trajectories link senders and receivers for `handoff`, `question`, `answer`, `blocker`, `done`, and pairing links.
 
 ---
 
 ## 3. Navigation & Camera Controls
 
+The camera buttons sit on the map (top left). **View options** (bottom left) switches between Realistic 3D and Classic 2D, sets quality and toggles agent links. **Controls** lists every gesture and key for the current view.
+
 | Action / Key | Effect |
 | :--- | :--- |
-| **Mouse Drag / Scroll** | Orbit/pan smoothly and zoom toward cursor |
-| **Double-click** | Zoom closer / inspect hovered building or robot |
-| `V` / Camera buttons | Cycle **3D Orbit**, **Top-Down**, **Street**, **Follow Bot**, **Cinematic** |
+| **Drag / right-drag / scroll** | Orbit, pan, and zoom toward the cursor |
+| **Double-click** | Fly in to the building or robot under the cursor |
+| **Click a robot or building** | Open its inspector card (what it is doing, where, tool, level, tasks) |
+| `V` / Camera buttons | Cycle **Orbit**, **Top-Down**, **Street**, **360° View**, **Follow Bot**, **Cinematic** |
 | `C` | Toggle Cinematic tour |
-| `R` / **Rotate 90°** | Rotate camera through all 4 cardinal angles |
-| `+` / `-` / `0` | Zoom in, zoom out, reset framing (`100%`) |
-| `F` / **Full screen** | Village-only fullscreen view (`Esc` exits) |
-| **Day / Night mode** | Switch sunlit world vs starry night with warm lit windows & bloom |
-| **Renderer toggle** | Switch anytime between **Realistic 3D** and **Classic 2D** |
+| `R` / **Rotate** button | Rotate the camera 90° |
+| `+` / `-` / `0` | Zoom in, zoom out, fit everything |
+| `Left` / `Right` (map focused) | Step through buildings |
+| `F` / **Full screen** | Map-only full screen |
+| `Esc` | Close one layer at a time: popover, inspector, 360° view, then full screen |
+| **Night mode** | Switch between a sunlit world and a starry night with lit windows and glow |
+
+### Inspector card
+Clicking a robot shows what it is doing, where, and which tool it holds. The buttons are **360° from here**, **Follow** / **Stop following**, **Zoom to**, and the emotes **Wave**, **Celebrate**, **Scan**, **Power up** and **Jet hop** (hidden when reduced motion is on). Clicking a building shows its level, tasks and recent activity, with **360° from here** and **Zoom to**.
+
+### 360° View (`?cam=pano`)
+A street-level view you can turn all the way around:
+
+| Action / Key | Effect |
+| :--- | :--- |
+| **Drag** | Look around (it keeps turning a little when you let go) |
+| **Scroll / pinch** or `+` / `-` | Zoom |
+| **Click the ground or a street arrow** | Walk there. Long trips jump between spots |
+| `W` / `Up`, `S` / `Down` | Walk forward or back |
+| `A` / `D`, `Left` / `Right` | Turn |
+| `Page Up` / `Page Down` | Look up or down |
+| `Home` / `N` / compass | Face north |
+| **Minimap** (bottom left) | Click anywhere to jump there; the wedge shows what is on screen |
+| **Spin** button | Slow automatic turn |
+| **Exit** / `Esc` | Back to the overview |
+
+The card at the top right names where you stand (building, bridge, or street).
 
 ---
 
@@ -58,6 +84,6 @@ node bin/avw.mjs serve --project ../frontend --project ../backend --demo
 ---
 
 ## 5. Tabs Overview
-- **Village Tab:** Live 3D/2D spatial map + Inspector side panel (Builders, Proving Ground, Buildings, Git commits, Activity Log, Agent Links, Multi-Project setup copy buttons).
-- **Agents Tab (`?view=agents`):** Scrollable company org chart (**You · Founder & CEO** → Project Teams → Lead Agents → Subagents) with animated message packets. Click any unit to jump straight to `Follow Bot` in 3D.
+- **Village Tab:** Live 3D/2D map that fills the window, with the side panel (Builders with a live count, Proving Ground, Buildings, Git commits, Activity Log, Agent Links, and the collapsible "Start the village from your AI builder" copy buttons). On phones the panel moves under the map and the inspector becomes a bottom sheet.
+- **Agents Tab (`?view=agents`):** Company org chart (**You · Founder & CEO** → Project Teams → Lead Agents → Subagents) with animated message packets. **Fit** shows the whole company, stacking teams into rows when that makes them larger; `-` / `+` zoom and the chart scrolls. Click any unit to select it in the 3D village.
 - **Fleet Tab (`?view=fleet`):** Squad districts, coverage progress bars, and message board stream.

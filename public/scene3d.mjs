@@ -3167,7 +3167,7 @@ class LabelLayer {
     this.frameItems.length = 0;
   }
 
-  put(key, className, x, y, depth, fill, { priority = 2, declutter = false } = {}) {
+  put(key, className, x, y, depth, fill, { priority = 2, declutter = false, nudge = false } = {}) {
     let el = this.items.get(key);
     if (!el) {
       el = document.createElement("div");
@@ -3186,7 +3186,7 @@ class LabelLayer {
     el.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0) translate(-50%, -100%)`;
     el.style.zIndex = String(Math.max(1, 5000 - Math.round(depth * 10)));
     this.seen.add(key);
-    this.frameItems.push({ el, x, y, w: el._w, h: el._h, priority, declutter });
+    this.frameItems.push({ el, x, y, w: el._w, h: el._h, priority, declutter, nudge });
   }
 
   end() {
@@ -3206,14 +3206,26 @@ class LabelLayer {
         top: item.y - item.h - 3,
         bottom: item.y + 3,
       };
-      if (item.declutter) {
-        const hits = placed.some(
-          (p) =>
-            box.left < p.right && box.right > p.left && box.top < p.bottom && box.bottom > p.top,
-        );
-        if (hits) {
-          item.el.style.display = "none";
-          continue;
+      const overlaps = (p) =>
+        box.left < p.right && box.right > p.left && box.top < p.bottom && box.bottom > p.top;
+      if (item.declutter && placed.some(overlaps)) {
+        item.el.style.display = "none";
+        continue;
+      }
+      if (item.nudge) {
+        // Slide down below whatever it collides with instead of hiding (e.g. the founder pill).
+        let moved = false;
+        for (let tries = 0; tries < 3; tries += 1) {
+          const hit = placed.find(overlaps);
+          if (!hit) break;
+          const dy = hit.bottom - box.top + 4;
+          box.top += dy;
+          box.bottom += dy;
+          item.y += dy;
+          moved = true;
+        }
+        if (moved) {
+          item.el.style.transform = `translate3d(${Math.round(item.x)}px, ${Math.round(item.y)}px, 0) translate(-50%, -100%)`;
         }
       }
       item.el.style.display = "";
@@ -4189,11 +4201,13 @@ export function createScene3D(opts) {
       const build = clamp((u - 0.06) / 0.5, 0, 1);
       const h = build * 1.95;
       r.clip.constant = waiting ? -1e4 : r.root.position.y + h;
+      // Up close (street level, 360° view) the glow would swamp the screen: tone it down.
+      const near = nearFade(r);
       r.scan.visible = !waiting && build > 0 && build < 1;
       r.scan.position.y = h;
-      r.scanMat.opacity = 0.9;
+      r.scanMat.opacity = 0.9 * (0.35 + 0.65 * near);
       r.beam.visible = !waiting && u < 0.85;
-      r.beamMat.opacity = 0.32 * Math.sin(Math.PI * clamp(u / 0.85, 0, 1));
+      r.beamMat.opacity = 0.32 * near * Math.sin(Math.PI * clamp(u / 0.85, 0, 1));
       if (motion && r.scan.visible && Math.random() < 0.8) {
         const a = Math.random() * TAU;
         const p = r.root.position;
@@ -4296,16 +4310,22 @@ export function createScene3D(opts) {
     }
   }
 
+  /** 0.15 right next to the camera, rising to 1 from about 8 units away. */
+  function nearFade(r) {
+    return clamp((camera.position.distanceTo(r.root.position) - 1.5) / 6.5, 0.15, 1);
+  }
+
   /** A removed unit beams out: the scan erases it from the head down, then it is disposed. */
   function beamOut(r, t) {
     const u = state.reduced ? 1 : clamp((t - r.leaving) / 0.9, 0, 1);
     const h = (1 - u) * 1.95;
     r.clip.constant = r.root.position.y + h;
+    const near = nearFade(r);
     r.scan.visible = u < 1;
     r.scan.position.y = h;
-    r.scanMat.opacity = 0.9;
+    r.scanMat.opacity = 0.9 * (0.35 + 0.65 * near);
     r.beam.visible = true;
-    r.beamMat.opacity = 0.34 * Math.sin(Math.PI * u);
+    r.beamMat.opacity = 0.34 * near * Math.sin(Math.PI * u);
     if (Math.random() < 0.8) {
       const a = Math.random() * TAU;
       const p = r.root.position;
@@ -4392,9 +4412,9 @@ export function createScene3D(opts) {
     fog: new THREE.Color(SKY.day.horizon),
   };
   const cNight = {
-    hemiSky: new THREE.Color(0x3a4a78),
-    hemiGround: new THREE.Color(0x0e1118),
-    sun: new THREE.Color(0x9fb4ff),
+    hemiSky: new THREE.Color(0x5168a8),
+    hemiGround: new THREE.Color(0x1a2130),
+    sun: new THREE.Color(0xa9bcff),
     sea: new THREE.Color(0x08192b),
     fog: new THREE.Color(SKY.night.horizon),
   };
@@ -4413,22 +4433,25 @@ export function createScene3D(opts) {
     );
     sun.target.position.set(b.cx, 0, b.cz);
     sun.color.lerpColors(cDay.sun, cNight.sun, n);
-    sun.intensity = 3.1 * (1 - n) + 0.7 * n;
+    // Moonlight bright enough to read the islands; lamps and windows supply the warm accents.
+    sun.intensity = 3.1 * (1 - n) + 1.05 * n;
     hemi.color.lerpColors(cDay.hemiSky, cNight.hemiSky, n);
     hemi.groundColor.lerpColors(cDay.hemiGround, cNight.hemiGround, n);
-    hemi.intensity = 1.05 * (1 - n) + 0.4 * n;
+    hemi.intensity = 1.05 * (1 - n) + 0.72 * n;
     applySky(skyMat, n, sunDir);
     scene.fog.color.lerpColors(cDay.fog, cNight.fog, n);
     seaMat.color.lerpColors(cDay.sea, cNight.sea, n);
     starMat.opacity = Math.max(0, n * 1.1 - 0.1);
     scene.environment = n > 0.5 ? envNight : envDay;
-    scene.environmentIntensity = 0.95 * (1 - n) + 0.45 * n;
+    scene.environmentIntensity = 0.95 * (1 - n) + 0.6 * n;
     renderer.toneMappingExposure = 1.0 + 0.15 * n;
-    M.window.emissiveIntensity = 0.15 + 2.3 * n;
-    M.windowActive.emissiveIntensity = 0.9 + 2.8 * n;
-    M.lamp.emissiveIntensity = 0.08 + 4.5 * n;
-    bloom.strength = 0.32 + 0.62 * n;
-    bloom.threshold = 0.9 - 0.32 * n;
+    M.window.emissiveIntensity = 0.15 + 1.9 * n;
+    M.windowActive.emissiveIntensity = 0.9 + 2.3 * n;
+    M.lamp.emissiveIntensity = 0.08 + 3 * n;
+    // At street level lamps and beams are close and large, so the glow is gentler there.
+    const close = state.mode === "pano" ? 0.6 : 1;
+    bloom.strength = (0.3 + 0.38 * n) * close;
+    bloom.threshold = 0.9 - 0.2 * n;
     fallMat.emissiveIntensity = 0.2 - 0.12 * n;
   }
 
@@ -5021,7 +5044,21 @@ export function createScene3D(opts) {
     );
   }
 
-  function enterPano({ at = null, face = null, instant = false } = {}) {
+  /** Chest height of a robot right now (robots move while the viewer walks over). */
+  function botChest(key) {
+    const r = state.robots.get(key);
+    return r
+      ? new THREE.Vector3(r.root.position.x, (r.baseY ?? 0) + 1.15, r.root.position.z)
+      : null;
+  }
+
+  /** After arriving, look at the robot where it is now (or the fixed point we aimed for). */
+  function reaim(faceBot, face) {
+    const p = (faceBot && botChest(faceBot)) || face;
+    if (p && state.mode === "pano") panoLookAt(p, 500);
+  }
+
+  function enterPano({ at = null, face = null, faceBot = null, instant = false } = {}) {
     const was = state.mode;
     state.mode = "pano";
     const p = panoSpot(at);
@@ -5064,7 +5101,7 @@ export function createScene3D(opts) {
       camera.quaternion.copy(to.quat);
       setFov(to.fov);
     } else {
-      startTween(to, 1500, "drop");
+      startTween(to, 1500, "drop", faceBot ? () => reaim(faceBot, null) : null);
     }
     emitCamera(true);
     emitPano(true);
@@ -5150,7 +5187,7 @@ export function createScene3D(opts) {
   }
 
   /** Walk (or, far away, jump over the roofs) to a ground point. Returns false if unreachable. */
-  function panoGoTo(target, { face = null } = {}) {
+  function panoGoTo(target, { face = null, faceBot = null } = {}) {
     const w = state.world;
     if (!w?.pano || state.mode !== "pano") return false;
     const goal = walkablePoint(target, w.pano);
@@ -5180,7 +5217,12 @@ export function createScene3D(opts) {
         pano.yaw = normalizeYaw(yp.yaw);
         pano.pitch = clampPitch(clamp(yp.pitch, -0.5, 0.3));
       }
-      startTween({ pos: eye, quat: panoQuat(pano.yaw, pano.pitch), fov: camera.fov }, 1300, "hop");
+      startTween(
+        { pos: eye, quat: panoQuat(pano.yaw, pano.pitch), fov: camera.fov },
+        1300,
+        "hop",
+        faceBot ? () => reaim(faceBot, null) : null,
+      );
       return true;
     }
     const pts = route.map((q, i, all) => ({
@@ -5194,6 +5236,7 @@ export function createScene3D(opts) {
       start: performance.now(),
       dur: clamp(380 + len * 115, 420, 2600),
       face,
+      faceBot,
     };
     pano.chevFade = 0;
     return true;
@@ -5373,7 +5416,7 @@ export function createScene3D(opts) {
       pano.pos.set(pt.x, pt.y, pt.z);
       if (k >= 1) {
         pano.glide = null;
-        if (g.face) panoLookAt(g.face);
+        if (g.faceBot || g.face) reaim(g.faceBot, g.face);
       }
     }
     if (pano.lookTo) {
@@ -5511,8 +5554,9 @@ export function createScene3D(opts) {
       face = new THREE.Vector3(b.origin.x, Math.min(3, b.top * 0.45), b.origin.z);
     } else return;
     if (!at) return;
-    if (state.mode === "pano") panoGoTo(at, { face });
-    else enterPano({ at, face });
+    const faceBot = kind === "bot" ? key : null;
+    if (state.mode === "pano") panoGoTo(at, { face, faceBot });
+    else enterPano({ at, face, faceBot });
   }
 
   canvasEl.addEventListener("pointerdown", (e) => {
@@ -5664,7 +5708,7 @@ export function createScene3D(opts) {
               span("l3d-title", "You"),
               span("l3d-sub", "Founder & CEO"),
             ]),
-          { priority: 0 },
+          { priority: 0, nudge: true },
         );
       }
     }
@@ -5977,7 +6021,11 @@ export function createScene3D(opts) {
       founderCore.rotation.set(t * 0.4, t * 0.7, 0);
       founderRings[0].rotation.z = t * 0.9;
       founderRings[1].rotation.z = -t * 0.6;
-      founderBeam.material.opacity = 0.08 + 0.05 * (0.5 + 0.5 * Math.sin(t * 2.2));
+      const dx = camera.position.x - founder.position.x;
+      const dz = camera.position.z - founder.position.z;
+      const near = state.mode === "pano" ? 0 : clamp((Math.hypot(dx, dz) - 4) / 10, 0, 1);
+      founderBeam.visible = near > 0.01;
+      founderBeam.material.opacity = near * (0.08 + 0.05 * (0.5 + 0.5 * Math.sin(t * 2.2)));
     }
     // Reports-to lines
     const rp = reportGeo.attributes.position;
@@ -6154,6 +6202,7 @@ export function createScene3D(opts) {
     opts.onAfterFrame?.();
   }
   state.raf = requestAnimationFrame(frame);
+
   return {
     canvas: canvasEl,
     setTheme(theme) {

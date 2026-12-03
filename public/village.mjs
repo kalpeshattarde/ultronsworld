@@ -27,9 +27,11 @@ import {
 import { drawFleetScene, readFleetPalette } from "./fleet-scene.mjs";
 import { createMotion } from "./motion.mjs";
 import { buildOrg, commLinks as deriveLinks, orgTitle } from "./agents-model.mjs";
-import { animateAgentsGraph, renderAgentsGraph } from "./agents-view.mjs";
+import { animateAgentsGraph, renderAgentsGraph, sizeAgentsGraph } from "./agents-view.mjs";
 import { renderPanel } from "./panel.mjs";
 import { nextSampleState } from "./sample.mjs";
+import { EMOTES, EMOTE_LABELS } from "./scene3d-model.mjs";
+import { createPanoHud } from "./pano-hud.mjs";
 import {
   buildingLevel,
   formatAgo,
@@ -103,18 +105,42 @@ const els = {
   mapHelp: $("map-help"),
   agentsStage: $("agents-stage"),
   agentsGraph: $("agents-graph"),
+  agentsScroll: $("agents-scroll"),
+  agentsZoomIn: $("agents-zoom-in"),
+  agentsZoomOut: $("agents-zoom-out"),
+  agentsZoomFit: $("agents-zoom-fit"),
   agentsComms: $("agents-comms"),
   btnTheme: $("btn-theme"),
+  btnThemeLabel: $("btn-theme-label"),
   btnFullscreen: $("btn-fullscreen"),
   fsHud: $("fs-hud"),
   fsView: $("fs-view"),
-  fsProj: $("fs-proj"),
-  fsRotate: $("fs-rotate"),
-  fsZoomIn: $("fs-zoom-in"),
-  fsZoomOut: $("fs-zoom-out"),
-  fsZoomReset: $("fs-zoom-reset"),
   fsTheme: $("fs-theme"),
   btnExitFs: $("btn-exit-fs"),
+  btnOptions: $("btn-options"),
+  optionsPop: $("options-pop"),
+  btnHelp: $("btn-help"),
+  helpPop: $("help-pop"),
+  helpKeys: $("help-keys"),
+  hudHint: $("hud-hint"),
+  inspector: $("inspector"),
+  inspName: $("insp-name"),
+  inspSub: $("insp-sub"),
+  inspChip: $("insp-chip"),
+  inspClose: $("insp-close"),
+  inspFacts: $("insp-facts"),
+  inspActions: $("insp-actions"),
+  inspEmotes: $("insp-emotes"),
+  panoCard: $("pano-card"),
+  panoWhere: $("pano-where"),
+  panoSub: $("pano-sub"),
+  panoExit: $("pano-exit"),
+  panoCompass: $("pano-compass"),
+  panoRose: $("pano-rose"),
+  panoHeading: $("pano-heading"),
+  panoSpin: $("pano-spin"),
+  panoMap: $("pano-map"),
+  countBuilders: $("count-builders"),
   viewIso: $("view-iso"),
   viewTop: $("view-top"),
   viewFollow: $("view-follow"),
@@ -178,6 +204,7 @@ const model = {
     ? params.get("quality")
     : readStored("avw-quality", ["high", "low"], "high"),
   showLinks: params.get("links") !== "0",
+  agentsZoom: "fit",
   zoom3d: 100,
   state: null,
   mode: "connecting",
@@ -190,6 +217,7 @@ const model = {
   focusIndex: -1,
   pinnedId: null,
   hoverId: null,
+  hoverBotKey: null,
   selectedBotKey: null,
   palette: null,
   scale: 1,
@@ -316,12 +344,13 @@ function applyTheme(nextTheme) {
   }
   const isNight = model.theme === "night";
   const label = isNight ? "Day mode" : "Night mode";
-  els.btnTheme.textContent = label;
+  els.btnThemeLabel.textContent = label;
   els.btnTheme.setAttribute("aria-pressed", String(isNight));
   els.fsTheme.textContent = label;
   model.palette = null;
   model.fleetPalette = null;
   scene3d?.setTheme(model.theme);
+  panoHud?.refreshPalette();
   try {
     localStorage.setItem("avw-theme", model.theme);
   } catch {
@@ -339,9 +368,95 @@ const CAM_LABEL = {
   cinematic: "Cinematic",
 };
 
+const HELP = {
+  orbit: {
+    text: "Drag to orbit, right-drag to pan, scroll or pinch to zoom toward the cursor, double-click to fly in, click any robot or building to inspect it.",
+    keys: [
+      ["V", "Next camera view"],
+      ["C", "Cinematic tour"],
+      ["R", "Rotate 90 degrees"],
+      ["+ / -", "Zoom"],
+      ["0", "Fit everything"],
+      ["Left / Right", "Step through buildings"],
+      ["F", "Full screen"],
+      ["Esc", "Close details"],
+    ],
+  },
+  pano: {
+    text: "Drag to look around, scroll or pinch to zoom, click the ground or a street arrow to walk there, click a robot or building to inspect it. Use the map to jump.",
+    keys: [
+      ["W / Up", "Walk forward"],
+      ["S / Down", "Walk back"],
+      ["A / D, Left / Right", "Turn"],
+      ["Page Up / Down", "Look up or down"],
+      ["+ / -", "Zoom"],
+      ["Home", "Face north"],
+      ["Esc", "Leave the 360° view"],
+    ],
+  },
+  flat: {
+    text: "Scroll to zoom, drag to pan, click any robot or building to inspect it.",
+    keys: [
+      ["V", "Next view"],
+      ["R", "Rotate 90 degrees"],
+      ["+ / -", "Zoom"],
+      ["0", "Fit everything"],
+      ["Arrows", "Step through buildings"],
+      ["F", "Full screen"],
+    ],
+  },
+};
+
+const HINTS = {
+  orbit: "Drag to orbit · scroll to zoom · click a robot or building",
+  top: "Drag to pan · scroll to zoom · click a robot or building",
+  street: "Drag to look · scroll to zoom · double-click to fly in",
+  pano: "Drag to look around · click the ground or an arrow to walk · Esc to leave",
+  follow: "Following a robot · pick another one in the list or on the map",
+  cinematic: "Cinematic tour · drag or scroll to take over",
+};
+
+let helpSig = "";
+let hintTimer = 0;
+
+function renderHelp(kind) {
+  if (helpSig === kind) return;
+  helpSig = kind;
+  const help = HELP[kind] ?? HELP.orbit;
+  els.mapHelp.textContent = help.text;
+  const rows = [];
+  for (const [key, what] of help.keys) {
+    const dt = document.createElement("dt");
+    dt.textContent = key;
+    const dd = document.createElement("dd");
+    dd.textContent = what;
+    rows.push(dt, dd);
+  }
+  els.helpKeys.replaceChildren(...rows);
+}
+
+/** A short how-to line over the map that fades after a few seconds or on the first drag. */
+function showHint(text) {
+  clearTimeout(hintTimer);
+  if (!text) {
+    els.hudHint.hidden = true;
+    return;
+  }
+  els.hudHint.textContent = text;
+  els.hudHint.hidden = false;
+  els.hudHint.classList.remove("is-faded");
+  hintTimer = setTimeout(() => els.hudHint.classList.add("is-faded"), 6500);
+}
+
+function fadeHint() {
+  clearTimeout(hintTimer);
+  els.hudHint.classList.add("is-faded");
+}
+
 function syncCameraUi() {
   const { projection, angle, zoom, follow } = model.camera;
   const three = model.renderer === "3d";
+  const pano = three && model.cam3d === "pano";
   els.render3d.setAttribute("aria-pressed", String(three));
   els.render2d.setAttribute("aria-pressed", String(!three));
   els.cam3dGroup.hidden = !three;
@@ -356,20 +471,25 @@ function syncCameraUi() {
   els.viewIso.setAttribute("aria-pressed", String(projection === "iso" && !follow));
   els.viewTop.setAttribute("aria-pressed", String(projection === "top" && !follow));
   els.viewFollow.setAttribute("aria-pressed", String(follow));
+  // 360° view: the compass, location card, minimap and spin toggle replace rotation.
+  els.btnRotate.hidden = pano;
+  els.panoCompass.hidden = !pano;
+  els.panoCard.hidden = !pano;
+  els.panoMap.hidden = !pano;
+  els.panoSpin.hidden = !pano;
+  els.stage.dataset.cam = three ? model.cam3d : "flat";
   if (three) {
-    els.btnRotate.textContent = "Rotate 90°";
-    els.fsRotate.textContent = "Rotate 90°";
-    els.fsProj.textContent = `Camera: ${CAM_LABEL[model.cam3d]}`;
+    els.btnRotate.title = "Rotate 90 degrees (R)";
     els.btnZoomReset.textContent = `${model.zoom3d}%`;
+    els.btnZoomReset.title = pano
+      ? "Reset the view: face north, level, normal zoom (0)"
+      : "Fit everything in view (0)";
   } else {
-    els.btnRotate.textContent = `Rotate ${angle * 90}°`;
-    els.fsRotate.textContent = `Rotate ${angle * 90}°`;
-    els.fsProj.textContent = projection === "top" ? "3D Iso" : "Top-Down";
+    els.btnRotate.title = `Rotate 90 degrees (R). Now ${angle * 90}°`;
     els.btnZoomReset.textContent = `${Math.round(zoom * 100)}%`;
+    els.btnZoomReset.title = "Fit everything in view (0)";
   }
-  els.mapHelp.textContent = three
-    ? "Drag to orbit, right-drag to pan, scroll or pinch to zoom toward the cursor, double-click to fly in, click any robot or building to inspect. Keys: V camera view, C cinematic, R rotate, + / - zoom, 0 fit, F full screen."
-    : "Scroll to zoom, drag to pan, click any robot or building to inspect. Keys: V view, R rotate, + / - zoom, 0 fit, F full screen.";
+  renderHelp(three ? (pano ? "pano" : "orbit") : "flat");
   els.fleetZoomReset.textContent = `${Math.round(model.fleetCamera.zoom * 100)}%`;
 }
 
@@ -381,59 +501,211 @@ function setCam3d(mode) {
   syncCameraUi();
 }
 
+let hintMode = "";
+
 function on3dCamera(info) {
   model.zoom3d = info.zoom;
   if (info.mode !== model.cam3d) model.cam3d = info.mode;
+  if (info.mode !== hintMode) {
+    hintMode = info.mode;
+    if (model.view === "village") showHint(HINTS[info.mode]);
+  }
   syncCameraUi();
 }
 
+let panoHud = null;
+
 function on3dHover(hit) {
-  if (model.pinnedId || model.selectedBotKey) return;
   model.hoverId = hit?.kind === "building" ? hit.key : null;
-  if (hit?.kind === "building") showTip(hit.key);
-  else if (hit?.kind === "bot") showBotTip(hit.key);
+  model.hoverBotKey = hit?.kind === "bot" ? hit.key : null;
+  const selected = hit && (hit.key === model.pinnedId || hit.key === model.selectedBotKey);
+  if (hit?.kind === "building" && !selected) showTip(hit.key);
+  else if (hit?.kind === "bot" && !selected) showBotTip(hit.key);
   else hideTip();
 }
 
+/** Drop the robot/building selection and close the inspector. */
+function clearSelection() {
+  model.pinnedId = null;
+  model.selectedBotKey = null;
+  scene3d?.setPinned(null);
+  scene3d?.setSelectedBot(null);
+  hideTip();
+  renderInspector();
+  requestDraw();
+}
+
 function on3dSelect(hit) {
-  if (!hit) {
-    model.pinnedId = null;
-    model.selectedBotKey = null;
-    scene3d?.setPinned(null);
-    scene3d?.setSelectedBot(null);
-    hideTip();
-    return;
-  }
+  if (!hit) return clearSelection();
+  hideTip();
   if (hit.kind === "bot") {
     model.pinnedId = null;
     scene3d.setPinned(null);
-    if (model.selectedBotKey === hit.key) {
-      model.selectedBotKey = null;
-      scene3d.setSelectedBot(null);
-      hideTip();
-    } else {
-      model.selectedBotKey = hit.key;
-      scene3d.focusBot(hit.key);
-      showBotTip(hit.key);
-    }
+    if (model.selectedBotKey === hit.key) return clearSelection();
+    model.selectedBotKey = hit.key;
+    scene3d.focusBot(hit.key);
+    renderInspector();
     return;
   }
   model.selectedBotKey = null;
   scene3d.setSelectedBot(null);
-  model.pinnedId = model.pinnedId === hit.key ? null : hit.key;
+  if (model.pinnedId === hit.key) return clearSelection();
+  model.pinnedId = hit.key;
   scene3d.setPinned(model.pinnedId);
   model.focusIndex = buildingIdsInOrder().indexOf(hit.key);
-  if (model.pinnedId) {
-    showTip(hit.key);
-    scene3d.focusBuilding(hit.key);
-  } else hideTip();
+  scene3d.focusBuilding(hit.key);
+  renderInspector();
 }
 
 function after3dFrame() {
-  if (model.view !== "village") return;
-  if (model.pinnedId) showTip(model.pinnedId);
-  else if (model.selectedBotKey) showBotTip(model.selectedBotKey, lastFrameVillages);
+  if (model.view !== "village" || els.tip.hidden) return;
+  if (model.hoverBotKey) showBotTip(model.hoverBotKey, lastFrameVillages);
   else if (model.hoverId) showTip(model.hoverId);
+}
+
+// ------------------------------------------------------------------------------ inspector
+
+function fact(term, value) {
+  const dt = document.createElement("dt");
+  dt.textContent = term;
+  const dd = document.createElement("dd");
+  dd.textContent = value;
+  return [dt, dd];
+}
+
+function actionButton(label, onClick, { primary = false, title = "" } = {}) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = primary ? "btn btn-sm btn-primary" : "btn btn-sm";
+  btn.textContent = label;
+  if (title) btn.title = title;
+  btn.addEventListener("click", onClick);
+  return btn;
+}
+
+let inspectorSig = "";
+
+/** The docked details card for the selected robot or building, with camera and emote actions. */
+function renderInspector() {
+  const key = model.selectedBotKey ?? model.pinnedId;
+  if (!key || !model.state || model.view !== "village") {
+    els.inspector.hidden = true;
+    inspectorSig = "";
+    return;
+  }
+  const three = is3d();
+  const facts = [];
+  const actions = [];
+  let name = "";
+  let sub = "";
+  let chip = null;
+  let emotes = false;
+  if (model.selectedBotKey) {
+    const fv = lastFrameVillages.length ? lastFrameVillages : buildFrameVillages(performance.now());
+    const bot = fv.flatMap((v) => v.villagers).find((b) => b._botKey === model.selectedBotKey);
+    if (!bot) {
+      model.selectedBotKey = null;
+      els.inspector.hidden = true;
+      inspectorSig = "";
+      return;
+    }
+    const status = statusView(bot.status);
+    const topic = bot.topic ?? topicForVillager(bot);
+    name = bot.name;
+    sub = `${providerRoleLabel(bot)} · ${orgTitle(bot)}`;
+    chip = status;
+    facts.push(...fact("Doing", bot.activity || "Standing by"));
+    const where = activeVillages().length > 1 ? `${bot._villageName} / ${bot.at}` : bot.at;
+    facts.push(...fact("Where", where ?? "Out and about"));
+    facts.push(...fact("Tool", toolLabelForTopic(topic, bot.theme ?? model.state?.theme?.id)));
+    const botKey = bot._botKey;
+    if (three) {
+      actions.push(
+        actionButton("360° from here", () => scene3d.panoFrom("bot", botKey), {
+          primary: true,
+          title: "Stand in the street in front of this robot",
+        }),
+        actionButton(model.cam3d === "follow" ? "Stop following" : "Follow", () => {
+          setCam3d(model.cam3d === "follow" ? "orbit" : "follow");
+          renderInspector();
+        }),
+        actionButton("Zoom to", () => scene3d.focusBot(botKey)),
+      );
+      emotes = !reduced();
+    } else {
+      actions.push(
+        actionButton(model.camera.follow ? "Stop following" : "Follow", () => {
+          setFollowMode(!model.camera.follow);
+          renderInspector();
+        }),
+      );
+    }
+  } else {
+    const { v, bid } = resolveHitKey(model.pinnedId);
+    const b = (v?.buildings ?? []).find((item) => item.id === bid);
+    if (!b) {
+      model.pinnedId = null;
+      els.inspector.hidden = true;
+      inspectorSig = "";
+      return;
+    }
+    name = b.name;
+    sub = activeVillages().length > 1 ? `${v.name} · ${b.about}` : b.about;
+    chip = b.active ? { token: "run", label: "Active" } : null;
+    facts.push(...fact("Level", String(buildingLevel(b.tasks))));
+    facts.push(...fact("Tasks", taskSummary(b.tasks)));
+    facts.push(
+      ...fact(
+        "Activity",
+        b.active ? "Active now" : `Last ${formatAgo(b.lastActivityAt, Date.now())}`,
+      ),
+    );
+    const pinned = model.pinnedId;
+    if (three) {
+      actions.push(
+        actionButton("360° from here", () => scene3d.panoFrom("building", pinned), {
+          primary: true,
+          title: "Stand in the street in front of this building",
+        }),
+        actionButton("Zoom to", () => scene3d.focusBuilding(pinned)),
+      );
+    }
+  }
+  const sig = JSON.stringify([
+    key,
+    name,
+    sub,
+    chip?.label,
+    facts.map((n) => n.textContent),
+    three,
+    model.cam3d,
+    model.camera.follow,
+    emotes,
+  ]);
+  els.inspector.hidden = false;
+  if (sig === inspectorSig) return;
+  inspectorSig = sig;
+  els.inspName.textContent = name;
+  els.inspSub.textContent = sub;
+  els.inspSub.hidden = !sub;
+  els.inspChip.hidden = !chip;
+  if (chip) {
+    els.inspChip.className = `chip tone-${chip.token}`;
+    els.inspChip.textContent = chip.label;
+  }
+  els.inspFacts.replaceChildren(...facts);
+  els.inspActions.replaceChildren(...actions);
+  els.inspEmotes.hidden = !emotes;
+  if (emotes) {
+    const botKey = model.selectedBotKey;
+    els.inspEmotes.replaceChildren(
+      ...EMOTES.map((e) =>
+        actionButton(EMOTE_LABELS[e], () => scene3d?.emote(botKey, e), {
+          title: `Play "${EMOTE_LABELS[e]}"`,
+        }),
+      ),
+    );
+  } else els.inspEmotes.replaceChildren();
 }
 
 async function ensureScene3d() {
@@ -453,6 +725,7 @@ async function ensureScene3d() {
         onHover: on3dHover,
         onSelect: on3dSelect,
         onCamera: on3dCamera,
+        onPano: (info) => panoHud?.update(info),
         onAfterFrame: after3dFrame,
       });
       scene3d.setTheme(model.theme);
@@ -569,12 +842,12 @@ function zoomVillageBy(factor, anchorCss = null) {
 }
 
 function resetCamera() {
+  if (is3d() && model.cam3d === "pano") {
+    scene3d.panoResetView();
+    return;
+  }
   if (is3d()) {
-    model.selectedBotKey = null;
-    model.pinnedId = null;
-    scene3d.setSelectedBot(null);
-    scene3d.setPinned(null);
-    hideTip();
+    clearSelection();
     model.selectedVillageId =
       activeVillages().length > 1 ? "all" : (activeVillages()[0]?.id ?? "main");
     renderVillageBar();
@@ -684,6 +957,7 @@ function setFullscreen(next) {
   els.fsHud.hidden = !model.fullscreen;
   els.btnFullscreen.setAttribute("aria-pressed", String(model.fullscreen));
   els.fsView.textContent = model.view === "fleet" ? "Village" : "Fleet";
+  closePopovers();
   resize();
   requestDraw();
 }
@@ -712,6 +986,8 @@ function setView(nextView) {
   els.secMessages.hidden = !isFleet && !isAgents;
   hideTip();
   hideFleetTip();
+  closePopovers();
+  renderInspector();
   setVillageViewVisibility();
   if (isAgents) renderAgentsView();
   if (model.view !== "agents") resize();
@@ -723,6 +999,7 @@ function setMode(mode) {
   const demo = Boolean(model.state?.demo);
   els.conn.textContent = labelForConnection(mode, demo);
   els.conn.dataset.mode = mode;
+  els.reconnect.hidden = mode === "live" || mode === "connecting";
   els.sampleNote.hidden = !(mode === "sample" || demo);
   els.autostartBox.hidden = !(mode === "sample" || demo || mode === "unavailable");
   els.btnSampleNeighbors.hidden = mode !== "sample";
@@ -862,16 +1139,17 @@ function selectBuilderByKey(rawKey) {
   model.selectedBotKey = key;
   model.pinnedId = null;
   if (model.view !== "village") setView("village");
+  hideTip();
   if (is3d()) {
     scene3d.setPinned(null);
     scene3d.focusBot(key);
-    showBotTip(key);
+    renderInspector();
     return;
   }
   model.camera.follow = true;
   if (model.camera.zoom < 1.9) model.camera.zoom = 2.1;
   syncCameraUi();
-  showBotTip(key);
+  renderInspector();
   requestDraw();
 }
 
@@ -890,8 +1168,11 @@ function renderAll() {
       updatedText: updated,
       onSelectBuilder: selectBuilderByKey,
     });
+    const n = pState.villagers?.length ?? 0;
+    els.countBuilders.textContent = n ? String(n) : "";
   }
   refreshOpenTip();
+  renderInspector();
   if (model.view === "agents") renderAgentsView();
   if (model.view === "fleet" && (model.fleetPinnedId || model.fleetFocusIndex >= 0)) {
     showFleetTip(model.fleetPinnedId ?? focusedFleetId());
@@ -1085,9 +1366,6 @@ function resize() {
       angle: model.camera.angle,
       projection: model.camera.projection,
     });
-    const w = model.neighborhood.world;
-    const ratio = Math.min(1.85, Math.max(1.15, w.width / Math.max(1, w.height)));
-    els.canvas.style.aspectRatio = String(ratio);
     const cssWidth = els.canvas.clientWidth;
     const cssHeight = els.canvas.clientHeight;
     if (!cssWidth || !cssHeight) return;
@@ -1101,7 +1379,6 @@ function resize() {
     if (!cssWidth) return;
     model.fleetLayout = layoutForWidth(cssWidth, model.squads);
     const w = model.fleetLayout.world;
-    els.fleetCanvas.style.aspectRatio = `${w.width} / ${w.height}`;
     const cssHeight = els.fleetCanvas.clientHeight || Math.round(cssWidth * (w.height / w.width));
     model.fleetDpr = window.devicePixelRatio || 1;
     els.fleetCanvas.width = Math.round(cssWidth * model.fleetDpr);
@@ -1207,7 +1484,23 @@ function renderAgentsView() {
   renderAgentsGraph(els.agentsGraph, els.agentsComms, buildOrg(vList), commLinks(), {
     onSelect: selectBuilderByKey,
     now: Date.now(),
+    zoom: model.agentsZoom,
   });
+  syncAgentsZoom();
+}
+
+/** Agents chart zoom: "fit" (whole company in view) or a fixed scale from the +/- buttons. */
+function setAgentsZoom(next) {
+  model.agentsZoom = next;
+  sizeAgentsGraph(els.agentsGraph, model.agentsZoom);
+  syncAgentsZoom();
+}
+
+function syncAgentsZoom() {
+  const scale = sizeAgentsGraph(els.agentsGraph, model.agentsZoom);
+  els.agentsZoomFit.textContent =
+    model.agentsZoom === "fit" ? "Fit" : `${Math.round(scale * 100)}%`;
+  els.agentsZoomFit.setAttribute("aria-pressed", String(model.agentsZoom === "fit"));
 }
 
 function animateAgentsView(now) {
@@ -1245,9 +1538,6 @@ function draw(now) {
   if (!els.canvas.width || !els.canvas.height) return;
   const frameVillages = buildFrameVillages(now);
   updateFollowCamera(frameVillages);
-  if (model.selectedBotKey && !model.pinnedId) {
-    showBotTip(model.selectedBotKey, frameVillages);
-  }
   const { dpr, cameraView: view } = model;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, els.canvas.width, els.canvas.height);
@@ -1393,10 +1683,9 @@ function showBotTip(botKey, frameVillages = null) {
 }
 
 function refreshOpenTip() {
-  if (model.view !== "village") return;
-  if (model.pinnedId) showTip(model.pinnedId);
-  else if (model.selectedBotKey) showBotTip(model.selectedBotKey);
-  else if (model.focusIndex >= 0) showTip(focusedId());
+  if (model.view !== "village" || model.pinnedId || model.selectedBotKey) return;
+  if (model.hoverId) showTip(model.hoverId);
+  else if (model.focusIndex >= 0 && document.activeElement === els.canvas) showTip(focusedId());
 }
 
 function hideTip() {
@@ -1549,7 +1838,7 @@ function setupCanvases() {
   );
 
   els.canvas.addEventListener("pointermove", (event) => {
-    if (event.pointerType !== "mouse" || model.pinnedId || model.selectedBotKey) return;
+    if (event.pointerType !== "mouse") return;
     const rect = els.canvas.getBoundingClientRect();
     const world = cssToWorld(event.clientX - rect.left, event.clientY - rect.top, model.cameraView);
     const fv = buildFrameVillages(performance.now());
@@ -1561,28 +1850,23 @@ function setupCanvases() {
     );
     if (id === model.hoverId) return;
     model.hoverId = id;
-    if (id) showTip(id);
+    if (id && id !== model.pinnedId) showTip(id);
     else hideTip();
     requestDraw();
   });
   els.canvas.addEventListener("pointerleave", () => {
     model.hoverId = null;
-    if (!model.pinnedId && !model.selectedBotKey) hideTip();
+    hideTip();
   });
   els.canvas.addEventListener("click", (event) => {
     if (performance.now() - lastDragAt < 80) return;
     const target = pointToSceneTarget(event);
-    if (!target) {
-      model.pinnedId = null;
-      model.selectedBotKey = null;
-      hideTip();
-      return requestDraw();
-    }
+    hideTip();
+    if (!target) return clearSelection();
     if (target.kind === "bot") {
       model.pinnedId = null;
       model.selectedBotKey = model.selectedBotKey === target.id ? null : target.id;
-      if (model.selectedBotKey) showBotTip(model.selectedBotKey);
-      else hideTip();
+      renderInspector();
       return requestDraw();
     }
     model.camera.follow = false;
@@ -1590,8 +1874,7 @@ function setupCanvases() {
     model.selectedBotKey = null;
     model.pinnedId = model.pinnedId === target.id ? null : target.id;
     model.focusIndex = buildingIdsInOrder().indexOf(target.id);
-    if (model.pinnedId) showTip(target.id);
-    else hideTip();
+    renderInspector();
     requestDraw();
   });
   els.canvas.addEventListener("dblclick", (event) => {
@@ -1616,13 +1899,8 @@ function setupCanvases() {
     else if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       model.pinnedId = model.pinnedId === ids[model.focusIndex] ? null : ids[model.focusIndex];
-      if (model.pinnedId) showTip(model.pinnedId);
-      else hideTip();
-      requestDraw();
-    } else if (event.key === "Escape") {
-      model.pinnedId = null;
-      model.selectedBotKey = null;
       hideTip();
+      renderInspector();
       requestDraw();
     }
   });
@@ -1632,9 +1910,13 @@ function setupCanvases() {
     requestDraw();
   });
   els.canvas.addEventListener("blur", () => {
-    if (!model.pinnedId && !model.selectedBotKey) hideTip();
+    hideTip();
     requestDraw();
   });
+  // A GPU reset wipes 2D canvases; the Fleet map only repaints on change, so ask for a frame.
+  for (const canvas of [els.canvas, els.fleetCanvas]) {
+    canvas.addEventListener("contextrestored", () => requestDraw());
+  }
 
   els.fleetCanvas.addEventListener("pointermove", (event) => {
     if (event.pointerType !== "mouse" || model.fleetPinnedId) return;
@@ -1687,6 +1969,56 @@ function setupCanvases() {
   reducedQuery.addEventListener("change", requestDraw);
 }
 
+function closePopovers() {
+  els.optionsPop.hidden = true;
+  els.helpPop.hidden = true;
+  els.btnOptions.setAttribute("aria-expanded", "false");
+  els.btnHelp.setAttribute("aria-expanded", "false");
+}
+
+/** Street View style keys while in the 360° view. Returns true when the key was used. */
+function panoKey(e) {
+  const tag = e.target?.tagName;
+  // Let buttons keep Enter/Space; arrows on a focused button still walk.
+  if (tag === "BUTTON" && (e.key === "Enter" || e.key === " ")) return false;
+  const turn = Math.PI / 10;
+  switch (e.key) {
+    case "w":
+    case "W":
+    case "ArrowUp":
+      scene3d.panoStep(1);
+      return true;
+    case "s":
+    case "S":
+    case "ArrowDown":
+      scene3d.panoStep(-1);
+      return true;
+    case "a":
+    case "A":
+    case "ArrowLeft":
+      scene3d.panoTurn(turn);
+      return true;
+    case "d":
+    case "D":
+    case "ArrowRight":
+      scene3d.panoTurn(-turn);
+      return true;
+    case "PageUp":
+      scene3d.panoTilt(0.2);
+      return true;
+    case "PageDown":
+      scene3d.panoTilt(-0.2);
+      return true;
+    case "Home":
+    case "n":
+    case "N":
+      scene3d.panoResetView();
+      return true;
+    default:
+      return false;
+  }
+}
+
 async function main() {
   applyTheme(model.theme);
   contract = await loadContract();
@@ -1720,15 +2052,53 @@ async function main() {
   els.btnZoomOut.addEventListener("click", () => zoomVillageBy(1 / 1.25));
   els.btnZoomReset.addEventListener("click", resetCamera);
 
-  els.fsProj.addEventListener("click", () => {
-    if (is3d()) setCam3d(CAM_MODES[(CAM_MODES.indexOf(model.cam3d) + 1) % CAM_MODES.length]);
-    else setProjection(model.camera.projection === "top" ? "iso" : "top");
-  });
-  els.fsRotate.addEventListener("click", rotateCamera);
-  els.fsZoomIn.addEventListener("click", () => zoomVillageBy(1.25));
-  els.fsZoomOut.addEventListener("click", () => zoomVillageBy(1 / 1.25));
-  els.fsZoomReset.addEventListener("click", resetCamera);
+  // Overlay popovers (view options, controls help): one open at a time, closed by Esc or outside.
+  for (const [btn, pop] of [
+    [els.btnOptions, els.optionsPop],
+    [els.btnHelp, els.helpPop],
+  ]) {
+    btn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const open = pop.hidden;
+      closePopovers();
+      pop.hidden = !open;
+      btn.setAttribute("aria-expanded", String(open));
+    });
+    pop.addEventListener("click", (event) => event.stopPropagation());
+  }
+  document.addEventListener("click", closePopovers);
+  els.stage.addEventListener("pointerdown", fadeHint);
+  els.inspClose.addEventListener("click", clearSelection);
 
+  // 360° view HUD.
+  panoHud = createPanoHud({
+    where: els.panoWhere,
+    sub: els.panoSub,
+    rose: els.panoRose,
+    heading: els.panoHeading,
+    spin: els.panoSpin,
+    map: els.panoMap,
+    getMap: () => scene3d?.panoMap() ?? null,
+    onGo: (p) => scene3d?.panoGoTo(p),
+  });
+  els.panoExit.addEventListener("click", () => setCam3d("orbit"));
+  els.panoCompass.addEventListener("click", () => scene3d?.panoResetView());
+  els.panoSpin.addEventListener("click", () =>
+    scene3d?.setPanoSpin(els.panoSpin.getAttribute("aria-pressed") !== "true"),
+  );
+
+  const agentsScale = () => sizeAgentsGraph(els.agentsGraph, model.agentsZoom);
+  els.agentsZoomIn.addEventListener("click", () =>
+    setAgentsZoom(Math.min(2.5, agentsScale() * 1.2)),
+  );
+  els.agentsZoomOut.addEventListener("click", () =>
+    setAgentsZoom(Math.max(0.3, agentsScale() / 1.2)),
+  );
+  els.agentsZoomFit.addEventListener("click", () => setAgentsZoom("fit"));
+  // Re-lay out on resize: a narrower or shorter box can stack the teams into more rows.
+  new ResizeObserver(() => {
+    if (model.view === "agents") renderAgentsView();
+  }).observe(els.agentsScroll);
   els.fleetZoomIn.addEventListener("click", () => zoomFleetBy(1.25));
   els.fleetZoomOut.addEventListener("click", () => zoomFleetBy(1 / 1.25));
   els.fleetZoomReset.addEventListener("click", resetFleetCamera);
@@ -1760,10 +2130,23 @@ async function main() {
 
   document.addEventListener("keydown", (e) => {
     if (e.target && ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const pano = model.view === "village" && is3d() && model.cam3d === "pano";
+    if (e.key === "Escape") {
+      // Esc peels one layer at a time: popover, selection, 360° view, then full screen.
+      if (!els.optionsPop.hidden || !els.helpPop.hidden) closePopovers();
+      else if (model.pinnedId || model.selectedBotKey) clearSelection();
+      else if (pano) setCam3d("orbit");
+      else if (model.fullscreen) setFullscreen(false);
+      return;
+    }
+    if (pano && panoKey(e)) {
+      e.preventDefault();
+      fadeHint();
+      return;
+    }
     if (e.key === "f" || e.key === "F") {
       setFullscreen(!model.fullscreen);
-    } else if (e.key === "Escape" && model.fullscreen) {
-      setFullscreen(false);
     } else if (model.view === "village") {
       if (e.key === "r" || e.key === "R") rotateCamera();
       else if (is3d() && (e.key === "v" || e.key === "V")) {
@@ -1781,9 +2164,12 @@ async function main() {
         const step = e.key === "ArrowRight" ? 1 : -1;
         model.focusIndex = (model.focusIndex + step + ids.length) % ids.length;
         model.pinnedId = ids[model.focusIndex];
+        model.selectedBotKey = null;
+        scene3d.setSelectedBot(null);
         scene3d.setPinned(model.pinnedId);
         scene3d.focusBuilding(model.pinnedId);
-        showTip(model.pinnedId);
+        hideTip();
+        renderInspector();
       } else if (e.key === "v" || e.key === "V") {
         if (model.camera.follow) setProjection("iso");
         else if (model.camera.projection === "iso") setProjection("top");

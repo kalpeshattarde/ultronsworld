@@ -42,4 +42,4 @@ Use this skill when launching, wiring up, customizing, or modifying `ultronsworl
    ```powershell
    npm run format:check; if ($LASTEXITCODE -eq 0) { npm test }
    ```
-   All `18` test files (`152` tests) and Prettier checks must pass cleanly before committing.
+   All `19` test files (`179` tests) and Prettier checks must pass cleanly before committing.

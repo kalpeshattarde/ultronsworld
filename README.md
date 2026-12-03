@@ -1,6 +1,6 @@
 # Agent Village (`ultronsworld`)
 
-A local developer tool that watches any project's AI builders (Claude Code, ChatGPT/Codex, Gemini, Antigravity, Cursor, Copilot, Aider, or local LLMs like Ollama) inside an interactive **Realistic 3D Three.js village** (plus **Classic 2D** fallback), an **Agents org chart & live communication graph**, and a **Fleet view**. Features **Ultron-style articulated chrome robot agents**, domain-adapted tools & landmarks, living village growth as your codebase expands, zoom & pan, five 3D camera views, and **multi-project neighbour villages**. Each building represents an area of your repository, its level tracks finished tasks, folder size grows machinery and floors, and checks light up at the Proving Ground.
+A local developer tool that watches any project's AI builders (Claude Code, ChatGPT/Codex, Gemini, Antigravity, Cursor, Copilot, Aider, or local LLMs like Ollama) inside an interactive **Realistic 3D Three.js village** (plus **Classic 2D** fallback), an **Agents org chart & live communication graph**, and a **Fleet view**. Features **Ultron-style articulated chrome robot agents**, domain-adapted tools & landmarks, living village growth as your codebase expands, zoom & pan, six 3D camera views (including a walk-around **360° street-level view**), and **multi-project neighbour villages**. Each building represents an area of your repository, its level tracks finished tasks, folder size grows machinery and floors, and checks light up at the Proving Ground.
 
 Built with Node 22+ built-ins, locally vendored **Three.js** (served offline from `/vendor/three/`), plain HTML/CSS, and a Canvas 2D fallback. It runs strictly on your own computer (`127.0.0.1`) with no external network requests and is never shipped to customers.
 
@@ -73,7 +73,9 @@ Pass `--port <number>` or `--port auto` (or set `AVW_PORT`).
 ## Multiple Views, Living Growth, Zoom/Pan & Controls
 
 - **Realistic 3D & Classic 2D:** Runs on Three.js WebGL by default (**Realistic 3D** with shadows, bloom, waterfalls, welding sparks, sky/stars, and articulated robots) and falls back cleanly or toggles anytime to **Classic 2D** (`?render=2d`).
-- **Camera Views:** Switch between **Orbit**, **Top-Down**, **Street**, **Follow Bot** (smoothly frames any active robot from an unobstructed 3/4 angle), and **Cinematic** auto-tour (`V` cycles views, `C` toggles Cinematic).
+- **Camera Views:** Switch between **Orbit**, **Top-Down**, **Street**, **360° View**, **Follow Bot** (smoothly frames any active robot from an unobstructed 3/4 angle), and **Cinematic** auto-tour (`V` cycles views, `C` toggles Cinematic).
+- **360° View (`?cam=pano`):** Stand at eye level and drag to look all the way around. Click the ground or a street arrow to walk there, use `W`/`A`/`S`/`D` or the arrow keys, read the compass, and jump anywhere from the minimap. Select a robot or building and choose **360° from here** to stand right beside it.
+- **Robot Animations:** Units beam in when a session starts and beam out when it ends, stroll or run along the streets, jet-hop over the roofs for long trips, power up when they start working, celebrate when they finish, and turn to face each other when they exchange messages. The inspector card has **Wave**, **Celebrate**, **Scan**, **Power up** and **Jet hop** buttons. Reduced-motion settings snap everything to its final pose.
 - **Agents Hierarchy & Live Comms Tab:** Click **Agents** (`?view=agents`) to inspect the company org chart (**You · Founder & CEO** -> Project Teams -> Lead Agents -> Subagents) and real-time handoff, question, answer, blocker, done, and pairing communication arcs (also drawn live in 3D via **Agent links** / `?links=0`).
 - **Living Growth & Project-Domain Adaptation:** Automatically detects project context (`video`, `audio`, `game`, `ai`, `email`, `commerce`, `data`, `mobile`, `web`, `software`) to adapt tool rigs, holographic screens, and domain landmarks, while automatically growing building tiers, yard machinery, and new `feat_*` modules as repository folders expand (`"growth": "auto"`).
 - **Zoom, Pan, Rotate & Quality:** Scroll wheel zooms toward your cursor, drag orbits/pans smoothly, double-click flies closer, `+` / `-` / `100%` adjusts zoom (`+`, `-`, `0` keys), **Rotate 90°** (`R`) turns all 4 angles, and **Quality: High / Low** (`?quality=low`) toggles bloom & shadow detail.
@@ -259,7 +261,7 @@ npm run format:check
 | [CHANGES.md](CHANGES.md) | Unified changelog covering both Claude Code and Antigravity sessions |
 | [CONTINUATION.md](CONTINUATION.md) | Current repository state, workspace transition & next actions |
 | [MEMORY.md](MEMORY.md) | Windows PowerShell, `schannel` TLS, Three.js & Chrome DevTools gotchas |
-| [VALIDATION-REPORT.md](VALIDATION-REPORT.md) | Verified Prettier, Vitest (18 files / 152 tests) & browser check results |
+| [VALIDATION-REPORT.md](VALIDATION-REPORT.md) | Verified Prettier, Vitest (19 files / 179 tests) & browser check results |
 
 ---
 
