@@ -61,7 +61,7 @@ const initialView = VIEWS.includes(params.get("view"))
     : location.hash === "#agents"
       ? "agents"
       : "village";
-const CAM_MODES = ["orbit", "top", "street", "follow", "cinematic"];
+const CAM_MODES = ["orbit", "top", "street", "pano", "follow", "cinematic"];
 
 function readStored(key, allowed, fallback) {
   try {
@@ -334,6 +334,7 @@ const CAM_LABEL = {
   orbit: "Orbit",
   top: "Top-Down",
   street: "Street",
+  pano: "360° View",
   follow: "Follow Bot",
   cinematic: "Cinematic",
 };
@@ -1167,6 +1168,8 @@ function buildFrameVillages(now) {
         col: pos.col,
         row: pos.row,
         walking: pos.walking,
+        // The 3D village plans its own route to the destination (stroll, run or jet hop).
+        dest: pos.to,
         alpha: pos.alpha,
         selected: model.selectedBotKey === botKey,
       });

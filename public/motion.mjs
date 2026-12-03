@@ -33,6 +33,10 @@ export function createMotion() {
       col: actor.from.col + (actor.to.col - actor.from.col) * e,
       row: actor.from.row + (actor.to.row - actor.from.row) * e,
       walking: t < 1,
+      // Where the walk ends and how far through it we are (linear 0..1). The 3D village plans its
+      // own pace from these: strolls for short trips, jet hops over the roofs for long ones.
+      to: { col: actor.to.col, row: actor.to.row },
+      progress: t,
     };
   }
 
