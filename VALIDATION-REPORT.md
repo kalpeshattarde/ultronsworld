@@ -27,7 +27,7 @@
 - `test/msg.test.ts` (6 tests) — `avw msg send|inbox|thread` both live (HTTP) and offline (JSONL)
 - `test/multi-project.test.ts` (4 tests) — Config `neighbors`, combined server routing, auto-port collision avoidance
 - `test/pano-model.test.ts` (16 tests) — 360° look/zoom limits, look directions, drag-to-look, compass headings, view cone, walkable ground (buildings, stream, bridges, sea), street network & chevrons, walking routes, height-aware sight lines (`sightClear`) and minimap round trips
-- `test/preview.test.ts` (2 tests) — Zero-server `examples/village-preview.html` `new Function()` syntax validation + SVG integrity checks
+- `test/preview.test.ts` (2 tests) — Zero-server `examples/village-preview.html` `new Function()` syntax validation, feature labels and element ids, no `innerHTML`, plus SVG integrity checks
 - `test/pricing.test.ts` (19 tests) — Model id normalisation, price family lookup, token cost estimates (cache writes, cached input, long-context tier), pricing overrides
 - `test/project-profile.test.ts` (4 tests) — 10-domain detection & feature folder growth rules
 - `test/proxy.test.ts` (17 tests) — Anthropic and OpenAI usage parsing (JSON and SSE), byte-for-byte passthrough, session and daily budgets (`429`), runaway calls-per-minute kill switch, paused sessions, localhost only
@@ -48,6 +48,13 @@
 - **360° view, robot animations & new app shell (2026-12-03, headless Chromium with SwiftShader WebGL, `http://127.0.0.1:4391/`):**
   - Desktop 1440×900 and phone 390×844 layouts, Day and Night, Orbit and 360° view, the inspector card with emotes, **360° from here**, the View options and Controls popovers, the compass and minimap, Agents chart fit/zoom with wrapped team rows, and the Fleet map. No console errors.
   - Robot clips checked frame by frame: beam-in, celebrate, power-up, wave, scan, transmit and jet hop with take-off smoke and landing ring.
+- **Offline preview update (2026-12-03, headless Edge over CDP, `file://`):** 53 scripted checks passed, with no console errors or exceptions. They covered:
+  - the scripted conflict, loop (amber, then held) and budget holds;
+  - Approve, Block, Pause, Resume and budget caps from rows and the card, including one approved call on a budget hold;
+  - card buttons kept while figures update;
+  - the 360° entry, welcome spin, walking, drag-to-look, minimap jumps, robot clicks and **360° from here**;
+  - three villages, the Agents chart, and beam-in and beam-out;
+  - reduced motion, URL options and the 375 px bottom sheet.
 
 ---
 

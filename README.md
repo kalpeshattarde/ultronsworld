@@ -10,7 +10,13 @@ Built with Node 22+ built-ins, locally vendored **Three.js** (served offline fro
 
 Want to see Agent Village immediately with **zero Node server or installation**? Open the self-contained standalone HTML preview directly in any browser:
 
-- **Local file:** Open [examples/village-preview.html](examples/village-preview.html) (`file://` works directly — dummy Ultron AI agents walk, weld sparks, scan lasers, draft UI, grow new feature machinery, adapt context themes across **Software / Video / Email / AI / Game**, and switch between single/3-neighbour villages, **3D Iso / Top-Down / Street / Follow Bot / Cinematic** views, **Agents** hierarchy org chart, rotation, zoom, Full screen, and Day/Night mode).
+- **Local file:** Open [examples/village-preview.html](examples/village-preview.html). It works straight from `file://`, and dummy Ultron AI agents walk, run, jet-hop, weld, scan and draft UI. In it you can:
+  - drop into the **360° View** at street level, or switch between **3D Iso / Top-Down / Street / Follow Bot / Cinematic**;
+  - click any robot or building for its card, with **360° from here**, **Follow** and emotes such as **Jet hop**;
+  - watch simulated agent control: live spend with heat rings, plus an edit **Conflict**, a runaway **Loop** and a **Budget** cap that each hold a call until you **Approve** or **Block** it;
+  - grow feature machinery, switch context themes (**Software / Video / Email / AI / Game**), show 3 neighbour villages, open the **Agents** org chart, and use Day/Night and Full screen.
+
+  [examples/README.md](examples/README.md) covers the scripted demo, URL options such as `?cam=pano&theme=night`, and the keys.
 - **Online GitHub preview:** [Launch standalone HTML preview](https://htmlpreview.github.io/?https://github.com/kalpeshattarde/ultronsworld/blob/main/examples/village-preview.html)
 
 | 3D Isometric Village (Day Mode) | Combined Neighbour Villages (Night Mode) |
@@ -192,7 +198,7 @@ curl -X POST http://127.0.0.1:4319/control/session -H "content-type: application
   -d '{"session":"<12-char session id>","action":"pause"}'
 ```
 
-The actions are `pause`, `resume`, `approve`, `block` and `budget` (with `budgetUsd`). Session ids are the keys of `sessions` in `GET /state`. The village panel buttons for these are being wired up next (see [CONTINUATION.md](CONTINUATION.md)).
+The actions are `pause`, `resume`, `approve`, `block` and `budget` (with `budgetUsd`). Session ids are the keys of `sessions` in `GET /state`. The village panel buttons for these are being wired up next (see [CONTINUATION.md](CONTINUATION.md)). Meanwhile, the offline [preview](examples/village-preview.html) shows how they are meant to work. It plays a conflict, a runaway loop and a budget hold with demo numbers.
 
 ---
 

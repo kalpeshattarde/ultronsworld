@@ -4,6 +4,24 @@ Chronological record of work across both **Claude Code (`[claude-code]`)** and *
 
 ---
 
+## Offline Preview Catches Up: 360° View, Robot Animations and Simulated Agent Control (`[claude-code]`)
+- **360° View (`examples/village-preview.html`):** The preview now has a street-level perspective view, drawn with its own 2D canvas. Robots are billboards of `drawUltronRobot`.
+  - You can drag to look, walk, use the compass and jump from the minimap. **360° from here** stands you beside a robot or building, with a clear line of sight past trees and lamps.
+  - The first view looks up the main street at Town Square. It spins slowly until you take over.
+- **Robot animations:** beam in and out, stroll, run, and jet hop with take-off smoke and landing dust. Robots also power up, celebrate, scan, wave and send message arcs. Reduced motion snaps everything to its final pose.
+- **Inspector card:** Clicking a robot or building opens a card, which replaces the old tooltip. Follow Bot and **Zoom to** keep the target beside the card instead of under it.
+- **Simulated control plane:**
+  - A burn pill, heat rings, an alert banner with **Show**, and spend lines on builder rows.
+  - Pause / Resume / Approve / Block on rows and cards, and budget caps on the card.
+  - A scripted edit conflict, runaway loop and budget hold. The numbers are demo values, priced like `src/pricing.mjs`.
+- **Other:**
+  - New URL options: `?theme=night`, `?villages=3`, `?cam=…` and `?view=agents`. Esc closes one layer at a time.
+  - Card buttons stay in place while the figures beside them update, so a click is never lost.
+- **Docs:** `examples/README.md` is rewritten. `README.md`, `USER-GUIDE.md` and `APP-FLOWS.md` describe the new preview.
+- **Tests:** `test/preview.test.ts` also checks the new labels and element ids, and that the page never uses `innerHTML` (24 files, 280 tests).
+
+---
+
 ## Map Overlays Fit Laptop Widths (`[claude-code]`)
 - **Map toolbar (`public/village.css`):** With neighbour villages, the camera bar and the village switcher overlapped from about 960 to 1180px wide, where the side panel leaves the map narrow. Up to 1179px the switcher and the 360° card now sit under the camera bar, and zoom and compass move to the bottom right, as on phones.
 - **Inspector (`public/village.mjs`):** Opening a robot's card fades the how-to hint, which used to sit on top of the card for a few seconds.

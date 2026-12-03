@@ -63,6 +63,9 @@
   --v-warn: hsl(38 95% 50%);
   --v-stop: hsl(352 75% 42%);
   --v-run: hsl(215 75% 38%);
+  --v-heat: hsl(176 72% 34%);
+  --v-sky: hsl(204 72% 86%);
+  --v-hill: hsl(150 18% 62%);
 
   /* AI Provider tokens */
   --v-lead: hsl(215 75% 38%);
@@ -141,6 +144,9 @@
   --v-dark: hsl(222 25% 14%);
   --v-glow: hsl(46 98% 60%);
   --v-win-lit: hsl(44 98% 66%);
+  --v-heat: hsl(176 70% 52%);
+  --v-sky: hsl(228 42% 9%);
+  --v-hill: hsl(222 22% 18%);
 
   color-scheme: dark;
 }
@@ -319,6 +325,7 @@ h2 {
 
 /* Fullscreen village-only mode */
 body[data-fullscreen="true"] .top,
+body[data-fullscreen="true"] .alert-banner,
 body[data-fullscreen="true"] .panel,
 body[data-fullscreen="true"] .map-help,
 body[data-fullscreen="true"] .fleet-legend {
@@ -437,31 +444,6 @@ body[data-fullscreen="true"] .village {
   gap: 6px 12px;
   margin-top: 8px;
   font-size: 0.82rem;
-  color: var(--v-ink-2);
-}
-
-.tip {
-  position: absolute;
-  z-index: 2;
-  width: 240px;
-  max-width: calc(100% - 16px);
-  padding: 10px 12px;
-  background: var(--v-surface);
-  border: 1px solid var(--v-ink);
-  border-radius: 6px;
-  font-size: 0.88rem;
-  pointer-events: none;
-}
-
-.tip-name {
-  font-weight: 700;
-}
-
-.tip p + p {
-  margin-top: 3px;
-}
-
-.tip-about {
   color: var(--v-ink-2);
 }
 
@@ -907,6 +889,253 @@ body[data-fullscreen="true"] .village {
   fill: var(--tone-ok);
 }
 
+.ag-link.k-conflict,
+.ag-packet.k-conflict {
+  stroke: var(--tone-stop);
+}
+
+.ag-link.k-conflict {
+  stroke-width: 3;
+  stroke-dasharray: 2 4;
+}
+
+/* Live spend pill and alert banner (simulated agent control plane) */
+.burn {
+  display: inline-flex;
+  gap: 6px;
+  align-items: baseline;
+  padding: 3px 10px;
+  border: 1px solid var(--tone-ok);
+  border-radius: 999px;
+  background: var(--tone-ok-soft);
+  font-size: 0.88rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.burn[data-level="high"] {
+  border-color: var(--tone-warn);
+  background: var(--tone-warn-soft);
+}
+
+.burn-rate {
+  color: var(--v-ink-2);
+  font-weight: 500;
+}
+
+.alert-banner {
+  display: grid;
+  gap: 6px;
+  max-width: 1440px;
+  margin: 12px auto 0;
+  padding: 0 12px;
+}
+
+@media (min-width: 960px) {
+  .alert-banner {
+    padding: 0 16px;
+  }
+}
+
+.alert-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+  padding: 6px 10px;
+  border: 1px solid var(--tone);
+  border-radius: 6px;
+  background: var(--tone-bg);
+  font-size: 0.9rem;
+}
+
+.alert-text {
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Builder rows: spend, alert and control buttons */
+.row-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.row-usage {
+  margin-top: 2px;
+  color: var(--v-ink-2);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.row-alert {
+  margin-top: 2px;
+  color: var(--tone-stop);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.row-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.btn-xs {
+  min-height: 26px;
+  padding: 2px 8px;
+  font-size: 0.8rem;
+}
+
+.btn[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.budget-input {
+  width: 78px;
+  min-height: 26px;
+  padding: 2px 6px;
+  border: 1px solid var(--v-line);
+  border-radius: 6px;
+  background: var(--v-surface);
+  color: var(--v-ink);
+  font: inherit;
+  font-size: 0.82rem;
+}
+
+/* Map wrapper: canvas plus on-map overlays (inspector card, 360° card) */
+.map-wrap {
+  position: relative;
+}
+
+.inspector {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 4;
+  display: grid;
+  gap: 8px;
+  width: 300px;
+  max-width: calc(100% - 20px);
+  max-height: calc(100% - 20px);
+  overflow: auto;
+  padding: 10px 12px;
+  background: var(--v-surface);
+  border: 1px solid var(--v-ink);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px hsl(220 30% 10% / 0.18);
+  font-size: 0.88rem;
+}
+
+.map-wrap[data-pano="true"] .inspector {
+  top: auto;
+  bottom: 10px;
+}
+
+.insp-head {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.insp-title {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.insp-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  color: var(--v-ink-2);
+}
+
+.insp-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 3px 10px;
+}
+
+.insp-facts dt {
+  color: var(--v-muted);
+}
+
+.insp-facts dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.insp-alert {
+  padding: 6px 8px;
+  border: 1px solid var(--tone-stop);
+  border-radius: 6px;
+  background: var(--tone-stop-soft);
+}
+
+.insp-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.insp-label {
+  flex-basis: 100%;
+  color: var(--v-muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.pano-card {
+  position: absolute;
+  top: 10px;
+  left: 84px;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: center;
+  max-width: calc(100% - 96px);
+  padding: 6px 8px;
+  background: var(--v-surface);
+  border: 1px solid var(--v-line);
+  border-radius: 8px;
+  font-size: 0.86rem;
+}
+
+.pano-place {
+  min-width: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.map-wrap[data-pano="true"] .village {
+  cursor: crosshair;
+}
+
+@media (max-width: 600px) {
+  .inspector,
+  .map-wrap[data-pano="true"] .inspector {
+    position: fixed;
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    max-width: none;
+    max-height: 55vh;
+    border-radius: 12px 12px 0 0;
+  }
+}
+
 @media (max-width: 420px) {
   .top {
     padding: 10px 12px;
@@ -934,7 +1163,7 @@ body[data-fullscreen="true"] .village {
       <div class="top-main">
         <h1>Agent Village — Standalone 3D Dummy Preview</h1>
         <p class="note">
-          100% independent single-file preview with dummy Ultron AI agents, adaptive themes, growth machinery &amp; company org chart. No backend server required.
+          Single-file preview with dummy Ultron AI agents: 360° street view, robot animations, live spend, loop &amp; conflict holds, growth machinery and the company org chart. No backend server required.
         </p>
       </div>
       <div class="top-status">
@@ -949,9 +1178,12 @@ body[data-fullscreen="true"] .village {
         <button id="btn-pause" class="btn" type="button">Pause Bots</button>
         <button id="btn-theme" class="btn" type="button" aria-pressed="false">Night mode</button>
         <button id="btn-fullscreen" class="btn" type="button" aria-pressed="false">Full screen</button>
+        <span id="burn" class="burn" data-level="normal" hidden><span id="burn-total">$0.00</span><span id="burn-rate" class="burn-rate">$0.00/min</span></span>
         <span class="pill" data-mode="live">Standalone Demo</span>
       </div>
     </header>
+
+    <div id="alert-banner" class="alert-banner" role="status" aria-label="Agent alerts" hidden></div>
 
     <div id="fs-hud" class="fs-hud" hidden>
       <button id="btn-fs-cam" class="btn btn-sm" type="button">3D Iso</button>
@@ -965,6 +1197,7 @@ body[data-fullscreen="true"] .village {
             <button id="view-iso" class="btn btn-sm" type="button" aria-pressed="true">3D Iso</button>
             <button id="view-top" class="btn btn-sm" type="button" aria-pressed="false">Top-Down</button>
             <button id="view-street" class="btn btn-sm" type="button" aria-pressed="false">Street</button>
+            <button id="view-pano" class="btn btn-sm" type="button" aria-pressed="false">360° View</button>
             <button id="view-follow" class="btn btn-sm" type="button" aria-pressed="false">Follow Bot</button>
             <button id="view-cinematic" class="btn btn-sm" type="button" aria-pressed="false">Cinematic</button>
           </div>
@@ -987,15 +1220,16 @@ body[data-fullscreen="true"] .village {
           <div id="village-bar" class="seg-group" role="group" aria-label="Neighbour villages" hidden></div>
         </div>
 
-        <canvas id="village" class="village" tabindex="0" role="img" aria-label="3D Village interactive preview"></canvas>
-        <div id="tip" class="tip" role="tooltip" hidden>
-          <p id="tip-name" class="tip-name"></p>
-          <p id="tip-about" class="tip-about"></p>
-          <p id="tip-level"></p>
-          <p id="tip-tasks"></p>
-          <p id="tip-activity"></p>
+        <div id="map-wrap" class="map-wrap" data-pano="false">
+          <canvas id="village" class="village" tabindex="0" role="img" aria-label="3D Village interactive preview"></canvas>
+          <div id="pano-card" class="pano-card" aria-label="360° view" hidden>
+            <span id="pano-place" class="pano-place">Street level</span>
+            <button id="btn-pano-spin" class="btn btn-sm" type="button" aria-pressed="false">Spin</button>
+            <button id="btn-pano-exit" class="btn btn-sm" type="button">Exit</button>
+          </div>
+          <div id="inspector" class="inspector" role="dialog" aria-label="Inspector" hidden></div>
         </div>
-        <p class="map-help">
+        <p id="map-help" class="map-help">
           Scroll to zoom, drag to pan, click any Ultron robot or building to inspect. Press V to cycle views, R to rotate, F for full screen. Works directly via file://.
         </p>
       </section>
@@ -1009,6 +1243,7 @@ body[data-fullscreen="true"] .village {
           <span class="chip tone-ag">Answer</span>
           <span class="chip tone-stop">Blocker</span>
           <span class="chip tone-ok">Done</span>
+          <span class="chip tone-stop">Conflict</span>
         </div>
         <div class="agents-scroll" tabindex="0" aria-label="Organisation chart, scroll to see all teams">
           <svg id="agents-graph" class="agents-graph" viewBox="0 0 920 520" role="img" aria-label="Agent org chart and communication graph"></svg>
@@ -1021,7 +1256,7 @@ body[data-fullscreen="true"] .village {
 
       <aside class="panel" aria-label="Dummy village details">
         <details open>
-          <summary><h2 class="sec-title">Dummy Builders (Ultron Units)</h2></summary>
+          <summary><h2 class="sec-title">Dummy Builders (Ultron Units) <span id="builders-count" class="muted"></span></h2></summary>
           <ul id="builders" class="list"></ul>
         </details>
         <details open>
@@ -1384,10 +1619,28 @@ function computeCameraView(cssWidth, cssHeight, world = WORLD, camera = {}) {
   };
 }
 
-// Walk and fade timing for villagers. Pure: the caller passes `now`.
+// Walk, fade, beam and one-shot action timing for villagers. Pure: the caller passes `now`.
 const WALK_MS = 1200;
 const FADE_MS = 1500;
+const BEAM_MS = 1100;
 const STATUS_ALPHA = Object.freeze({ working: 1, waiting: 1, idle: 0.6, done: 0.3 });
+const ACTION_MS = Object.freeze({
+  wave: 1700,
+  celebrate: 1500,
+  scan: 1900,
+  power: 1200,
+  hop: 1300,
+  transmit: 1100,
+  receive: 1100,
+});
+// Emotes offered on the inspector card (the same five as the live app).
+const EMOTES = Object.freeze([
+  Object.freeze({ id: "wave", label: "Wave" }),
+  Object.freeze({ id: "celebrate", label: "Celebrate" }),
+  Object.freeze({ id: "scan", label: "Scan" }),
+  Object.freeze({ id: "power", label: "Power up" }),
+  Object.freeze({ id: "hop", label: "Jet hop" }),
+]);
 
 function clamp01(t) {
   return Math.min(1, Math.max(0, t));
@@ -1400,6 +1653,16 @@ function easeInOutCubic(t) {
 function alphaTarget(status) {
   return Object.hasOwn(STATUS_ALPHA, status) ? STATUS_ALPHA[status] : STATUS_ALPHA.idle;
 }
+
+/** How a robot covers a trip: a stroll, a run, or a jet hop over the roofs for long trips. */
+function tripFor(from, to, reduced = false) {
+  const dist = Math.hypot(to.col - from.col, to.row - from.row);
+  if (reduced || dist < 0.01) return { gait: null, dur: 0, dist };
+  if (dist <= 2.2) return { gait: "stroll", dur: WALK_MS, dist };
+  if (dist <= 4.5) return { gait: "run", dur: Math.round(700 + dist * 120), dist };
+  return { gait: "hop", dur: Math.round(Math.min(2300, 1300 + dist * 70)), dist };
+}
+
 function createMotion() {
   const actors = new Map();
 
@@ -1417,12 +1680,14 @@ function createMotion() {
       col: actor.from.col + (actor.to.col - actor.from.col) * e,
       row: actor.from.row + (actor.to.row - actor.from.row) * e,
       walking: t < 1,
+      t,
     };
   }
 
   return {
     update(targets, statusById, now, reduced = false) {
       const seen = new Set();
+      let arrivals = 0;
       for (const target of targets) {
         seen.add(target.id);
         const status = statusById.get(target.id) ?? "idle";
@@ -1434,19 +1699,29 @@ function createMotion() {
             to: here,
             t0: now,
             dur: 0,
+            gait: null,
+            dist: 0,
             status,
             fadeFrom: alphaTarget(status),
             fadeT0: now,
+            // New units beam in, staggered a little when several arrive together.
+            born: reduced ? null : now + arrivals * 140,
+            action: null,
           };
+          arrivals += 1;
           actors.set(target.id, actor);
           continue;
         }
         if (actor.to.col !== target.col || actor.to.row !== target.row) {
           const here = cellOf(actor, now);
+          const next = { col: target.col, row: target.row };
+          const trip = tripFor(here, next, reduced);
           actor.from = { col: here.col, row: here.row };
-          actor.to = { col: target.col, row: target.row };
+          actor.to = next;
           actor.t0 = now;
-          actor.dur = reduced ? 0 : WALK_MS;
+          actor.dur = trip.dur;
+          actor.gait = trip.gait;
+          actor.dist = trip.dist;
         }
         if (actor.status !== status) {
           actor.fadeFrom = alphaOf(actor, now, reduced);
@@ -1459,10 +1734,40 @@ function createMotion() {
       }
     },
 
+    /** Start a one-shot action: wave, celebrate, scan, power, hop, transmit or receive. */
+    emote(id, kind, now) {
+      const actor = actors.get(id);
+      if (!actor || !Object.hasOwn(ACTION_MS, kind)) return false;
+      actor.action = { kind, t0: now };
+      return true;
+    },
+
     frame(id, now, reduced = false) {
       const actor = actors.get(id);
       if (!actor) return null;
-      return { ...cellOf(actor, now), alpha: alphaOf(actor, now, reduced) };
+      const cell = cellOf(actor, now);
+      const walking = cell.walking && !reduced;
+      const hopping = walking && actor.gait === "hop";
+      const lift = hopping ? Math.sin(Math.PI * cell.t) * Math.min(95, 38 + actor.dist * 7) : 0;
+      let action = null;
+      if (actor.action && !reduced) {
+        const t = (now - actor.action.t0) / ACTION_MS[actor.action.kind];
+        if (t >= 0 && t < 1) action = { kind: actor.action.kind, t };
+        else if (t >= 1) actor.action = null;
+      }
+      const beaming = !reduced && actor.born !== null && now < actor.born + BEAM_MS;
+      const hopT = actor.gait === "hop" && actor.dur > 0 ? (now - actor.t0) / actor.dur : 9;
+      return {
+        col: cell.col,
+        row: cell.row,
+        walking,
+        gait: walking ? actor.gait : null,
+        lift,
+        action,
+        beamIn: beaming ? clamp01((now - actor.born) / BEAM_MS) : null,
+        hop: !reduced && hopT < 1.35 ? { from: actor.from, to: actor.to, t: hopT } : null,
+        alpha: alphaOf(actor, now, reduced),
+      };
     },
 
     busy(now) {
@@ -1852,6 +2157,9 @@ const PALETTE_VARS = Object.freeze({
   warn: "--v-warn",
   stop: "--v-stop",
   run: "--v-run",
+  heat: "--v-heat",
+  sky: "--v-sky",
+  hill: "--v-hill",
   lead: "--v-lead",
   subagent: "--v-sub",
   antigravity: "--v-ag",
@@ -2713,10 +3021,10 @@ function buildingAt(ux, uy, buildingsOrIds, tiles = TILES, cameraOpts = {}) {
 function villagerAt(ux, uy, villagers = [], cameraOpts = {}) {
   let best = null;
   for (const v of villagers) {
-    const pt = projectPoint(v.col, v.row, 0, v._islOpts ?? cameraOpts);
+    const pt = projectPoint(v.col, v.row, v.lift || 0, v._islOpts ?? cameraOpts);
     if (ux >= pt.x - 16 && ux <= pt.x + 16 && uy >= pt.y - 34 && uy <= pt.y + 8) {
       const dist = Math.hypot(ux - pt.x, uy - (pt.y - 12));
-      if (!best || dist < best.dist) best = { id: v.id, dist };
+      if (!best || dist < best.dist) best = { id: v._botKey ?? v.id, dist };
     }
   }
   return best ? best.id : null;
@@ -3198,27 +3506,54 @@ function drawTopicTool(ctx, p, x, y, topic, now, reduced, accent) {
  */
 function drawUltronRobot(ctx, P, p, v, now, reduced) {
   const [gx, gy] = P.pt(v.col, v.row, 0);
-  const walking = v.walking && !reduced;
-  const workingAnim = v.status === "working" && !walking && !reduced;
-  const bob = walking
-    ? Math.abs(Math.sin(now / 115)) * 1.6
-    : workingAnim
-      ? Math.abs(Math.sin(now / 260)) * 0.8
-      : 0;
-  const stride = walking ? Math.sin(now / 90) * 3.0 : 0;
+  const act = !reduced && v.action ? v.action : null;
+  const actT = act ? act.t : 0;
+  let lift = Math.max(0, Number(v.lift) || 0);
+  if (act?.kind === "hop") lift += Math.sin(Math.PI * actT) * 46;
+  else if (act?.kind === "celebrate") lift += Math.abs(Math.sin(actT * Math.PI * 3)) * 7 * (1 - actT);
+  else if (act?.kind === "power") lift += Math.sin(Math.PI * Math.min(1, actT * 1.4)) * 4;
+  const liftPx = lift > 0 ? gy - P.pt(v.col, v.row, lift)[1] : 0;
+  const flying = lift > 6 && (v.gait === "hop" || act?.kind === "hop");
+  const walking = Boolean(v.walking) && !reduced && !flying;
+  const running = walking && v.gait === "run";
+  const workingAnim = v.status === "working" && !walking && !flying && !reduced && !act;
+  const bob = running
+    ? Math.abs(Math.sin(now / 70)) * 2.2
+    : walking
+      ? Math.abs(Math.sin(now / 115)) * 1.6
+      : workingAnim
+        ? Math.abs(Math.sin(now / 260)) * 0.8
+        : 0;
+  const stride = flying
+    ? 0
+    : running
+      ? Math.sin(now / 60) * 4.2
+      : walking
+        ? Math.sin(now / 90) * 3.0
+        : 0;
+  const fy = gy - liftPx; // Foot line, raised while the unit is airborne
   const x = gx;
-  const y = gy - bob;
+  const y = fy - bob;
   const accent = roleColor(p, v.role);
   const pulse = workingAnim ? 0.7 + 0.3 * Math.sin(now / 180) : 0.85;
+  const beam =
+    v.beamOut != null
+      ? { out: true, t: clamp01(v.beamOut) }
+      : v.beamIn != null
+        ? { out: false, t: clamp01(v.beamIn) }
+        : null;
+  const showChips = !v.compact && !beam;
 
-  // Cast shadow & active energy halo ring on ground
+  // Cast shadow (shrinks while airborne), energy halo and the spend heat ring on the ground
   ctx.save();
-  ctx.globalAlpha = v.alpha * 0.24;
+  const shade = 1 - Math.min(0.55, lift / 160);
+  const present = beam ? (beam.out ? 1 - beam.t : beam.t) : 1;
+  ctx.globalAlpha = v.alpha * 0.24 * present;
   ctx.beginPath();
-  ctx.ellipse(gx + 2, gy + 1.5, 7.5, 3, 0, 0, Math.PI * 2);
+  ctx.ellipse(gx + 2, gy + 1.5, 7.5 * shade, 3 * shade, 0, 0, Math.PI * 2);
   ctx.fillStyle = p.dark;
   ctx.fill();
-  if (v.status === "working") {
+  if (v.status === "working" && !beam) {
     ctx.globalAlpha = v.alpha * 0.45 * pulse;
     ctx.beginPath();
     ctx.ellipse(gx, gy + 1, 9.5, 3.8, 0, 0, Math.PI * 2);
@@ -3226,27 +3561,71 @@ function drawUltronRobot(ctx, P, p, v, now, reduced) {
     ctx.lineWidth = 1.4 * PX;
     ctx.stroke();
   }
+  const heat = v.heat || "none";
+  if (heat !== "none" && !beam) {
+    // Teal while spending, amber for a fast burn or budget hold, flashing crimson for a loop or conflict
+    const flash = heat === "alert" && !reduced ? 0.35 + 0.65 * Math.abs(Math.sin(now / 170)) : 0.9;
+    ctx.globalAlpha = Math.max(0.35, v.alpha) * flash;
+    ctx.beginPath();
+    ctx.ellipse(gx, gy + 1, 12.5, 5, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = heat === "alert" ? p.stop : heat === "high" ? p.warn : p.heat;
+    ctx.lineWidth = (heat === "alert" ? 2.4 : 1.7) * PX;
+    ctx.stroke();
+  }
   ctx.restore();
+
+  // Beam column and scan ring: the body builds from the feet up on arrival and dissolves on exit
+  const BEAM_H = 48;
+  const ringY = beam ? fy + 2 - BEAM_H * beam.t : 0;
+  if (beam) {
+    ctx.save();
+    ctx.globalAlpha = 0.16 * (1 - beam.t * 0.6);
+    ctx.fillStyle = p.heat;
+    ctx.fillRect(x - 9, fy - 70, 18, 72);
+    ctx.globalAlpha = 0.9;
+    ctx.beginPath();
+    ctx.ellipse(x, ringY, 10.5, 3.6, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = p.heat;
+    ctx.lineWidth = 1.8 * PX;
+    ctx.stroke();
+    ctx.restore();
+  }
 
   ctx.save();
   ctx.globalAlpha = v.alpha;
+  if (beam) {
+    ctx.beginPath();
+    if (beam.out) ctx.rect(x - 40, fy - 90, 80, Math.max(0, ringY - (fy - 90)));
+    else ctx.rect(x - 40, ringY, 80, Math.max(0, fy + 8 - ringY));
+    ctx.clip();
+  }
+
+  // Foot-thruster flames while jet hopping
+  if (flying) {
+    for (const side of [-1, 1]) {
+      const tx = x + side * 2.7;
+      const len = 5 + (reduced ? 2 : 2.5 + 2.5 * Math.abs(Math.sin(now / 45 + side)));
+      poly(ctx, [[tx - 1.7, fy + 0.6], [tx + 1.7, fy + 0.6], [tx, fy + 0.6 + len]], p.warn, null);
+      poly(ctx, [[tx - 0.8, fy + 0.6], [tx + 0.8, fy + 0.6], [tx, fy + 0.6 + len * 0.55]], p.glow, null);
+    }
+  }
 
   // Articulated legs (thigh + knee rivet + armored shin + sabaton boot)
   for (const side of [-1, 1]) {
     const hipX = x + side * 2.4;
     const footX = x + side * 2.7 + (side < 0 ? stride : -stride);
     const kneeX = (hipX + footX) / 2 + side * 0.6;
-    const kneeY = gy - 4.5;
+    const kneeY = fy - 4.5;
     line(ctx, [hipX, y - 8], [kneeX, kneeY], p.metalDark, 2.2);
-    line(ctx, [kneeX, kneeY], [footX, gy - 0.5], p.metal, 2.3);
+    line(ctx, [kneeX, kneeY], [footX, fy - 0.5], p.metal, 2.3);
     disc(ctx, kneeX, kneeY, 1.3, p.metalHi, p.ink, 0.5);
     poly(
       ctx,
       [
-        [footX - 1.8, gy - 1.5],
-        [footX + 2.2, gy - 1.5],
-        [footX + 2.6, gy + 0.5],
-        [footX - 1.8, gy + 0.5],
+        [footX - 1.8, fy - 1.5],
+        [footX + 2.2, fy - 1.5],
+        [footX + 2.6, fy + 0.5],
+        [footX - 1.8, fy + 0.5],
       ],
       p.metalDark,
       p.ink,
@@ -3355,23 +3734,46 @@ function drawUltronRobot(ctx, P, p, v, now, reduced) {
   );
   disc(ctx, x, y - 15.5, 1.25 * pulse, p.winLit);
 
-  // Left arm (articulated elbow + beveled chrome gauntlet)
-  const leftElbow = [x - 7.7, y - 13.5 - stride * 0.4];
-  const leftHand = [x - 6.7, y - 8.9 - stride * 0.6];
+  // Left arm (articulated elbow + beveled chrome gauntlet); raised to cheer, spread out mid-air
+  const cheer = act?.kind === "celebrate";
+  const leftElbow = cheer
+    ? [x - 9.2, y - 21.5]
+    : flying
+      ? [x - 9.4, y - 14.5]
+      : [x - 7.7, y - 13.5 - stride * 0.4];
+  const leftHand = cheer
+    ? [x - 10.4 - Math.sin(now / 90) * 0.8, y - 28]
+    : flying
+      ? [x - 11.6, y - 11]
+      : [x - 6.7, y - 8.9 - stride * 0.6];
   line(ctx, [x - 6.5, y - 17.5], leftElbow, p.metalDark, 1.9);
   line(ctx, leftElbow, leftHand, p.metalHi, 1.9);
   disc(ctx, leftElbow[0], leftElbow[1], 1.1, p.metal);
 
-  // Right arm + working mechanic tool animation
-  const rightElbow = [x + 7.5, y - 14 + (workingAnim ? Math.sin(now / 135) * 1.3 : 0)];
-  line(ctx, [x + 6.5, y - 17.5], rightElbow, p.metalDark, 1.9);
-  disc(ctx, rightElbow[0], rightElbow[1], 1.1, p.metal);
-  if (v.status === "working") {
-    line(ctx, rightElbow, [x + 8.5, y - 11.5], p.metalHi, 1.9);
-    drawTopicTool(ctx, p, x, y, v.topic ?? topicForVillager(v), now, reduced, accent);
+  // Right arm: waves, cheers, balances mid-air, or works the mechanic tool
+  const waving = act?.kind === "wave";
+  if (waving || cheer || flying) {
+    const elbow = flying ? [x + 9.4, y - 14.5] : [x + 9.2, y - 21.5];
+    const hand = waving
+      ? [x + 10.6 + Math.sin(now / 85) * 2.8, y - 29]
+      : cheer
+        ? [x + 10.4 + Math.sin(now / 90) * 0.8, y - 28]
+        : [x + 11.6, y - 11];
+    line(ctx, [x + 6.5, y - 17.5], elbow, p.metalDark, 1.9);
+    disc(ctx, elbow[0], elbow[1], 1.1, p.metal);
+    line(ctx, elbow, hand, p.metalHi, 1.9);
+    disc(ctx, hand[0], hand[1], 1.3, p.metalHi, p.ink, 0.5);
   } else {
-    line(ctx, rightElbow, [x + 6.8, y - 8.5], p.metalHi, 1.9);
-    disc(ctx, x + 6.8, y - 8.2, 1.3, p.metalDark, p.ink, 0.5);
+    const rightElbow = [x + 7.5, y - 14 + (workingAnim ? Math.sin(now / 135) * 1.3 : 0)];
+    line(ctx, [x + 6.5, y - 17.5], rightElbow, p.metalDark, 1.9);
+    disc(ctx, rightElbow[0], rightElbow[1], 1.1, p.metal);
+    if (v.status === "working") {
+      line(ctx, rightElbow, [x + 8.5, y - 11.5], p.metalHi, 1.9);
+      drawTopicTool(ctx, p, x, y, v.topic ?? topicForVillager(v), now, reduced, accent);
+    } else {
+      line(ctx, rightElbow, [x + 6.8, y - 8.5], p.metalHi, 1.9);
+      disc(ctx, x + 6.8, y - 8.2, 1.3, p.metalDark, p.ink, 0.5);
+    }
   }
 
   // Iconic Ultron Prime sculpted helmet: ear rotor pods, swept crests & jaw blade mandibles
@@ -3518,7 +3920,10 @@ function drawUltronRobot(ctx, P, p, v, now, reduced) {
     ctx.setLineDash([]);
   }
 
-  if (!v.compact) {
+  // One-shot action effects (sparks, reactor flare, visor scan, message rings)
+  if (act) drawRobotAction(ctx, p, act, x, y, gy);
+
+  if (showChips) {
     chip(ctx, p, v.name, x, y - 38, { scale: v.scale, sizePx: 10, maxPx: 120, bold: true });
   }
   if (v.status === "done") {
@@ -3530,7 +3935,7 @@ function drawUltronRobot(ctx, P, p, v, now, reduced) {
     line(ctx, [x + 9.8, y - 35], [x + 9.8, y - 31], p.ink, 1.5);
     line(ctx, [x + 12.2, y - 35], [x + 12.2, y - 31], p.ink, 1.5);
   }
-  if (!v.compact) {
+  if (showChips) {
     chip(ctx, p, v.activity, x, y - 53, {
       scale: v.scale,
       sizePx: 10,
@@ -3538,6 +3943,91 @@ function drawUltronRobot(ctx, P, p, v, now, reduced) {
       tail: true,
       stroke: accent,
     });
+  }
+  ctx.restore();
+}
+
+/** Effects for a robot's one-shot action. `t` runs 0..1 over the action. */
+function drawRobotAction(ctx, p, act, x, y, gy) {
+  const t = act.t;
+  ctx.save();
+  if (act.kind === "celebrate") {
+    const colors = [p.glow, p.ok, p.run, p.stop];
+    for (let i = 0; i < 10; i += 1) {
+      const a = (i / 10) * Math.PI * 2 + t * 2.4;
+      const r = 7 + t * 17;
+      ctx.globalAlpha = 1 - t;
+      disc(ctx, x + Math.cos(a) * r, y - 27 + Math.sin(a) * r * 0.55 - t * 7, 1.3, colors[i % 4]);
+    }
+  } else if (act.kind === "power") {
+    ctx.globalAlpha = 0.85 * Math.sin(Math.PI * t);
+    disc(ctx, x, y - 15.5, 2 + 4.5 * Math.sin(Math.PI * t), p.glow);
+    ctx.globalAlpha = 1 - t;
+    ctx.beginPath();
+    ctx.ellipse(x, gy + 1, 6 + 16 * t, 2.4 + 6.4 * t, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = p.glow;
+    ctx.lineWidth = 1.6 * PX;
+    ctx.stroke();
+    for (let i = 0; i < 4; i += 1) {
+      const a = (i / 4) * Math.PI * 2 + t * 5;
+      line(
+        ctx,
+        [x + Math.cos(a) * 7, y - 15 + Math.sin(a) * 9],
+        [x + Math.cos(a) * 11, y - 15 + Math.sin(a) * 13],
+        p.glow,
+        1.1,
+      );
+    }
+  } else if (act.kind === "scan") {
+    const a = Math.sin(t * Math.PI * 3) * 0.7;
+    const cx = x + Math.sin(a) * 30;
+    const cy = gy + 9;
+    ctx.globalAlpha = 0.18 * Math.sin(Math.PI * t) + 0.04;
+    poly(ctx, [[x, y - 25.3], [cx - 9, cy], [cx + 9, cy]], p.stop, null);
+    ctx.globalAlpha = 0.7 * Math.sin(Math.PI * t);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 9, 3.4, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = p.stop;
+    ctx.lineWidth = 1.2 * PX;
+    ctx.stroke();
+  } else if (act.kind === "transmit" || act.kind === "receive") {
+    const out = act.kind === "transmit";
+    for (let k = 0; k < 3; k += 1) {
+      const f = (t * 2 + k / 3) % 1;
+      const r = 5 + (out ? f : 1 - f) * 14;
+      ctx.globalAlpha = (1 - f) * (1 - t * 0.5);
+      ctx.beginPath();
+      ctx.arc(x, y - 27, r, -Math.PI * 0.82, -Math.PI * 0.18);
+      ctx.strokeStyle = out ? p.run : p.antigravity;
+      ctx.lineWidth = 1.3 * PX;
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+/** Take-off smoke at the start of a jet hop and landing dust where it comes down. */
+function drawHopFx(ctx, P, p, bot) {
+  const h = bot.hop;
+  if (!h) return;
+  ctx.save();
+  if (h.t < 0.45) {
+    const k = Math.max(0, h.t) / 0.45;
+    const [sx, sy] = P.pt(h.from.col, h.from.row, 0);
+    for (let i = 0; i < 5; i += 1) {
+      const a = (i / 5) * Math.PI * 2;
+      ctx.globalAlpha = 0.45 * (1 - k);
+      disc(ctx, sx + Math.cos(a) * (4 + k * 12), sy + Math.sin(a) * (2 + k * 5) - k * 6, 3 + k * 4, p.stone);
+    }
+  }
+  if (h.t > 0.85 && h.t < 1.35) {
+    const k = (h.t - 0.85) / 0.5;
+    const [dx, dy] = P.pt(h.to.col, h.to.row, 0);
+    for (let i = 0; i < 6; i += 1) {
+      const a = (i / 6) * Math.PI * 2;
+      ctx.globalAlpha = 0.5 * (1 - k);
+      disc(ctx, dx + Math.cos(a) * (5 + k * 14), dy + Math.sin(a) * (2 + k * 5), 2 + k * 3, p.sand);
+    }
   }
   ctx.restore();
 }
@@ -3656,7 +4146,10 @@ function drawScene(ctx, frame) {
       drawBuilding(ctx, item.P, p, item.b, item.tiles, now, reduced);
       const t = tileFor(item.b.id, item.tiles);
       drawGrowthYard(ctx, item.P, t.col, t.row, p, item.b, now, reduced);
-    } else drawUltronRobot(ctx, item.P, p, { ...item.bot, scale, compact }, now, reduced);
+    } else {
+      if (item.bot.hop) drawHopFx(ctx, item.P, p, item.bot);
+      drawUltronRobot(ctx, item.P, p, { ...item.bot, scale, compact }, now, reduced);
+    }
   }
 
   // Layer 3: Domain landmarks, gate lamps, building labels, island banners, and in-world Agent links
@@ -3705,7 +4198,7 @@ function drawWorldLinks(ctx, list, nh, p, angle, projection, scale, now, reduced
       posByKey.set("founder", founderPt);
     }
     for (const bot of v.villagers ?? []) {
-      const bp = P.pt(bot.col, bot.row, 34);
+      const bp = P.pt(bot.col, bot.row, 34 + (bot.lift || 0));
       posByKey.set(v.id + ":" + bot.id, { x: bp[0], y: bp[1] });
     }
   });
@@ -3729,7 +4222,15 @@ function drawWorldLinks(ctx, list, nh, p, angle, projection, scale, now, reduced
     ctx.restore();
   }
 
-  const LINK_TONE = { handoff: p.run, question: p.warn, answer: p.ag, blocker: p.stop, done: p.ok, note: p.muted };
+  const LINK_TONE = {
+    handoff: p.run,
+    question: p.warn,
+    answer: p.antigravity,
+    blocker: p.stop,
+    done: p.ok,
+    note: p.muted,
+    conflict: p.stop,
+  };
   for (let i = 0; i < links.length; i += 1) {
     const l = links[i];
     const a = posByKey.get(l.from);
@@ -3740,11 +4241,12 @@ function drawWorldLinks(ctx, list, nh, p, angle, projection, scale, now, reduced
     if (dist < 6) continue;
     const mx = (a.x + b.x) / 2;
     const my = (a.y + b.y) / 2 - Math.min(72, 22 + dist * 0.22);
+    const conflict = l.kind === "conflict";
     ctx.save();
     ctx.strokeStyle = col;
-    ctx.lineWidth = Math.max(1, 2 / scale);
-    ctx.setLineDash([4 / scale, 4 / scale]);
-    ctx.globalAlpha = 0.72;
+    ctx.lineWidth = Math.max(1, (conflict ? 3 : 2) / scale);
+    ctx.setLineDash(conflict ? [2 / scale, 3 / scale] : [4 / scale, 4 / scale]);
+    ctx.globalAlpha = conflict && !reduced ? 0.55 + 0.4 * Math.abs(Math.sin(now / 240)) : 0.72;
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.quadraticCurveTo(mx, my, b.x, b.y);
@@ -3765,6 +4267,1088 @@ function drawWorldLinks(ctx, list, nh, p, angle, projection, scale, now, reduced
   }
 }
 
+// 360° street-level view. A small perspective renderer for this standalone preview: the eye stands
+// at robot height on the village grid and can turn all the way around. Ground units are tiles and
+// heights are tiles too (iso height units / PANO_Z). North is towards row 0.
+const PANO_Z = 36.7;
+const PANO_EYE = 0.7;
+const PANO_NEAR = 0.06;
+const PANO_HIGH = 11; // eye height at the start of the drop-in
+const PANO_HIGH_PITCH = -1.2;
+const PANO_FOV = Object.freeze({ min: 0.6, max: 1.75, start: 1.3 });
+const ROBOT_TILES = 0.84; // robot height in tiles (about 31 iso units)
+const BILLBOARD_P = Object.freeze({
+  projection: "iso",
+  angle: 0,
+  pt: (_c, _r, z = 0) => [0, -z],
+  tileAt: () => [0, 0],
+});
+
+/** Footprint, height and roof of each building shape at street level. */
+const PANO_SHAPES = Object.freeze({
+  guard_tower: { du: 0.24, dv: 0.24, h: 3.5, roof: "pyramid", rh: 0.95, beacon: true },
+  workshop: { du: 0.42, dv: 0.36, h: 1.55, roof: "pyramid", rh: 0.52 },
+  market_hall: { du: 0.44, dv: 0.4, h: 1.6, roof: "flat", awning: true },
+  vault: { du: 0.4, dv: 0.4, h: 1.35, roof: "flat", tone: "stone" },
+  signal_post: { du: 0.12, dv: 0.12, h: 2.8, roof: "pyramid", rh: 0.4, beacon: true },
+  engine_house: { du: 0.42, dv: 0.38, h: 1.85, roof: "flat", chimney: true, tone: "metal" },
+  archive: { du: 0.4, dv: 0.36, h: 1.2, roof: "pyramid", rh: 0.44 },
+  proving_ground: { du: 0.46, dv: 0.46, h: 0.16, roof: "flat", tone: "stone", gates: true },
+  gatehouse: { du: 0.44, dv: 0.3, h: 1.85, roof: "pyramid", rh: 0.55 },
+  town_square: { du: 0.48, dv: 0.48, h: 0.05, roof: "flat", tone: "stone", plaza: true },
+  machine: { du: 0.3, dv: 0.3, h: 1.0, roof: "flat", tone: "metal", pods: true },
+  bridge: { du: 0.4, dv: 0.4, h: 0.06, roof: "flat", tone: "wood", plaza: true },
+});
+
+function panoSpec(b) {
+  return PANO_SHAPES[shapeKey(b)] ?? PANO_SHAPES.workshop;
+}
+
+/** The side of a building that faces its island centre: robots gather there and visitors walk up to it. */
+function frontSide(tile) {
+  const dx = GRID_SIZE / 2 - (tile.col + 0.5);
+  const dy = GRID_SIZE / 2 - (tile.row + 0.5);
+  if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return { x: 0, y: 1 };
+  if (Math.abs(dx) > Math.abs(dy)) return { x: Math.sign(dx), y: 0 };
+  return { x: 0, y: Math.sign(dy) || 1 };
+}
+
+/** Compass bearing of a ground direction: 0 is north (towards row 0), clockwise. */
+function bearingOf(dx, dy) {
+  return Math.atan2(dx, -dy);
+}
+
+function wrapAngle(a) {
+  const t = (a + Math.PI) % (Math.PI * 2);
+  return (t < 0 ? t + Math.PI * 2 : t) - Math.PI;
+}
+
+function panoCamera(pano, w, h) {
+  return {
+    ex: pano.x,
+    ey: pano.y,
+    ez: pano.eyeZ,
+    sh: Math.sin(pano.heading),
+    ch: Math.cos(pano.heading),
+    sp: Math.sin(pano.pitch),
+    cp: Math.cos(pano.pitch),
+    f: w / 2 / Math.tan(pano.fov / 2),
+    cx: w / 2,
+    cy: h / 2,
+    w,
+    h,
+  };
+}
+
+/** World `(gx, gy, z)` to camera space `[right, up, depth]`. */
+function panoToCam(cam, gx, gy, z) {
+  const dx = gx - cam.ex;
+  const dy = gy - cam.ey;
+  const dz = z - cam.ez;
+  const fwd = dx * cam.sh - dy * cam.ch;
+  const right = dx * cam.ch + dy * cam.sh;
+  return [right, -fwd * cam.sp + dz * cam.cp, fwd * cam.cp + dz * cam.sp];
+}
+
+function panoScreen(cam, c) {
+  return [cam.cx + (cam.f * c[0]) / c[2], cam.cy - (cam.f * c[1]) / c[2]];
+}
+
+function panoPoint(cam, gx, gy, z) {
+  const c = panoToCam(cam, gx, gy, z);
+  return c[2] < PANO_NEAR ? null : panoScreen(cam, c);
+}
+
+/** Project a 3D polygon, clipped against the near plane. Screen points, or null when off screen. */
+function panoPoly(cam, pts) {
+  const cs = pts.map((q) => panoToCam(cam, q[0], q[1], q[2]));
+  const out = [];
+  for (let i = 0; i < cs.length; i += 1) {
+    const a = cs[i];
+    const b = cs[(i + 1) % cs.length];
+    const ain = a[2] >= PANO_NEAR;
+    const bin = b[2] >= PANO_NEAR;
+    if (ain) out.push(a);
+    if (ain !== bin) {
+      const t = (PANO_NEAR - a[2]) / (b[2] - a[2]);
+      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, PANO_NEAR]);
+    }
+  }
+  if (out.length < 3) return null;
+  const scr = out.map((c) => panoScreen(cam, c));
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const [x, y] of scr) {
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+  if (maxX < 0 || minX > cam.w || maxY < 0 || minY > cam.h) return null;
+  return scr;
+}
+
+/** Where a screen point meets the ground (z = 0), or null at or above the horizon. */
+function panoGroundAt(cam, sx, sy) {
+  const rx = (sx - cam.cx) / cam.f;
+  const ry = -(sy - cam.cy) / cam.f;
+  const dx = cam.ch * rx - cam.sh * cam.sp * ry + cam.sh * cam.cp;
+  const dy = cam.sh * rx + cam.ch * cam.sp * ry - cam.ch * cam.cp;
+  const dz = cam.cp * ry + cam.sp;
+  if (dz >= -1e-4) return null;
+  const t = -cam.ez / dz;
+  if (t > 60) return null;
+  return { x: cam.ex + dx * t, y: cam.ey + dy * t };
+}
+
+function pointInPoly(x, y, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i, i += 1) {
+    const [xi, yi] = pts[i];
+    const [xj, yj] = pts[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** Islands (with origins and tiles) and road cells for the villages on screen. */
+function panoWorld() {
+  const list = currentVillages();
+  const nh = state.neighborhood;
+  const islands = list.map((v, idx) => {
+    const isl = nh.islands[idx] ?? nh.islands[0];
+    const tiles = state.tilesByVillage.get(v.id) || layoutTiles(v.buildings);
+    return { v, idx, oc: isl.originCol, or: isl.originRow, tiles };
+  });
+  const roads = new Set();
+  for (const road of nh.roads ?? []) for (const c of road.cells) roads.add(c.col + "," + c.row);
+  return { islands, roads, span: nh.span ?? GRID_SIZE };
+}
+
+function panoIslandAt(world, gx, gy) {
+  for (const isl of world.islands) {
+    const lx = gx - isl.oc;
+    const ly = gy - isl.or;
+    if (lx >= 0 && ly >= 0 && lx < GRID_SIZE && ly < GRID_SIZE) return { isl, lx, ly };
+  }
+  return null;
+}
+
+function panoInFootprint(isl, lx, ly, pad, ignoreId) {
+  for (const b of isl.v.buildings) {
+    if (b.id === ignoreId) continue;
+    const spec = panoSpec(b);
+    if (spec.plaza) continue;
+    const t = tileFor(b.id, isl.tiles);
+    if (Math.abs(lx - (t.col + 0.5)) < spec.du + pad && Math.abs(ly - (t.row + 0.5)) < spec.dv + pad) {
+      return b;
+    }
+  }
+  return null;
+}
+
+/** True where the eye cannot stand: off the islands and roads, in the stream, or inside a building. */
+function panoBlocked(world, gx, gy, pad = 0.14) {
+  const hit = panoIslandAt(world, gx, gy);
+  if (!hit) return !world.roads.has(Math.floor(gx) + "," + Math.floor(gy));
+  if (Math.floor(hit.ly) === STREAM_ROW && !(hit.lx >= 5 && hit.lx < 6)) return true;
+  return Boolean(panoInFootprint(hit.isl, hit.lx, hit.ly, pad, null));
+}
+
+/** Trees and street lamps of an island in world tiles: the same cells `renderPano` draws them in. */
+function panoDecor(isl) {
+  const occupied = new Set(Object.values(isl.tiles).map((t) => t.col + "," + t.row));
+  const out = [];
+  for (const d of [...DECOR_TREES, ...DECOR_LANTERNS]) {
+    if (occupied.has(d.col + "," + d.row) || d.row === STREAM_ROW) continue;
+    out.push({ x: isl.oc + d.col + 0.5, y: isl.or + d.row + 0.5 });
+  }
+  return out;
+}
+
+/** Clear sight from a spot to a target: no other building, tree or lamp in between. */
+function panoClearLine(world, x0, y0, x1, y1, ignoreId) {
+  const decor = world.islands.flatMap(panoDecor);
+  for (let i = 0; i < 10; i += 1) {
+    const t = (i / 10) * 0.86;
+    const x = x0 + (x1 - x0) * t;
+    const y = y0 + (y1 - y0) * t;
+    const hit = panoIslandAt(world, x, y);
+    if (i > 0 && hit && panoInFootprint(hit.isl, hit.lx, hit.ly, 0.02, ignoreId)) return false;
+    // A tree crown or lamp glow is nearly a tile wide at eye height
+    if (decor.some((d) => Math.hypot(d.x - x, d.y - y) < 0.45)) return false;
+  }
+  return true;
+}
+
+/** Shortest walk between grid cells over streets, plazas, the bridge and roads (4-neighbour BFS). */
+function panoPath(world, from, to) {
+  const span = world.span;
+  const key = (c, r) => r * span + c;
+  const ok = (c, r) =>
+    c >= 0 && r >= 0 && c < span && r < span && !panoBlocked(world, c + 0.5, r + 0.5, 0);
+  const start = [Math.floor(from.x), Math.floor(from.y)];
+  const goal = [Math.floor(to.x), Math.floor(to.y)];
+  if (!ok(goal[0], goal[1])) return null;
+  const prev = new Map([[key(start[0], start[1]), -1]]);
+  const queue = [start];
+  for (let qi = 0; qi < queue.length; qi += 1) {
+    const [c, r] = queue[qi];
+    if (c === goal[0] && r === goal[1]) {
+      const cells = [];
+      for (let k = key(c, r); k !== -1; k = prev.get(k)) {
+        cells.push({ x: (k % span) + 0.5, y: Math.floor(k / span) + 0.5 });
+      }
+      return cells.reverse();
+    }
+    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nc = c + dc;
+      const nr = r + dr;
+      const nk = key(nc, nr);
+      if (prev.has(nk) || !ok(nc, nr)) continue;
+      prev.set(nk, key(c, r));
+      queue.push([nc, nr]);
+    }
+  }
+  return null;
+}
+
+/** Street cells of an island (the same routes the overview draws), plus the bridge approaches. */
+function panoPathCells(isl) {
+  const set = new Set();
+  const hub = tileFor("town_square", isl.tiles);
+  for (const b of isl.v.buildings) {
+    for (const cell of routeCells(tileFor(b.id, isl.tiles), hub)) {
+      if (cell.row !== STREAM_ROW) set.add(cell.col + "," + cell.row);
+    }
+  }
+  set.add("5," + (STREAM_ROW - 1));
+  set.add("5," + (STREAM_ROW + 1));
+  return set;
+}
+
+/** Street-level spot for a robot: in front of its building rather than inside the walls. */
+function panoBotSpot(isl, bot) {
+  let x = bot.col;
+  let y = bot.row;
+  if (!((bot.lift || 0) > 4)) {
+    const b = panoInFootprint(isl, x, y, 0.16, null);
+    if (b) {
+      const t = tileFor(b.id, isl.tiles);
+      const spec = panoSpec(b);
+      const side = frontSide(t);
+      if (side.x) x = t.col + 0.5 + side.x * (spec.du + 0.18);
+      else y = t.row + 0.5 + side.y * (spec.dv + 0.18);
+    }
+  }
+  return { x: isl.oc + x, y: isl.or + y };
+}
+
+/** A standing spot about `dist` tiles from a target, with a clear view of it. */
+function panoSpotFacing(world, tx, ty, prefer, dist, ignoreId) {
+  for (const dd of [dist, dist + 0.7, Math.max(1, dist - 0.5), dist + 1.5]) {
+    for (let k = 0; k < 16; k += 1) {
+      const a = prefer + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 8);
+      const x = tx + Math.sin(a) * dd;
+      const y = ty - Math.cos(a) * dd;
+      if (panoBlocked(world, x, y, 0.2)) continue;
+      if (!panoClearLine(world, x, y, tx, ty, ignoreId)) continue;
+      return { x, y, heading: bearingOf(tx - x, ty - y) };
+    }
+  }
+  return null;
+}
+
+function drawPanoBoxFaces(cx, cy, du, dv) {
+  // Each face runs left to right as seen from outside; east and south faces catch the sun.
+  return [
+    { n: [0, -1], a: [cx + du, cy - dv], b: [cx - du, cy - dv], lit: false },
+    { n: [1, 0], a: [cx + du, cy + dv], b: [cx + du, cy - dv], lit: true },
+    { n: [0, 1], a: [cx - du, cy + dv], b: [cx + du, cy + dv], lit: true },
+    { n: [-1, 0], a: [cx - du, cy - dv], b: [cx - du, cy + dv], lit: false },
+  ];
+}
+
+/** Draw the camera-facing walls (and the top when seen from above). Returns the faces drawn. */
+function drawPanoBox(ctx, cam, cx, cy, du, dv, z0, z1, tone) {
+  const shown = [];
+  for (const fc of drawPanoBoxFaces(cx, cy, du, dv)) {
+    const mx = (fc.a[0] + fc.b[0]) / 2;
+    const my = (fc.a[1] + fc.b[1]) / 2;
+    if ((cam.ex - mx) * fc.n[0] + (cam.ey - my) * fc.n[1] <= 0) continue;
+    const pts = panoPoly(cam, [
+      [fc.a[0], fc.a[1], z0],
+      [fc.b[0], fc.b[1], z0],
+      [fc.b[0], fc.b[1], z1],
+      [fc.a[0], fc.a[1], z1],
+    ]);
+    if (!pts) continue;
+    poly(ctx, pts, fc.lit ? tone.lit : tone.shade, tone.edge, 0.8);
+    shown.push(fc);
+  }
+  if (tone.top && cam.ez > z1) {
+    const pts = panoPoly(cam, [
+      [cx - du, cy - dv, z1],
+      [cx + du, cy - dv, z1],
+      [cx + du, cy + dv, z1],
+      [cx - du, cy + dv, z1],
+    ]);
+    if (pts) poly(ctx, pts, tone.top, tone.edge, 0.8);
+  }
+  return shown;
+}
+
+function drawPanoRoof(ctx, cam, p, cx, cy, du, dv, z, rh) {
+  const apex = [cx, cy, z + rh];
+  for (const fc of drawPanoBoxFaces(cx, cy, du, dv)) {
+    const e = fc.n[0] ? du : dv;
+    const mx = (fc.a[0] + fc.b[0]) / 2;
+    const my = (fc.a[1] + fc.b[1]) / 2;
+    const facing =
+      (cam.ex - mx) * fc.n[0] * rh + (cam.ey - my) * fc.n[1] * rh + (cam.ez - z) * e;
+    if (facing <= 0) continue;
+    const pts = panoPoly(cam, [[fc.a[0], fc.a[1], z], [fc.b[0], fc.b[1], z], apex]);
+    if (pts) poly(ctx, pts, fc.lit ? p.roof : p.roofDark, p.ink, 0.8);
+  }
+}
+
+function drawPanoWindows(ctx, cam, p, fc, H, front, lit) {
+  const len = Math.hypot(fc.b[0] - fc.a[0], fc.b[1] - fc.a[1]);
+  const cols = len > 0.66 ? 3 : len > 0.36 ? 2 : 1;
+  const usable = H - 0.35;
+  if (usable < 0.25) return;
+  const floors = Math.max(1, Math.min(6, Math.floor(usable / 0.5)));
+  const P3 = (u, z) => [
+    fc.a[0] + (fc.b[0] - fc.a[0]) * u + fc.n[0] * 0.012,
+    fc.a[1] + (fc.b[1] - fc.a[1]) * u + fc.n[1] * 0.012,
+    z,
+  ];
+  const ww = Math.min(0.1, 0.36 / cols) / len;
+  for (let k = 0; k < floors; k += 1) {
+    const zc = 0.3 + (k + 0.5) * (usable / floors);
+    for (let j = 0; j < cols; j += 1) {
+      const u = (j + 0.5) / cols;
+      if (front && k === 0 && Math.abs(u - 0.5) < 0.3) continue; // the door goes here
+      const pts = panoPoly(cam, [P3(u - ww, zc - 0.09), P3(u + ww, zc - 0.09), P3(u + ww, zc + 0.09), P3(u - ww, zc + 0.09)]);
+      if (pts) poly(ctx, pts, lit ? p.winLit : p.waterDark, p.ink, 0.5);
+    }
+  }
+  if (front) {
+    const dw = 0.09 / len;
+    const pts = panoPoly(cam, [P3(0.5 - dw, 0), P3(0.5 + dw, 0), P3(0.5 + dw, 0.42), P3(0.5 - dw, 0.42)]);
+    if (pts) poly(ctx, pts, p.wood, p.ink, 0.6);
+  }
+}
+
+function drawPanoAwning(ctx, cam, p, fc, H) {
+  const out = 0.16;
+  const zTop = H * 0.62;
+  const zBot = H * 0.5;
+  const at = (u, z, o) => [
+    fc.a[0] + (fc.b[0] - fc.a[0]) * u + fc.n[0] * o,
+    fc.a[1] + (fc.b[1] - fc.a[1]) * u + fc.n[1] * o,
+    z,
+  ];
+  for (let i = 0; i < 6; i += 1) {
+    const u0 = i / 6;
+    const u1 = (i + 1) / 6;
+    const pts = panoPoly(cam, [at(u0, zTop, 0.01), at(u1, zTop, 0.01), at(u1, zBot, out), at(u0, zBot, out)]);
+    if (pts) poly(ctx, pts, i % 2 ? p.awningB : p.awningA, p.ink, 0.5);
+  }
+}
+
+/** A round glow (lamp, beacon, smoke puff) of `radius` tiles at a world point. */
+function drawPanoGlow(ctx, cam, color, x, y, z, radius, alpha = 1, halo = true) {
+  const c = panoToCam(cam, x, y, z);
+  if (c[2] < 0.2) return;
+  const [sx, sy] = panoScreen(cam, c);
+  const r = Math.max(1.5, (cam.f * radius) / c[2]);
+  ctx.save();
+  if (halo) {
+    ctx.globalAlpha = 0.25 * alpha;
+    disc(ctx, sx, sy, r * 2.4, color);
+  }
+  ctx.globalAlpha = alpha;
+  disc(ctx, sx, sy, r, color);
+  ctx.restore();
+}
+
+function drawPanoGates(ctx, cam, p, b, cx, cy, du, dv, H, side, now, reduced) {
+  const gates = Array.isArray(b.gates) ? b.gates : [];
+  const n = Math.max(1, gates.length || 4);
+  for (let i = 0; i < n; i += 1) {
+    const f = ((i + 0.5) / n) * 2 - 1;
+    const x = side.x ? cx : cx + f * du * 0.8;
+    const y = side.x ? cy + f * dv * 0.8 : cy;
+    const base = panoToCam(cam, x, y, H);
+    if (base[2] < 0.2) continue;
+    const a = panoScreen(cam, base);
+    const t = panoPoint(cam, x, y, H + 0.62);
+    if (!t) continue;
+    line(ctx, a, t, p.metalDark, Math.max(1, (cam.f * 0.035) / base[2]));
+    const tok = gates[i]?.token;
+    const col = tok === "ok" ? p.ok : tok === "stop" ? p.stop : tok === "warn" ? p.warn : p.stoneDark;
+    const pulse = tok === "warn" && !reduced ? 0.55 + 0.45 * Math.sin(now / 220) : 1;
+    drawPanoGlow(ctx, cam, col, x, y, H + 0.7, 0.085, pulse, tok !== undefined);
+  }
+}
+
+function drawPanoBuilding(ctx, cam, p, b, cx, cy, side, villageId, now, reduced, hits) {
+  const spec = panoSpec(b);
+  const grow = spec.plaza || spec.gates ? 0 : Math.min(3, b.growth || 0) * 0.16;
+  const H = spec.h + grow;
+  const { du, dv } = spec;
+  const dist = Math.hypot(cx - cam.ex, cy - cam.ey);
+  const tone =
+    spec.tone === "stone"
+      ? { lit: p.stone, shade: p.stoneDark, top: p.stone }
+      : spec.tone === "metal"
+        ? { lit: p.metalHi, shade: p.metal, top: p.metalDark }
+        : spec.tone === "wood"
+          ? { lit: p.wood, shade: p.wood, top: p.wood }
+          : { lit: p.wallR, shade: p.wallL, top: p.wallT };
+  tone.edge = p.ink;
+
+  if (b.active || b.focused) {
+    const pad = 0.12;
+    const pts = panoPoly(cam, [
+      [cx - du - pad, cy - dv - pad, 0.02],
+      [cx + du + pad, cy - dv - pad, 0.02],
+      [cx + du + pad, cy + dv + pad, 0.02],
+      [cx - du - pad, cy + dv + pad, 0.02],
+    ]);
+    if (pts) {
+      ctx.save();
+      if (b.active) {
+        ctx.globalAlpha = 0.85;
+        poly(ctx, pts, null, p.glow, 3);
+      }
+      if (b.focused) {
+        ctx.globalAlpha = 1;
+        ctx.setLineDash([6, 4]);
+        poly(ctx, pts, null, p.focus, 2.2);
+      }
+      ctx.restore();
+    }
+  }
+
+  const shown = drawPanoBox(ctx, cam, cx, cy, du, dv, 0, H, {
+    ...tone,
+    top: spec.roof === "flat" ? tone.top : null,
+  });
+  if (!spec.plaza && !spec.gates && dist < 16) {
+    const lit = p.isNight || Boolean(b.active);
+    for (const fc of shown) {
+      drawPanoWindows(ctx, cam, p, fc, H, fc.n[0] === side.x && fc.n[1] === side.y, lit);
+    }
+  }
+  if (spec.awning) for (const fc of shown) drawPanoAwning(ctx, cam, p, fc, H);
+  let top = H;
+  if (spec.roof === "pyramid") {
+    drawPanoRoof(ctx, cam, p, cx, cy, du + 0.04, dv + 0.04, H, spec.rh);
+    top = H + spec.rh;
+  }
+  if (spec.chimney) {
+    const chx = cx + du * 0.45;
+    const chy = cy - dv * 0.35;
+    drawPanoBox(ctx, cam, chx, chy, 0.07, 0.07, H, H + 0.55, {
+      lit: p.stoneDark,
+      shade: p.dark,
+      top: p.dark,
+      edge: p.ink,
+    });
+    if (!reduced) {
+      for (let k = 0; k < 3; k += 1) {
+        const f = (now / 1600 + k / 3) % 1;
+        drawPanoGlow(ctx, cam, p.stone, chx, chy, H + 0.65 + f * 0.9, 0.06 + f * 0.1, 0.5 * (1 - f), false);
+      }
+    }
+    top = Math.max(top, H + 0.55);
+  }
+  if (spec.pods) {
+    // Feature machinery grows rooftop pods with each tier
+    const n = Math.max(1, Math.min(3, b.growth || 1));
+    for (let k = 0; k < n; k += 1) {
+      const px = cx - du + 0.1 + k * 0.2;
+      drawPanoBox(ctx, cam, px, cy, 0.07, 0.07, H, H + 0.22 + k * 0.08, {
+        lit: p.metalHi,
+        shade: p.metal,
+        top: p.run,
+        edge: p.ink,
+      });
+    }
+    top = H + 0.4;
+  }
+  if (spec.plaza && b.id === "town_square") {
+    drawPanoBox(ctx, cam, cx, cy, 0.07, 0.07, H, 1.1, {
+      lit: p.metalHi,
+      shade: p.metal,
+      top: p.metalDark,
+      edge: p.ink,
+    });
+    drawPanoGlow(ctx, cam, p.glow, cx, cy, 1.18, 0.06, reduced ? 1 : 0.7 + 0.3 * Math.sin(now / 400));
+    top = 1.2;
+  }
+  if (spec.beacon) {
+    drawPanoGlow(ctx, cam, p.stop, cx, cy, top + 0.06, 0.07, reduced ? 1 : 0.6 + 0.4 * Math.sin(now / 300));
+  }
+  if (spec.gates) drawPanoGates(ctx, cam, p, b, cx, cy, du, dv, H, side, now, reduced);
+
+  // Hit box (projected footprint and top corners) and the label anchor
+  const corners = [];
+  for (const [ux, uy] of [[-du, -dv], [du, -dv], [du, dv], [-du, dv]]) {
+    for (const z of [0, top]) {
+      const q = panoPoint(cam, cx + ux, cy + uy, z);
+      if (q) corners.push(q);
+    }
+  }
+  if (corners.length >= 2) {
+    const xs = corners.map((q) => q[0]);
+    const ys = corners.map((q) => q[1]);
+    const lp = panoPoint(cam, cx, cy, top + 0.32);
+    hits.push({
+      kind: "building",
+      key: villageId + ":" + b.id,
+      depth: Math.max(PANO_NEAR, panoToCam(cam, cx, cy, top / 2)[2]),
+      x0: Math.min(...xs),
+      x1: Math.max(...xs),
+      y0: Math.min(...ys),
+      y1: Math.max(...ys),
+      label: lp ? { x: lp[0], y: lp[1], text: b.name + " · Level " + b.level, dist } : null,
+    });
+  }
+}
+
+function drawPanoTree(ctx, cam, p, x, y) {
+  const base = panoToCam(cam, x, y, 0);
+  if (base[2] < 0.3) return;
+  const b0 = panoScreen(cam, base);
+  const k = cam.f / base[2];
+  if (b0[0] < -k || b0[0] > cam.w + k) return;
+  const top = panoPoint(cam, x, y, 0.5);
+  const crown = panoPoint(cam, x, y, 0.82);
+  if (!top || !crown) return;
+  line(ctx, b0, top, p.wood, Math.max(1, k * 0.07));
+  disc(ctx, crown[0], crown[1], k * 0.34, p.tree, p.ink, 0.8);
+  disc(ctx, crown[0] - k * 0.14, crown[1] + k * 0.1, k * 0.2, p.tree, p.ink, 0.7);
+  disc(ctx, crown[0] + k * 0.1, crown[1] - k * 0.12, k * 0.16, p.grass, null);
+}
+
+function drawPanoLamp(ctx, cam, p, x, y, now, reduced) {
+  const base = panoToCam(cam, x, y, 0);
+  if (base[2] < 0.3) return;
+  const b0 = panoScreen(cam, base);
+  const top = panoPoint(cam, x, y, 0.7);
+  if (!top) return;
+  const k = cam.f / base[2];
+  line(ctx, b0, top, p.metalDark, Math.max(1, k * 0.035));
+  if (p.isNight) {
+    ctx.save();
+    ctx.globalAlpha = 0.22 * (reduced ? 1 : 0.86 + 0.14 * Math.sin(now / 360 + x));
+    disc(ctx, top[0], top[1], k * 0.42, p.winLit);
+    ctx.restore();
+  }
+  disc(ctx, top[0], top[1], Math.max(1.5, k * 0.07), p.isNight ? p.winLit : p.sand, p.ink, 0.8);
+}
+
+function drawPanoRobot(ctx, cam, p, bot, gx, gy, now, reduced, hits) {
+  const c = panoToCam(cam, gx, gy, 0);
+  if (c[2] < 0.3) return;
+  const [fx, fy] = panoScreen(cam, c);
+  const s = (cam.f * (ROBOT_TILES / 31)) / c[2];
+  if (fx < -40 * s || fx > cam.w + 40 * s || fy < -10 || fy - 80 * s > cam.h) return;
+  ctx.save();
+  ctx.translate(fx, fy);
+  ctx.scale(s, s);
+  const prevPX = PX;
+  PX = s >= 1 ? 1 : 1 / s;
+  drawUltronRobot(ctx, BILLBOARD_P, p, { ...bot, col: 0, row: 0, compact: true, scale: s }, now, reduced);
+  PX = prevPX;
+  ctx.restore();
+  const lift = (bot.lift || 0) * s;
+  hits.push({
+    kind: "bot",
+    key: bot._botKey,
+    depth: c[2],
+    x0: fx - 13 * s,
+    x1: fx + 13 * s,
+    y0: fy - lift - 44 * s,
+    y1: fy + 5 * s,
+    label: {
+      x: fx,
+      y: fy - lift - 47 * s - 10,
+      text: bot.name,
+      activity: bot.activity,
+      selected: bot.selected,
+      accent: roleColor(p, bot.role),
+      dist: Math.hypot(gx - cam.ex, gy - cam.ey),
+    },
+  });
+}
+
+function drawPanoFounder(ctx, cam, p, x, y, now, reduced, hits) {
+  const z = 3.4 + (reduced ? 0 : Math.sin(now / 420) * 0.05);
+  const c = panoToCam(cam, x, y, z);
+  if (c[2] < 0.3) return;
+  const [sx, sy] = panoScreen(cam, c);
+  const k = cam.f / c[2];
+  const foot = panoPoint(cam, x, y, 1.25);
+  ctx.save();
+  if (foot) {
+    ctx.globalAlpha = 0.3;
+    line(ctx, [sx, sy], foot, p.glow, Math.max(1, k * 0.05));
+  }
+  ctx.globalAlpha = 1;
+  disc(ctx, sx, sy, Math.max(3, k * 0.13), p.glow, p.ink, 1);
+  ctx.beginPath();
+  ctx.ellipse(sx, sy, Math.max(5, k * 0.26), Math.max(2, k * 0.1), 0, 0, Math.PI * 2);
+  ctx.strokeStyle = p.warn;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.restore();
+  hits.push({
+    kind: "founder",
+    depth: c[2],
+    label: { x: sx, y: sy - Math.max(10, k * 0.2) - 8, text: "You · Founder & CEO", dist: 0 },
+  });
+}
+
+function drawPanoSky(ctx, cam, p, pn, now, reduced) {
+  const hy = cam.cy + cam.f * Math.tan(pn.pitch);
+  if (hy > 0) {
+    // Haze bands just above the horizon
+    ctx.save();
+    ctx.fillStyle = p.surface;
+    ctx.globalAlpha = 0.18;
+    ctx.fillRect(0, hy - 64, cam.w, 38);
+    ctx.globalAlpha = 0.32;
+    ctx.fillRect(0, hy - 26, cam.w, 26);
+    ctx.restore();
+  }
+  const dirPt = (az, el) =>
+    panoPoint(
+      cam,
+      cam.ex + Math.sin(az) * Math.cos(el) * 200,
+      cam.ey - Math.cos(az) * Math.cos(el) * 200,
+      cam.ez + Math.sin(el) * 200,
+    );
+  ctx.save();
+  if (p.isNight) {
+    for (let i = 0; i < 70; i += 1) {
+      const q = dirPt((((i * 137.508) % 360) * Math.PI) / 180, 0.06 + (((i * 53) % 97) / 97) * 1.2);
+      if (!q) continue;
+      ctx.globalAlpha = reduced ? 0.6 : Math.max(0.15, 0.35 + 0.45 * Math.sin(now / 650 + i * 1.7));
+      disc(ctx, q[0], q[1], i % 3 === 0 ? 1.5 : 1, p.winLit);
+    }
+    const moon = dirPt(2.4, 0.62);
+    if (moon) {
+      ctx.globalAlpha = 1;
+      disc(ctx, moon[0], moon[1], 13, p.metalHi);
+      disc(ctx, moon[0] + 5, moon[1] - 3, 11, p.sky);
+    }
+  } else {
+    const sun = dirPt(2.4, 0.72);
+    if (sun) {
+      ctx.globalAlpha = 0.25;
+      disc(ctx, sun[0], sun[1], 34, p.glow);
+      ctx.globalAlpha = 1;
+      disc(ctx, sun[0], sun[1], 17, p.glow);
+    }
+    const drift = reduced ? 0 : now * 0.000004;
+    ctx.globalAlpha = 0.85;
+    for (let i = 0; i < 7; i += 1) {
+      const q = dirPt(i * 0.9 + drift, 0.16 + (i % 3) * 0.07);
+      if (!q) continue;
+      const r = 14 + (i % 3) * 5;
+      disc(ctx, q[0], q[1], r, p.surface);
+      disc(ctx, q[0] + r * 0.9, q[1] + r * 0.2, r * 0.75, p.surface);
+      disc(ctx, q[0] - r * 0.9, q[1] + r * 0.25, r * 0.65, p.surface);
+    }
+  }
+  ctx.restore();
+}
+
+function drawPanoHills(ctx, cam, p, pn) {
+  const D = 70;
+  const half = pn.fov * 0.75 + 0.2;
+  const top = [];
+  const base = [];
+  for (let i = 0; i <= 48; i += 1) {
+    const az = pn.heading - half + (2 * half * i) / 48;
+    const e = 0.035 + 0.02 * Math.sin(az * 3 + 1) + 0.012 * Math.sin(az * 7 + 2) + 0.006 * Math.sin(az * 13);
+    const hx = cam.ex + Math.sin(az) * D;
+    const hy = cam.ey - Math.cos(az) * D;
+    const t = panoPoint(cam, hx, hy, Math.max(0.2, e * D));
+    const b = panoPoint(cam, hx, hy, 0);
+    if (t && b) {
+      top.push(t);
+      base.push(b);
+    }
+  }
+  if (top.length >= 2) poly(ctx, [...top, ...base.reverse()], p.hill, null);
+}
+
+function drawPanoPlinth(ctx, cam, p, isl) {
+  const { oc, or } = isl;
+  const S = GRID_SIZE;
+  const sides = [
+    { n: [0, -1], a: [oc + S, or], b: [oc, or] },
+    { n: [1, 0], a: [oc + S, or + S], b: [oc + S, or] },
+    { n: [0, 1], a: [oc, or + S], b: [oc + S, or + S] },
+    { n: [-1, 0], a: [oc, or], b: [oc, or + S] },
+  ];
+  for (const s of sides) {
+    const mx = (s.a[0] + s.b[0]) / 2;
+    const my = (s.a[1] + s.b[1]) / 2;
+    if ((cam.ex - mx) * s.n[0] + (cam.ey - my) * s.n[1] <= 0) continue;
+    const pts = panoPoly(cam, [[s.a[0], s.a[1], 0], [s.b[0], s.b[1], 0], [s.b[0], s.b[1], -0.65], [s.a[0], s.a[1], -0.65]]);
+    if (pts) poly(ctx, pts, s.n[0] > 0 || s.n[1] > 0 ? p.earthDark : p.earth, p.ink, 1);
+  }
+}
+
+function drawPanoGround(ctx, cam, p, isl) {
+  const { oc, or } = isl;
+  const paths = panoPathCells(isl);
+  for (let r = 0; r < GRID_SIZE; r += 1) {
+    for (let c = 0; c < GRID_SIZE; c += 1) {
+      const water = r === STREAM_ROW;
+      const z = water ? -0.05 : 0;
+      const fill = water
+        ? p.water
+        : paths.has(c + "," + r)
+          ? p.path
+          : (c + r) % 2
+            ? p.grassAlt
+            : p.grass;
+      const pts = panoPoly(cam, [[oc + c, or + r, z], [oc + c + 1, or + r, z], [oc + c + 1, or + r + 1, z], [oc + c, or + r + 1, z]]);
+      if (pts) poly(ctx, pts, fill, p.gridLine, 0.5);
+    }
+  }
+  // Plank bridge across the stream
+  const bx = oc + 5;
+  const by = or + STREAM_ROW;
+  const deck = panoPoly(cam, [[bx + 0.12, by - 0.05, 0.05], [bx + 0.88, by - 0.05, 0.05], [bx + 0.88, by + 1.05, 0.05], [bx + 0.12, by + 1.05, 0.05]]);
+  if (deck) poly(ctx, deck, p.wood, p.ink, 0.8);
+  for (const rx of [bx + 0.12, bx + 0.88]) {
+    const a = panoPoint(cam, rx, by - 0.05, 0.3);
+    const b = panoPoint(cam, rx, by + 1.05, 0.3);
+    if (a && b) line(ctx, a, b, p.wood, 2);
+  }
+}
+
+/** Street arrows a step away from the viewer, one per open direction. */
+function drawPanoChevrons(ctx, cam, p, world, pn, hits) {
+  const c0 = Math.floor(pn.x);
+  const r0 = Math.floor(pn.y);
+  for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+    let steps = 0;
+    while (steps < 3 && !panoBlocked(world, c0 + dx * (steps + 1) + 0.5, r0 + dy * (steps + 1) + 0.5, 0)) {
+      steps += 1;
+    }
+    if (!steps) continue;
+    const ax = pn.x + dx * 1.05;
+    const ay = pn.y + dy * 1.05;
+    const px = -dy;
+    const py = dx;
+    const L = 0.26;
+    const W = 0.24;
+    const pts = panoPoly(cam, [
+      [ax + dx * L, ay + dy * L, 0.03],
+      [ax - dx * L * 0.6 + px * W, ay - dy * L * 0.6 + py * W, 0.03],
+      [ax - dx * L * 0.15, ay - dy * L * 0.15, 0.03],
+      [ax - dx * L * 0.6 - px * W, ay - dy * L * 0.6 - py * W, 0.03],
+    ]);
+    if (!pts) continue;
+    ctx.save();
+    ctx.globalAlpha = 0.9;
+    poly(ctx, pts, p.surface, p.ink, 1.2);
+    ctx.restore();
+    hits.push({ kind: "chevron", pts, tx: c0 + dx * steps + 0.5, ty: r0 + dy * steps + 0.5 });
+  }
+}
+
+function drawPanoLinks(ctx, cam, p, ends, links, now, reduced) {
+  const TONE = {
+    handoff: p.run,
+    question: p.warn,
+    answer: p.antigravity,
+    blocker: p.stop,
+    done: p.ok,
+    note: p.muted,
+    conflict: p.stop,
+  };
+  links.forEach((l, i) => {
+    const a = ends.get(l.from);
+    const b = ends.get(l.to);
+    if (!a || !b) return;
+    const dist = Math.hypot(b.x - a.x, b.y - a.y);
+    if (dist < 0.05) return;
+    const mx = (a.x + b.x) / 2;
+    const my = (a.y + b.y) / 2;
+    const mz = Math.max(a.z, b.z) + 0.5 + dist * 0.18;
+    const at = (u) => {
+      const o = 1 - u;
+      return panoPoint(
+        cam,
+        o * o * a.x + 2 * o * u * mx + u * u * b.x,
+        o * o * a.y + 2 * o * u * my + u * u * b.y,
+        o * o * a.z + 2 * o * u * mz + u * u * b.z,
+      );
+    };
+    const conflict = l.kind === "conflict";
+    const col = TONE[l.kind] || p.run;
+    ctx.save();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = conflict ? 3 : 2;
+    ctx.setLineDash(conflict ? [3, 4] : [6, 5]);
+    ctx.globalAlpha = 0.8;
+    ctx.beginPath();
+    let pen = false;
+    for (let k = 0; k <= 24; k += 1) {
+      const q = at(k / 24);
+      if (!q) {
+        pen = false;
+        continue;
+      }
+      if (pen) ctx.lineTo(q[0], q[1]);
+      else ctx.moveTo(q[0], q[1]);
+      pen = true;
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const q = at(reduced ? 0.5 : (now / 1900 + i * 0.31) % 1);
+    if (q) {
+      ctx.globalAlpha = 1;
+      disc(ctx, q[0], q[1], 4, col, p.surface, 1);
+    }
+    ctx.restore();
+  });
+}
+
+function drawPanoLabels(ctx, p, hits) {
+  const reach = (h) => (h.kind === "bot" ? 9 : h.kind === "founder" ? 60 : 14);
+  const labels = hits
+    .filter((h) => h.label && h.label.dist < reach(h))
+    .sort((a, b) => b.depth - a.depth);
+  for (const h of labels) {
+    const L = h.label;
+    ctx.save();
+    ctx.globalAlpha = clamp01((reach(h) - L.dist) / 3.5);
+    if (h.kind === "founder") {
+      chip(ctx, p, L.text, L.x, L.y, { scale: 1, sizePx: 11, maxPx: 180, bold: true, fill: p.warn, ink: "#fff" });
+    } else if (h.kind === "building") {
+      chip(ctx, p, L.text, L.x, L.y, { scale: 1, sizePx: 11.5, maxPx: 190, bold: true });
+    } else {
+      chip(ctx, p, L.text, L.x, L.y, {
+        scale: 1,
+        sizePx: 10.5,
+        maxPx: 140,
+        bold: true,
+        stroke: L.selected ? p.focus : p.line,
+      });
+      if (L.activity && (L.selected || L.dist < 3.2)) {
+        chip(ctx, p, L.activity, L.x, L.y - 22, { scale: 1, sizePx: 10, maxPx: 180, tail: true, stroke: L.accent });
+      }
+    }
+    ctx.restore();
+  }
+}
+
+function drawPanoCompass(ctx, p, pn, hits) {
+  const r = 26;
+  const cx = 14 + r;
+  const cy = 14 + r;
+  ctx.save();
+  ctx.globalAlpha = 0.95;
+  disc(ctx, cx, cy, r, p.surface, p.ink, 1.2);
+  ctx.globalAlpha = 1;
+  for (let i = 0; i < 12; i += 1) {
+    const a = (i / 12) * Math.PI * 2 - pn.heading;
+    const r0 = i % 3 === 0 ? r - 7 : r - 4;
+    line(ctx, [cx + Math.sin(a) * r0, cy - Math.cos(a) * r0], [cx + Math.sin(a) * (r - 1.5), cy - Math.cos(a) * (r - 1.5)], p.muted, 1);
+  }
+  ctx.font = "700 10px " + FONT;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  for (const [t, b] of [["N", 0], ["E", Math.PI / 2], ["S", Math.PI], ["W", Math.PI * 1.5]]) {
+    const a = b - pn.heading;
+    ctx.fillStyle = t === "N" ? p.stop : p.ink;
+    ctx.fillText(t, cx + Math.sin(a) * (r - 14), cy - Math.cos(a) * (r - 14));
+  }
+  // Fixed pointer: the way you are facing
+  poly(ctx, [[cx, cy - r - 5], [cx - 5, cy - r + 4], [cx + 5, cy - r + 4]], p.focus, p.ink, 0.8);
+  ctx.restore();
+  hits.push({ kind: "compass", x: cx, y: cy, r: r + 5 });
+}
+
+function drawPanoMinimap(ctx, p, cam, world, fv, pn, hits) {
+  const size = Math.round(Math.max(96, Math.min(150, cam.w * 0.22)));
+  const x0 = 12;
+  const y0 = cam.h - size - 12;
+  const cell = (size - 10) / world.span;
+  const ox = x0 + 5;
+  const oy = y0 + 5;
+  ctx.save();
+  ctx.globalAlpha = 0.95;
+  roundRect(ctx, x0, y0, size, size, 8);
+  ctx.fillStyle = p.surface;
+  ctx.fill();
+  ctx.strokeStyle = p.ink;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  for (const key of world.roads) {
+    const [c, r] = key.split(",").map(Number);
+    ctx.fillStyle = p.path;
+    ctx.fillRect(ox + c * cell, oy + r * cell, cell, cell);
+  }
+  for (const isl of world.islands) {
+    const paths = panoPathCells(isl);
+    for (let r = 0; r < GRID_SIZE; r += 1) {
+      for (let c = 0; c < GRID_SIZE; c += 1) {
+        ctx.fillStyle =
+          r === STREAM_ROW ? (c === 5 ? p.wood : p.water) : paths.has(c + "," + r) ? p.path : p.grass;
+        ctx.fillRect(ox + (isl.oc + c) * cell, oy + (isl.or + r) * cell, cell + 0.4, cell + 0.4);
+      }
+    }
+    for (const b of isl.v.buildings) {
+      const t = tileFor(b.id, isl.tiles);
+      const sp = panoSpec(b);
+      ctx.fillStyle = sp.plaza ? p.stone : p.roof;
+      ctx.fillRect(
+        ox + (isl.oc + t.col + 0.5 - sp.du) * cell,
+        oy + (isl.or + t.row + 0.5 - sp.dv) * cell,
+        sp.du * 2 * cell,
+        sp.dv * 2 * cell,
+      );
+    }
+    for (const bot of fv.find((x) => x.id === isl.v.id)?.villagers ?? []) {
+      const s = panoBotSpot(isl, bot);
+      const col =
+        bot.heat === "alert" ? p.stop : bot.status === "working" ? p.ok : bot.status === "waiting" ? p.warn : p.muted;
+      disc(ctx, ox + s.x * cell, oy + s.y * cell, Math.max(1.8, cell * 0.32), col, p.ink, 0.6);
+    }
+  }
+  // View wedge and the you-are-here dot
+  const ex = ox + pn.x * cell;
+  const ey = oy + pn.y * cell;
+  const R = cell * 3.6;
+  const a0 = pn.heading - pn.fov / 2;
+  const a1 = pn.heading + pn.fov / 2;
+  ctx.globalAlpha = 0.3;
+  poly(
+    ctx,
+    [
+      [ex, ey],
+      [ex + Math.sin(a0) * R, ey - Math.cos(a0) * R],
+      [ex + Math.sin(pn.heading) * R * 1.05, ey - Math.cos(pn.heading) * R * 1.05],
+      [ex + Math.sin(a1) * R, ey - Math.cos(a1) * R],
+    ],
+    p.focus,
+    null,
+  );
+  ctx.globalAlpha = 1;
+  disc(ctx, ex, ey, 3.2, p.focus, p.surface, 1.2);
+  ctx.restore();
+  hits.push({ kind: "minimap", x: x0, y: y0, w: size, h: size, ox, oy, cell });
+}
+
+/** Render one 360° frame in CSS pixels. Records clickable areas in `state.pano.hits`. */
+function renderPano(ctx, fr) {
+  const { p, villages: fv, now, reduced, w, h, links, showLinks } = fr;
+  const pn = state.pano;
+  const cam = panoCamera(pn, w, h);
+  const world = panoWorld();
+  const hits = [];
+  const horizonY = cam.cy + cam.f * Math.tan(pn.pitch);
+
+  // Sky, sun or moon and stars, then the sea out to the horizon and a far range of hills
+  ctx.fillStyle = p.sky;
+  ctx.fillRect(0, 0, w, h);
+  drawPanoSky(ctx, cam, p, pn, now, reduced);
+  if (horizonY < h) {
+    const top = Math.max(0, horizonY);
+    ctx.fillStyle = p.water;
+    ctx.fillRect(0, top, w, h - top);
+  }
+  drawPanoHills(ctx, cam, p, pn);
+
+  // Ground: every plinth first so nearer islands cover farther cliffs, then grass, streets and roads
+  for (const isl of world.islands) drawPanoPlinth(ctx, cam, p, isl);
+  for (const isl of world.islands) drawPanoGround(ctx, cam, p, isl);
+  for (const key of world.roads) {
+    const [c, r] = key.split(",").map(Number);
+    const pts = panoPoly(cam, [[c, r, 0.01], [c + 1, r, 0.01], [c + 1, r + 1, 0.01], [c, r + 1, 0.01]]);
+    if (pts) poly(ctx, pts, p.path, p.gridLine, 0.6);
+  }
+  if (!pn.trans && !pn.walk) drawPanoChevrons(ctx, cam, p, world, pn, hits);
+
+  // Buildings, trees, lamps and robots, far to near
+  const items = [];
+  const ends = new Map();
+  const d2 = (x, y) => (x - cam.ex) ** 2 + (y - cam.ey) ** 2;
+  for (const isl of world.islands) {
+    const frameV = fv.find((x) => x.id === isl.v.id);
+    for (const b of frameV?.buildings ?? []) {
+      const t = tileFor(b.id, isl.tiles);
+      const cx = isl.oc + t.col + 0.5;
+      const cy = isl.or + t.row + 0.5;
+      items.push({
+        d: d2(cx, cy),
+        draw: () => drawPanoBuilding(ctx, cam, p, b, cx, cy, frontSide(t), isl.v.id, now, reduced, hits),
+      });
+    }
+    const occupied = new Set(Object.values(isl.tiles).map((t) => t.col + "," + t.row));
+    for (const tree of DECOR_TREES) {
+      if (occupied.has(tree.col + "," + tree.row) || tree.row === STREAM_ROW) continue;
+      const x = isl.oc + tree.col + 0.5;
+      const y = isl.or + tree.row + 0.5;
+      items.push({ d: d2(x, y), draw: () => drawPanoTree(ctx, cam, p, x, y) });
+    }
+    for (const lamp of DECOR_LANTERNS) {
+      if (occupied.has(lamp.col + "," + lamp.row) || lamp.row === STREAM_ROW) continue;
+      const x = isl.oc + lamp.col + 0.5;
+      const y = isl.or + lamp.row + 0.5;
+      items.push({ d: d2(x, y), draw: () => drawPanoLamp(ctx, cam, p, x, y, now, reduced) });
+    }
+    for (const bot of frameV?.villagers ?? []) {
+      const spot = panoBotSpot(isl, bot);
+      ends.set(bot._botKey, { x: spot.x, y: spot.y, z: ROBOT_TILES + (bot.lift || 0) / PANO_Z + 0.12 });
+      items.push({
+        d: d2(spot.x, spot.y) - 0.01,
+        draw: () => drawPanoRobot(ctx, cam, p, bot, spot.x, spot.y, now, reduced, hits),
+      });
+    }
+  }
+  const first = world.islands[0];
+  if (showLinks && first) {
+    const sq = tileFor("town_square", first.tiles);
+    const fx = first.oc + sq.col + 0.5;
+    const fy = first.or + sq.row + 0.5;
+    ends.set("founder", { x: fx, y: fy, z: 3.4 });
+    items.push({ d: d2(fx, fy) - 0.02, draw: () => drawPanoFounder(ctx, cam, p, fx, fy, now, reduced, hits) });
+  }
+  items.sort((a, b) => b.d - a.d);
+  for (const it of items) it.draw();
+
+  if (showLinks) drawPanoLinks(ctx, cam, p, ends, links, now, reduced);
+  drawPanoLabels(ctx, p, hits);
+  drawPanoCompass(ctx, p, pn, hits);
+  drawPanoMinimap(ctx, p, cam, world, fv, pn, hits);
+
+  // Fade through for long jumps
+  if (pn.walk?.jump) {
+    const t = clamp01((now - pn.walk.t0) / pn.walk.dur);
+    ctx.save();
+    ctx.globalAlpha = t < 0.5 ? t * 2 : (1 - t) * 2;
+    ctx.fillStyle = p.surface;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
+  pn.hits = hits;
+}
 
 // Standalone Dummy Agents Controller (zero server, works directly from file://)
 const DUMMY_GATES = [
@@ -3876,9 +5460,135 @@ const EXTRA_DUMMY_POOL = [
   { role: "local", provider: "local", agentType: "security-auditor", activity: "Scanning endpoints", at: "guard_tower" }
 ];
 
+// Simulated agent control plane (Phase 1 in the live app): token spend, loop and conflict holds,
+// budget caps, and Pause / Resume / Approve / Block. Every number here is a demo value.
+const HIGH_BURN_USD_PER_MIN = 0.5;
+const BURN_WINDOW_MS = 60000;
+const HOLD_TIMEOUT_TICKS = 18;
+const PREVIEW_MODELS = Object.freeze({
+  claude: "claude-opus-5-5",
+  subagent: "claude-sonnet-5-5",
+  antigravity: "gemini-3-pro",
+  chatgpt: "gpt-5.1-codex",
+  gemini: "gemini-2.5-pro",
+  local: "llama-3.3-70b",
+  cursor: "claude-sonnet-5-5",
+  copilot: "gpt-5",
+  aider: "claude-sonnet-5-5",
+});
+// USD per million input / output tokens. Local models cost nothing.
+const PREVIEW_PRICES = Object.freeze({
+  "claude-opus-5-5": [4, 20],
+  "claude-sonnet-5-5": [2, 10],
+  "gemini-3-pro": [2, 12],
+  "gpt-5.1-codex": [1.25, 10],
+  "gemini-2.5-pro": [1.25, 10],
+  "gpt-5": [1.25, 10],
+  "llama-3.3-70b": [0, 0],
+});
+// Spend before the page opened: [costUsd, tokens, optional budget cap].
+const SEED_USAGE = Object.freeze({
+  "u-claude": [1.62, 384000, 1.8],
+  "u-ag": [0.88, 251000],
+  "u-codex": [0.41, 192000],
+  "u-gemini": [0.57, 233000],
+  "u-local": [0, 212000],
+  "u-sub": [0.23, 88000],
+  "b-codex": [0.36, 141000],
+  "b-sec": [0.12, 52000],
+  "m-gem": [0.74, 268000],
+  "m-ops": [0.19, 77000],
+});
+const ALERT_VIEW = Object.freeze({
+  loop: Object.freeze({ label: "Loop", token: "stop" }),
+  conflict: Object.freeze({ label: "Conflict", token: "stop" }),
+  budget: Object.freeze({ label: "Budget", token: "warn" }),
+  approval: Object.freeze({ label: "Needs approval", token: "warn" }),
+});
+const HELP = Object.freeze({
+  overview:
+    "Scroll to zoom, drag to pan, double-click to fly in. Click a robot or building to open its card. V cycles views (including the 360° View), R rotates, F is full screen, Esc closes one layer at a time.",
+  pano:
+    "360° View: drag to look around, scroll to zoom, click the ground or a street arrow to walk, or click the minimap to jump. W / S walk, A / D turn, Page Up / Page Down tilt, N faces north, Esc goes back.",
+});
+const RING_HELP =
+  " Rings under robots show spend: teal while spending, amber for a fast burn or a budget hold, flashing crimson for a loop or an edit conflict.";
+
+function formatUsd(value) {
+  const n = typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+  if (n === 0) return "$0.00";
+  if (n < 0.01) return "<$0.01";
+  if (n >= 10000) return "$" + (n / 1000).toFixed(1) + "k";
+  return "$" + n.toFixed(2);
+}
+
+function formatTokens(value) {
+  const n = Math.floor(typeof value === "number" && value > 0 ? value : 0);
+  if (n < 1000) return String(n);
+  if (n < 999500) return Math.round(n / 1000) + "k";
+  return (n / 1000000).toFixed(1) + "M";
+}
+
+/** "$1.84 · $0.62/min · 412k tokens · claude-opus-5-5", or null before any usage. */
+function usageLine(bot) {
+  const u = bot?.usage;
+  if (!u || (!(u.costUsd > 0) && !(u.tokens > 0))) return null;
+  const parts = [formatUsd(u.costUsd)];
+  if (bot.costPerMin > 0) parts.push(formatUsd(bot.costPerMin) + "/min");
+  parts.push(formatTokens(u.tokens) + " tokens");
+  if (u.model) parts.push(u.model);
+  return parts.join(" · ");
+}
+
+/** Ground ring heat: alert (loop or conflict), high (fast burn or budget hold), normal, or none. */
+function heatLevel(bot) {
+  if (bot.alert === "loop" || bot.alert === "conflict") return "alert";
+  if (bot.alert === "budget" || (bot.costPerMin || 0) >= HIGH_BURN_USD_PER_MIN) return "high";
+  if ((bot.usage?.costUsd || 0) > 0 || (bot.usage?.tokens || 0) > 0) return "normal";
+  return "none";
+}
+
+/** Deterministic 0..1 noise, so the demo plays out the same way every time. */
+function rand01(a, b) {
+  let h = (2166136261 ^ (a | 0)) >>> 0;
+  const s = String(b);
+  for (let i = 0; i < s.length; i += 1) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  h = Math.imul(h ^ (h >>> 15), 2246822507);
+  h = Math.imul(h ^ (h >>> 13), 3266489909);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+function ensureRuntime(bot) {
+  if (bot.usage) return bot;
+  const seed = SEED_USAGE[bot.id] ?? [0, 0];
+  bot.usage = {
+    model: PREVIEW_MODELS[bot.provider] ?? "claude-sonnet-5-5",
+    costUsd: seed[0],
+    tokens: seed[1],
+    calls: seed[1] ? Math.round(seed[1] / 4200) : 0,
+  };
+  bot.samples = [];
+  bot.costPerMin = 0;
+  bot.alert = null;
+  bot.alertReason = "";
+  bot.alertWith = null;
+  bot.looping = 0;
+  bot.ctl = { paused: false, budgetUsd: seed[2] ?? null, hold: null, allowOnce: false };
+  return bot;
+}
+
+function mk(tag, cls, text) {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text != null) el.textContent = text;
+  return el;
+}
+
 const $ = (id) => document.getElementById(id);
 const canvas = $("village");
 const ctx = canvas.getContext("2d");
+const REDUCED_MQ =
+  typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
 
 const primaryVillage = structuredClone(INITIAL_SINGLE);
 
@@ -3889,8 +5599,10 @@ const state = {
   paused: false,
   showLinks: true,
   fullscreen: false,
+  reduced: Boolean(REDUCED_MQ?.matches),
   tick: 0,
   growthCount: 0,
+  extraCount: 0,
   cinematicAt: 0,
   cinematicStop: 0,
   single: primaryVillage,
@@ -3898,13 +5610,40 @@ const state = {
   selectedVillageId: "all",
   selectedBotKey: null,
   pinnedId: null,
+  inspect: null,
+  inspSig: "",
+  inspShape: "",
+  alertSig: "",
+  rows: new Map(),
+  scenario: { nextConflict: 4, nextLoop: 11 },
   camera: { projection: "iso", viewMode: "iso", angle: 0, zoom: 1, panX: 0, panY: 0, follow: false },
   cameraView: computeCameraView(720, 525, WORLD, {}),
   neighborhood: layoutNeighborhood([{ id: "acme-web" }]),
   tilesByVillage: new Map(),
   motions: new Map(),
-  palette: null
+  palette: null,
+  frameError: false,
+  pano: {
+    x: 5.5,
+    y: 7.5,
+    heading: 0,
+    pitch: 0,
+    fov: PANO_FOV.start,
+    eyeZ: PANO_EYE,
+    spin: false,
+    vel: 0,
+    walk: null,
+    trans: null,
+    turn: null,
+    saved: null,
+    hits: [],
+    place: "",
+    placeAt: 0,
+    lastT: 0,
+    dragging: false,
+  },
 };
+for (const v of state.neighbors) for (const bot of v.villagers) ensureRuntime(bot);
 
 function motionFor(id) {
   let m = state.motions.get(id);
@@ -3924,7 +5663,7 @@ function syncMotionAndTiles() {
     const activeSet = new Set(v.villagers.filter((b) => b.status === "working").map((b) => b.at));
     for (const b of v.buildings) b.active = activeSet.has(b.id);
     const sMap = new Map(v.villagers.map((b) => [String(b.id), b.status]));
-    motionFor(v.id).update(villagerTargets(v, vt), sMap, performance.now(), false);
+    motionFor(v.id).update(villagerTargets(v, vt), sMap, performance.now(), state.reduced);
   }
   state.neighborhood = layoutNeighborhood(list, { angle: state.camera.angle, projection: state.camera.projection });
 }
@@ -3938,22 +5677,46 @@ function applyTheme(next) {
   state.palette = null;
 }
 
+function isPano() {
+  return state.camera.viewMode === "pano";
+}
+
 function syncToolbar() {
   const { projection, viewMode, angle, zoom, follow } = state.camera;
+  const pano = viewMode === "pano";
   $("view-iso").setAttribute("aria-pressed", String(viewMode === "iso" && projection === "iso" && !follow));
-  $("view-top").setAttribute("aria-pressed", String(projection === "top" && !follow));
+  $("view-top").setAttribute("aria-pressed", String(projection === "top" && !follow && !pano));
   $("view-street").setAttribute("aria-pressed", String(viewMode === "street" && !follow));
+  $("view-pano").setAttribute("aria-pressed", String(pano));
   $("view-follow").setAttribute("aria-pressed", String(follow && viewMode !== "cinematic"));
   $("view-cinematic").setAttribute("aria-pressed", String(viewMode === "cinematic"));
-  $("btn-rotate").textContent = "Rotate " + (angle * 90) + "\u00B0";
-  $("btn-zoom-reset").textContent = Math.round(zoom * 100) + "%";
+  $("btn-rotate").textContent = pano ? "Turn 90°" : "Rotate " + (angle * 90) + "°";
+  $("btn-zoom-reset").textContent = Math.round((pano ? PANO_FOV.start / state.pano.fov : zoom) * 100) + "%";
   $("btn-multi").setAttribute("aria-pressed", String(state.multi));
   $("btn-multi").textContent = state.multi ? "Single Village" : "3 Neighbor Villages";
   $("btn-links").setAttribute("aria-pressed", String(state.showLinks));
   $("btn-pause").textContent = state.paused ? "Resume Bots" : "Pause Bots";
   $("btn-fullscreen").setAttribute("aria-pressed", String(state.fullscreen));
-  $("btn-fs-cam").textContent = viewMode === "cinematic" ? "Cinematic" : follow ? "Follow Bot" : viewMode === "street" ? "Street" : projection === "top" ? "Top-Down" : "3D Iso";
+  $("btn-fs-cam").textContent =
+    viewMode === "cinematic"
+      ? "Cinematic"
+      : pano
+        ? "360° View"
+        : follow
+          ? "Follow Bot"
+          : viewMode === "street"
+            ? "Street"
+            : projection === "top"
+              ? "Top-Down"
+              : "3D Iso";
   $("theme-select").value = currentVillages()[0]?.theme || "software";
+  $("pano-card").hidden = !pano;
+  $("map-wrap").dataset.pano = String(pano);
+  $("btn-pano-spin").setAttribute("aria-pressed", String(state.pano.spin));
+  $("btn-pano-spin").textContent = state.pano.spin ? "Stop spin" : "Spin";
+  $("btn-pano-spin").hidden = state.reduced;
+  $("map-help").textContent = (pano ? HELP.pano : HELP.overview) + RING_HELP;
+  canvas.setAttribute("aria-label", pano ? "360° street-level view of the village" : "3D Village interactive preview");
   renderVillageBar();
 }
 
@@ -3978,6 +5741,11 @@ function setFullscreen(on) {
 }
 
 function setCameraMode(mode) {
+  if (mode === "pano") {
+    enterPano();
+    return;
+  }
+  if (isPano()) finishPanoExit();
   if (mode === "top") {
     state.camera.projection = "top";
     state.camera.viewMode = "top";
@@ -4007,6 +5775,376 @@ function setCameraMode(mode) {
   }
   resize();
   syncToolbar();
+  renderInspector();
+}
+
+function cycleCamera() {
+  const order = ["iso", "top", "street", "pano", "follow", "cinematic"];
+  const c = state.camera;
+  const cur = isPano()
+    ? "pano"
+    : c.viewMode === "cinematic"
+      ? "cinematic"
+      : c.follow
+        ? "follow"
+        : c.projection === "top"
+          ? "top"
+          : c.viewMode;
+  setCameraMode(order[(order.indexOf(cur) + 1) % order.length]);
+}
+
+// 360° view controller: drop in and rise out, walking, turning, zoom and clicks.
+/** First view (as in the live app): on the main street south of the bridge, looking up it at Town Square. */
+function defaultPanoSpot(idx = 0) {
+  const world = panoWorld();
+  const isl = world.islands[idx] ?? world.islands[0];
+  const at = panoStandAt(world, isl.oc + 5.5, isl.or + 9.4) ?? { x: isl.oc + 5.5, y: isl.or + 7.5 };
+  const sq = tileFor("town_square", isl.tiles);
+  return {
+    x: at.x,
+    y: at.y,
+    heading: bearingOf(isl.oc + sq.col + 0.5 - at.x, isl.or + sq.row + 0.5 - at.y),
+    pitch: -0.12,
+  };
+}
+
+/** Any look, walk or click in the 360° View stops the welcome spin. */
+function panoTouch() {
+  if (!state.pano.spin) return;
+  state.pano.spin = false;
+  syncToolbar();
+}
+
+/** Drop into the 360° View, or walk to `spot` when already in it. A default entry starts a slow welcome spin. */
+function enterPano(spot, opts = {}) {
+  const pn = state.pano;
+  const spin = (opts.spin ?? !spot) && !state.reduced;
+  if (!spot) {
+    const idx = Math.max(0, currentVillages().findIndex((v) => v.id === state.selectedVillageId));
+    spot = defaultPanoSpot(idx);
+  }
+  const pitch = spot.pitch ?? 0;
+  if (isPano()) {
+    if (!spin) panoTouch();
+    panoTravel(spot.x, spot.y);
+    panoTurnTo(spot.heading ?? pn.heading, pitch);
+    return;
+  }
+  pn.saved = { ...state.camera };
+  state.camera.viewMode = "pano";
+  state.camera.projection = "iso";
+  state.camera.follow = false;
+  Object.assign(pn, {
+    x: spot.x,
+    y: spot.y,
+    heading: spot.heading ?? 0,
+    fov: PANO_FOV.start,
+    vel: 0,
+    walk: null,
+    turn: null,
+    spin,
+    place: "",
+    placeAt: 0,
+  });
+  if (state.reduced) {
+    pn.eyeZ = PANO_EYE;
+    pn.pitch = pitch;
+    pn.trans = null;
+  } else {
+    pn.eyeZ = PANO_HIGH;
+    pn.pitch = PANO_HIGH_PITCH;
+    pn.trans = { kind: "in", t0: performance.now(), dur: 1100, z0: PANO_HIGH, z1: PANO_EYE, p0: PANO_HIGH_PITCH, p1: pitch };
+  }
+  resize();
+  syncToolbar();
+}
+
+function exitPano() {
+  const pn = state.pano;
+  if (!isPano()) return;
+  if (state.reduced) {
+    finishPanoExit();
+    return;
+  }
+  if (pn.trans?.kind === "out") return;
+  pn.walk = null;
+  pn.turn = null;
+  pn.vel = 0;
+  pn.trans = { kind: "out", t0: performance.now(), dur: 750, z0: pn.eyeZ, z1: PANO_HIGH, p0: pn.pitch, p1: PANO_HIGH_PITCH };
+}
+
+function finishPanoExit() {
+  const pn = state.pano;
+  Object.assign(pn, { trans: null, walk: null, turn: null, vel: 0, spin: false, hits: [] });
+  const saved = pn.saved ?? { projection: "iso", viewMode: "iso", angle: 0, zoom: 1, panX: 0, panY: 0, follow: false };
+  pn.saved = null;
+  Object.assign(state.camera, saved);
+  if (state.camera.viewMode === "pano") state.camera.viewMode = "iso";
+  resize();
+  syncToolbar();
+}
+
+/** Where to stand for a ground point: the point itself, or the nearest free cell centre (for a wall or the stream). */
+function panoStandAt(world, tx, ty) {
+  if (!panoBlocked(world, tx, ty, 0.14)) return { x: tx, y: ty };
+  const c0 = Math.floor(tx);
+  const r0 = Math.floor(ty);
+  let best = null;
+  for (let r = r0 - 2; r <= r0 + 2; r += 1) {
+    for (let c = c0 - 2; c <= c0 + 2; c += 1) {
+      const x = c + 0.5;
+      const y = r + 0.5;
+      if (panoBlocked(world, x, y, 0.14)) continue;
+      const d = Math.hypot(x - tx, y - ty);
+      if (!best || d < best.d) best = { x, y, d };
+    }
+  }
+  return best ? { x: best.x, y: best.y } : null;
+}
+
+/** Walk to a ground point along the streets; long or unreachable trips fade-jump instead. */
+function panoTravel(tx, ty) {
+  const pn = state.pano;
+  const world = panoWorld();
+  const target = panoStandAt(world, tx, ty);
+  if (!target) return false;
+  const dist = Math.hypot(target.x - pn.x, target.y - pn.y);
+  if (dist < 0.05) return true;
+  pn.vel = 0;
+  if (state.reduced) {
+    pn.x = target.x;
+    pn.y = target.y;
+    pn.walk = null;
+    return true;
+  }
+  const now = performance.now();
+  const cells = dist > 9 ? null : panoPath(world, { x: pn.x, y: pn.y }, target);
+  if (!cells || cells.length > 12) {
+    pn.walk = { jump: true, to: target, t0: now, dur: 560, done: false };
+    return true;
+  }
+  const pts = [{ x: pn.x, y: pn.y }, ...cells.slice(1, -1), target];
+  const lens = [0];
+  for (let i = 1; i < pts.length; i += 1) {
+    lens.push(lens[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+  }
+  const total = lens[lens.length - 1];
+  pn.walk = { jump: false, pts, lens, total, t0: now, dur: Math.max(320, total * 300) };
+  return true;
+}
+
+function panoTurnTo(heading, pitch) {
+  const pn = state.pano;
+  const h1 = pn.heading + wrapAngle(heading - pn.heading);
+  const p1 = pitch ?? pn.pitch;
+  pn.vel = 0;
+  if (state.reduced) {
+    pn.heading = h1;
+    pn.pitch = p1;
+    pn.turn = null;
+    return;
+  }
+  pn.turn = { h0: pn.heading, h1, p0: pn.pitch, p1, t0: performance.now(), dur: 380 };
+}
+
+function panoZoom(f) {
+  const pn = state.pano;
+  pn.fov = Math.min(PANO_FOV.max, Math.max(PANO_FOV.min, pn.fov * f));
+  syncToolbar();
+}
+
+/** Advance the drop-in, walks, turns, spin and drag momentum. */
+function updatePano(now) {
+  const pn = state.pano;
+  const dt = pn.lastT ? Math.min(64, Math.max(0, now - pn.lastT)) : 16;
+  pn.lastT = now;
+  if (pn.trans) {
+    const tr = pn.trans;
+    const t = clamp01((now - tr.t0) / tr.dur);
+    const e = easeInOutCubic(t);
+    pn.eyeZ = tr.z0 + (tr.z1 - tr.z0) * e;
+    pn.pitch = tr.p0 + (tr.p1 - tr.p0) * e;
+    if (t >= 1) {
+      pn.trans = null;
+      if (tr.kind === "out") {
+        finishPanoExit();
+        return;
+      }
+    }
+  }
+  if (pn.turn) {
+    const tu = pn.turn;
+    const t = clamp01((now - tu.t0) / tu.dur);
+    const e = easeInOutCubic(t);
+    pn.heading = tu.h0 + (tu.h1 - tu.h0) * e;
+    if (!pn.trans) pn.pitch = tu.p0 + (tu.p1 - tu.p0) * e;
+    if (t >= 1) pn.turn = null;
+  }
+  if (pn.walk) {
+    const w = pn.walk;
+    const t = clamp01((now - w.t0) / w.dur);
+    if (w.jump) {
+      if (t >= 0.5 && !w.done) {
+        pn.x = w.to.x;
+        pn.y = w.to.y;
+        w.done = true;
+      }
+    } else {
+      const s = easeInOutCubic(t) * w.total;
+      let i = 1;
+      while (i < w.lens.length - 1 && w.lens[i] < s) i += 1;
+      const seg = w.lens[i] - w.lens[i - 1] || 1;
+      const u = clamp01((s - w.lens[i - 1]) / seg);
+      pn.x = w.pts[i - 1].x + (w.pts[i].x - w.pts[i - 1].x) * u;
+      pn.y = w.pts[i - 1].y + (w.pts[i].y - w.pts[i - 1].y) * u;
+    }
+    if (t >= 1) pn.walk = null;
+  }
+  if (!pn.dragging && !state.reduced) {
+    if (pn.spin && !pn.turn && !pn.trans) pn.heading += dt * 0.00014;
+    if (Math.abs(pn.vel) > 1e-5) {
+      pn.heading += pn.vel * dt;
+      pn.vel *= Math.pow(0.9, dt / 16);
+    } else pn.vel = 0;
+  }
+}
+
+/** Keys in the 360° view. Returns true when the key was used. */
+function panoKey(e) {
+  const pn = state.pano;
+  if (pn.trans) return false;
+  const k = e.key;
+  const heading = pn.turn ? pn.turn.h1 : pn.heading;
+  const pitch = pn.turn ? pn.turn.p1 : pn.pitch;
+  const step = (dir) => {
+    const h = heading + (dir < 0 ? Math.PI : 0);
+    const world = panoWorld();
+    for (const d of [1, 0.6, 0.35]) {
+      const x = pn.x + Math.sin(h) * d;
+      const y = pn.y - Math.cos(h) * d;
+      if (!panoBlocked(world, x, y, 0.14)) {
+        panoTravel(x, y);
+        return;
+      }
+    }
+  };
+  if (k === "w" || k === "W" || k === "ArrowUp") step(1);
+  else if (k === "s" || k === "S" || k === "ArrowDown") step(-1);
+  else if (k === "a" || k === "A" || k === "ArrowLeft") panoTurnTo(heading - Math.PI / 12, pitch);
+  else if (k === "d" || k === "D" || k === "ArrowRight") panoTurnTo(heading + Math.PI / 12, pitch);
+  else if (k === "PageUp") panoTurnTo(heading, Math.min(0.75, pitch + 0.14));
+  else if (k === "PageDown") panoTurnTo(heading, Math.max(-0.75, pitch - 0.14));
+  else if (k === "Home" || k === "n" || k === "N") panoTurnTo(0, 0);
+  else return false;
+  return true;
+}
+
+function panoClick(px, py) {
+  const pn = state.pano;
+  if (pn.trans) return;
+  panoTouch();
+  for (const h of pn.hits) {
+    if (h.kind === "compass" && Math.hypot(px - h.x, py - h.y) <= h.r) {
+      panoTurnTo(0, 0);
+      return;
+    }
+    if (h.kind === "minimap" && px >= h.x && px <= h.x + h.w && py >= h.y && py <= h.y + h.h) {
+      const gx = (px - h.ox) / h.cell;
+      const gy = (py - h.oy) / h.cell;
+      const world = panoWorld();
+      const spot = panoStandAt(world, gx, gy);
+      // A building or the stream was clicked: stand beside it, facing it
+      if (spot && panoTravel(gx, gy) && panoBlocked(world, gx, gy, 0.14)) {
+        panoTurnTo(bearingOf(gx - spot.x, gy - spot.y), 0);
+      }
+      return;
+    }
+  }
+  let best = null;
+  for (const h of pn.hits) {
+    if (h.kind !== "bot" && h.kind !== "building") continue;
+    if (px < h.x0 || px > h.x1 || py < h.y0 || py > h.y1) continue;
+    const rank = h.depth - (h.kind === "bot" ? 0.6 : 0);
+    if (!best || rank < best.rank) best = { h, rank };
+  }
+  if (best) {
+    openInspector({ kind: best.h.kind, key: best.h.key });
+    return;
+  }
+  for (const h of pn.hits) {
+    if (h.kind === "chevron" && pointInPoly(px, py, h.pts)) {
+      panoTravel(h.tx, h.ty);
+      return;
+    }
+  }
+  const g = panoGroundAt(panoCamera(pn, canvas.clientWidth, canvas.clientHeight), px, py);
+  if (g) panoTravel(g.x, g.y);
+}
+
+/** "360° from here": stand beside a robot or building with a clear view of it. */
+function panoFromTarget(t) {
+  const world = panoWorld();
+  const [vid, id] = splitKey(t.key);
+  const isl = world.islands.find((i) => i.v.id === vid);
+  if (!isl) return;
+  let spot = null;
+  if (t.kind === "bot") {
+    const fb = buildFrameVillages(performance.now())
+      .find((x) => x.id === vid)
+      ?.villagers.find((b) => String(b.id) === id);
+    if (!fb) return;
+    const at = panoBotSpot(isl, fb);
+    const home = panoInFootprint(isl, fb.col, fb.row, 0.16, null);
+    const side = home ? frontSide(tileFor(home.id, isl.tiles)) : { x: 0, y: 1 };
+    const s = panoSpotFacing(world, at.x, at.y, bearingOf(side.x, side.y), 2.6, null);
+    if (s) spot = { ...s, pitch: -0.06 };
+  } else {
+    const b = isl.v.buildings.find((x) => x.id === id);
+    if (!b) return;
+    const tile = tileFor(b.id, isl.tiles);
+    const spec = panoSpec(b);
+    const side = frontSide(tile);
+    const cx = isl.oc + tile.col + 0.5;
+    const cy = isl.or + tile.row + 0.5;
+    const H = spec.h + (spec.rh || 0);
+    const dist = 1.45 + Math.max(spec.du, spec.dv) + (H > 2.5 ? 0.8 : 0);
+    const s = panoSpotFacing(world, cx, cy, bearingOf(side.x, side.y), dist, b.id);
+    if (s) spot = { ...s, pitch: Math.min(0.4, Math.max(0, Math.atan2(H * 0.55 - PANO_EYE, dist))) };
+  }
+  enterPano(spot ?? defaultPanoSpot(isl.idx), { spin: false });
+}
+
+function panoPlaceName(world) {
+  const pn = state.pano;
+  const hit = panoIslandAt(world, pn.x, pn.y);
+  if (!hit) {
+    return world.roads.has(Math.floor(pn.x) + "," + Math.floor(pn.y))
+      ? "On the road between villages"
+      : "Out over the water";
+  }
+  const { isl, lx, ly } = hit;
+  const where = world.islands.length > 1 ? " · " + isl.v.name : "";
+  if (Math.floor(ly) === STREAM_ROW) return "On the bridge" + where;
+  let best = null;
+  for (const b of isl.v.buildings) {
+    const t = tileFor(b.id, isl.tiles);
+    const d = Math.hypot(lx - (t.col + 0.5), ly - (t.row + 0.5));
+    if (!best || d < best.d) best = { b, d };
+  }
+  if (!best) return isl.v.name;
+  if (best.d < 1.45) return (best.b.id === "town_square" ? "In " : "Beside ") + best.b.name + where;
+  return "On the street near " + best.b.name + where;
+}
+
+function updatePanoCard(now) {
+  const pn = state.pano;
+  if (now - pn.placeAt < 200) return;
+  pn.placeAt = now;
+  const text = pn.trans?.kind === "in" ? "Dropping in…" : panoPlaceName(panoWorld());
+  if (text !== pn.place) {
+    pn.place = text;
+    $("pano-place").textContent = text;
+  }
 }
 
 function setContextTheme(themeId) {
@@ -4016,9 +6154,8 @@ function setContextTheme(themeId) {
   target.landmark = th.landmark;
   const nowIso = new Date().toISOString();
   target.log.unshift({ at: nowIso, who: "Theme Profiler", text: "Adapted tools & landmark to " + th.name });
-  renderSidePanel();
+  refreshUi();
   syncToolbar();
-  if (state.view === "agents") renderAgentsStage();
 }
 
 function renderVillageBar() {
@@ -4042,6 +6179,13 @@ function renderVillageBar() {
 
 function frameVillage(id) {
   const list = currentVillages();
+  if (isPano()) {
+    const idx = id === "all" ? 0 : Math.max(0, list.findIndex((v) => v.id === id));
+    state.selectedVillageId = id === "all" || list.length <= 1 ? "all" : id;
+    enterPano(defaultPanoSpot(idx));
+    syncToolbar();
+    return;
+  }
   state.camera.follow = false;
   if (id === "all" || list.length <= 1) {
     state.selectedVillageId = "all";
@@ -4090,91 +6234,743 @@ function resize() {
   updateCamera();
 }
 
-function renderSidePanel() {
-  const list = currentVillages();
-  const buildersEl = $("builders");
-  const gatesEl = $("gates");
-  const logEl = $("log");
-  buildersEl.replaceChildren();
-  for (const v of list) {
-    const bMap = new Map(v.buildings.map((b) => [b.id, b.name]));
-    for (const bot of v.villagers) {
-      const li = document.createElement("li");
-      li.className = "row row-btn";
-      const head = document.createElement("div");
-      head.className = "row-head";
-      const name = document.createElement("span");
-      name.className = "row-name";
-      name.textContent = bot.name;
-      const st = statusView(bot.status);
-      const chip = document.createElement("span");
-      chip.className = "chip tone-" + st.token;
-      chip.textContent = st.label;
-      head.append(name, chip);
-      const meta = document.createElement("p");
-      meta.className = "row-meta row-tool-meta";
-      const where = state.multi ? v.name + " / " + (bMap.get(bot.at) || bot.at) : (bMap.get(bot.at) || bot.at);
-      const topic = topicForVillager(bot);
-      const tLabel = toolLabelForTopic(topic, v.theme);
-      const icon = toolIcon(topic);
-      const sRole = document.createElement("span");
-      sRole.textContent = providerRoleLabel(bot) + " \u00B7 ";
-      const sTool = document.createElement("span");
-      sTool.className = "row-tool";
-      sTool.textContent = tLabel;
-      const sLoc = document.createElement("span");
-      sLoc.textContent = " \u00B7 at " + where;
-      meta.append(sRole, icon, sTool, sLoc);
-      const act = document.createElement("p");
-      act.className = "row-text";
-      act.textContent = bot.activity;
-      li.append(head, meta, act);
-      li.addEventListener("click", () => {
-        state.selectedBotKey = v.id + ":" + bot.id;
-        state.pinnedId = null;
-        setPreviewView("village");
+// Inspector card: what a robot or building is doing, with camera, emote and control buttons.
+function splitKey(key) {
+  const s = String(key ?? "");
+  const i = s.indexOf(":");
+  return i < 0 ? [null, s] : [s.slice(0, i), s.slice(i + 1)];
+}
+
+function findBot(key) {
+  const [vid, id] = splitKey(key);
+  const v = currentVillages().find((x) => x.id === vid);
+  const bot = v?.villagers.find((b) => String(b.id) === id);
+  return bot ? { v, bot } : null;
+}
+
+function findBuilding(key) {
+  const [vid, id] = splitKey(key);
+  const v = currentVillages().find((x) => x.id === vid);
+  const b = v?.buildings.find((x) => x.id === id);
+  return b ? { v, b } : null;
+}
+
+function openInspector(target) {
+  state.inspect = { kind: target.kind, key: target.key };
+  state.inspSig = "";
+  state.inspShape = "";
+  if (target.kind === "bot") {
+    state.selectedBotKey = target.key;
+    state.pinnedId = null;
+  } else {
+    state.pinnedId = target.key;
+    if (!state.camera.follow) state.selectedBotKey = null;
+  }
+  renderInspector();
+}
+
+function closeInspector() {
+  state.inspect = null;
+  state.pinnedId = null;
+  state.inspSig = "";
+  state.inspShape = "";
+  if (!state.camera.follow) state.selectedBotKey = null;
+  $("inspector").hidden = true;
+  $("inspector").replaceChildren();
+}
+
+/** Select a robot from a list, banner or chart: open its card and follow it (or walk up to it in the 360° View). */
+function showBot(key) {
+  if (!findBot(key)) return;
+  if (state.view !== "village") setPreviewView("village");
+  openInspector({ kind: "bot", key });
+  if (isPano()) panoFromTarget({ kind: "bot", key });
+  else setCameraMode("follow");
+}
+
+function inspectorHead(title) {
+  const head = mk("div", "insp-head");
+  const close = mk("button", "btn btn-sm", "Close");
+  close.type = "button";
+  close.setAttribute("aria-label", "Close inspector");
+  close.addEventListener("click", closeInspector);
+  head.append(mk("p", "insp-title", title), close);
+  return head;
+}
+
+function inspectorFacts(rows) {
+  const dl = mk("dl", "insp-facts");
+  for (const row of rows) {
+    if (!row || row[1] == null || row[1] === "") continue;
+    dl.append(mk("dt", null, row[0]), mk("dd", null, row[1]));
+  }
+  return dl;
+}
+
+function actionButton(label, onClick, opts = {}) {
+  const b = mk("button", "btn btn-sm" + (opts.xs ? " btn-xs" : ""), label);
+  b.type = "button";
+  if (opts.pressed != null) b.setAttribute("aria-pressed", String(opts.pressed));
+  if (opts.disabled) b.disabled = true;
+  if (opts.title) b.title = opts.title;
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onClick();
+  });
+  return b;
+}
+
+/** Pause or Resume, plus Approve and Block for a held call. Compact rows show the last two only when held. */
+function controlButtons(key, bot, compact) {
+  const ctl = bot.ctl ?? {};
+  const out = [
+    ctl.paused
+      ? actionButton("Resume", () => controlBot(key, "resume"), { xs: compact })
+      : actionButton("Pause", () => controlBot(key, "pause"), { xs: compact }),
+  ];
+  if (ctl.hold || !compact) {
+    out.push(
+      actionButton("Approve", () => controlBot(key, "approve"), {
+        xs: compact,
+        disabled: !ctl.hold,
+        title: "Let the waiting call run",
+      }),
+      actionButton("Block", () => controlBot(key, "block"), {
+        xs: compact,
+        disabled: !ctl.hold,
+        title: "Stop the waiting call and tell the agent why",
+      }),
+    );
+  }
+  return out;
+}
+
+function stopFollowing() {
+  state.camera.follow = false;
+  if (state.camera.viewMode === "follow") state.camera.viewMode = "iso";
+  syncToolbar();
+  renderInspector();
+}
+
+function botInspector(key, v, bot) {
+  const out = [inspectorHead(bot.name)];
+  const st = statusView(bot.status);
+  const sub = mk("p", "insp-sub");
+  sub.append(
+    mk("span", null, providerRoleLabel(bot) + " · " + orgTitlePreview(bot)),
+    mk("span", "chip tone-" + (bot.ctl.paused ? "warn" : st.token), bot.ctl.paused ? "Paused" : st.label),
+  );
+  out.push(sub);
+  const bName = v.buildings.find((b) => b.id === bot.at)?.name ?? bot.at;
+  out.push(
+    inspectorFacts([
+      ["Doing", bot.activity],
+      ["Where", state.multi ? v.name + " / " + bName : bName],
+      ["Tool", toolLabelForTopic(topicForVillager(bot), v.theme)],
+      ["Spend", usageLine(bot) ?? "No model calls yet"],
+      bot.role === "subagent"
+        ? null
+        : ["Budget", bot.ctl.budgetUsd != null ? formatUsd(bot.ctl.budgetUsd) + " cap" : "No cap"],
+    ]),
+  );
+  if (bot.alert || bot.ctl.hold) {
+    const view = ALERT_VIEW[bot.ctl.hold?.kind ?? bot.alert] ?? ALERT_VIEW.approval;
+    const box = mk("p", "insp-alert");
+    const text = bot.ctl.hold
+      ? bot.ctl.hold.reason + ". Waiting to run: " + bot.ctl.hold.call
+      : bot.alertReason;
+    box.append(mk("strong", null, view.label + ": "), document.createTextNode(text));
+    out.push(box);
+  }
+  const following = state.camera.follow && state.selectedBotKey === key;
+  const acts = mk("div", "insp-group");
+  acts.append(
+    actionButton("360° from here", () => panoFromTarget({ kind: "bot", key })),
+    actionButton(
+      following ? "Stop following" : "Follow",
+      () => {
+        if (following) {
+          stopFollowing();
+          return;
+        }
+        state.selectedBotKey = key;
         setCameraMode("follow");
+      },
+      { pressed: following },
+    ),
+    actionButton("Zoom to", () => zoomToTarget({ kind: "bot", key })),
+  );
+  out.push(acts);
+  if (!state.reduced) {
+    const em = mk("div", "insp-group");
+    em.append(mk("span", "insp-label", "Emotes"));
+    for (const e of EMOTES) {
+      em.append(actionButton(e.label, () => motionFor(v.id).emote(String(bot.id), e.id, performance.now())));
+    }
+    out.push(em);
+  }
+  if (bot.role !== "subagent") {
+    const box = mk("div", "insp-group");
+    box.append(mk("span", "insp-label", "Agent control (demo)"), ...controlButtons(key, bot, false));
+    const input = mk("input", "budget-input");
+    input.type = "number";
+    input.min = "0";
+    input.step = "0.5";
+    input.placeholder = "Cap $";
+    input.setAttribute("aria-label", "Budget cap in US dollars for " + bot.name);
+    if (bot.ctl.budgetUsd != null) input.value = String(bot.ctl.budgetUsd);
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        controlBot(key, "budget", input.value);
+      }
+    });
+    box.append(input, actionButton("Set cap", () => controlBot(key, "budget", input.value)));
+    out.push(box);
+  }
+  return out;
+}
+
+function buildingInspector(key, v, b, here) {
+  const out = [inspectorHead(b.name), mk("p", "insp-sub", b.about)];
+  const spend = here.reduce((s, x) => s + (x.usage?.costUsd || 0), 0);
+  out.push(
+    inspectorFacts([
+      ["Level", String(Math.max(buildingLevel(b.tasks), b.growth || 0))],
+      ["Tasks", taskSummary(b.tasks)],
+      ["Now", b.active ? "Active" : "Idle"],
+      ["Robots here", here.length ? here.map((x) => x.name).join(", ") : "None"],
+      here.length ? ["Spend here", formatUsd(spend)] : null,
+      state.multi ? ["Village", v.name] : null,
+    ]),
+  );
+  const acts = mk("div", "insp-group");
+  acts.append(
+    actionButton("360° from here", () => panoFromTarget({ kind: "building", key })),
+    actionButton("Zoom to", () => zoomToTarget({ kind: "building", key })),
+  );
+  out.push(acts);
+  return out;
+}
+
+function renderInspector() {
+  const el = $("inspector");
+  const t = state.inspect;
+  if (!t) {
+    el.hidden = true;
+    return;
+  }
+  // `shape` covers everything that changes which buttons the card has; `sig` adds the text that ticks over
+  let shape;
+  let sig;
+  let build;
+  if (t.kind === "bot") {
+    const hit = findBot(t.key);
+    if (!hit) {
+      closeInspector();
+      return;
+    }
+    const { v, bot } = hit;
+    shape = JSON.stringify([
+      t.key, bot.name, bot.role, Boolean(bot.alert || bot.ctl.hold), bot.ctl.paused, Boolean(bot.ctl.hold),
+      bot.ctl.budgetUsd, state.camera.follow && state.selectedBotKey === t.key, state.reduced,
+    ]);
+    sig = JSON.stringify([
+      shape, bot.activity, bot.status, bot.at, Math.round(bot.usage.costUsd * 100),
+      Math.round((bot.costPerMin || 0) * 100), Math.round(bot.usage.tokens / 1000), bot.alert, bot.alertReason,
+      bot.ctl.hold?.reason, state.multi, v.theme,
+    ]);
+    build = () => botInspector(t.key, v, bot);
+  } else {
+    const hit = findBuilding(t.key);
+    if (!hit) {
+      closeInspector();
+      return;
+    }
+    const { v, b } = hit;
+    const here = v.villagers.filter((x) => x.at === b.id);
+    shape = JSON.stringify([t.key]);
+    sig = JSON.stringify([
+      shape, b.name, b.tasks, b.growth, Boolean(b.active), here.map((x) => x.name),
+      Math.round(here.reduce((s, x) => s + (x.usage?.costUsd || 0), 0) * 100), state.multi,
+    ]);
+    build = () => buildingInspector(t.key, v, b, here);
+  }
+  if (sig === state.inspSig && !el.hidden) return;
+  const typing = el.contains(document.activeElement) && document.activeElement.tagName === "INPUT";
+  if (shape === state.inspShape && !el.hidden) {
+    // Same buttons: swap only the text parts, so a click in progress or a half-typed cap is never lost
+    const next = build();
+    if (next.length === el.children.length) {
+      next.forEach((node, i) => {
+        const old = el.children[i];
+        if (!node.querySelector("button, input") && !old.querySelector("button, input")) old.replaceWith(node);
       });
-      buildersEl.append(li);
+      state.inspSig = sig;
+      return;
     }
   }
+  if (typing) return;
+  state.inspShape = shape;
+  state.inspSig = sig;
+  el.replaceChildren(...build());
+  el.setAttribute("aria-label", (t.kind === "bot" ? "Robot" : "Building") + " inspector");
+  el.hidden = false;
+}
+
+function zoomToTarget(t) {
+  if (isPano()) finishPanoExit();
+  state.camera.follow = false;
+  if (state.camera.viewMode !== "street" && state.camera.viewMode !== "top") state.camera.viewMode = "iso";
+  const [vid, id] = splitKey(t.key);
+  const fvv = buildFrameVillages(performance.now()).find((x) => x.id === vid);
+  let pt = null;
+  if (t.kind === "bot") {
+    const bot = fvv?.villagers.find((b) => String(b.id) === id);
+    if (bot) pt = projectPoint(bot.col, bot.row, 18, bot._islOpts);
+  } else {
+    const b = fvv?.buildings.find((x) => x.id === id);
+    if (b) {
+      const c = buildingCentre(b.id, b._tiles, b._islOpts);
+      pt = { x: c.x, y: c.y - 30 };
+    }
+  }
+  if (!pt) return;
+  const w = state.neighborhood.world;
+  state.camera.zoom = Math.max(state.camera.zoom, 2.3);
+  const next = computeCameraView(canvas.clientWidth || 720, canvas.clientHeight || 525, w, state.camera);
+  const off = cardOffset(next.effScale);
+  state.camera.panX = pt.x - (w.minX + w.width / 2) + off.x;
+  state.camera.panY = pt.y - (w.minY + w.height / 2) + off.y;
+  updateCamera();
+  syncToolbar();
+  renderInspector();
+}
+
+function controlBot(key, action, value) {
+  const hit = findBot(key);
+  if (!hit) return;
+  const { v, bot } = hit;
+  const ctl = bot.ctl;
+  const where = v.buildings.find((b) => b.id === bot.at)?.name ?? bot.at;
+  if (action === "pause" && !ctl.paused) {
+    ctl.paused = true;
+    bot.status = "waiting";
+    bot.activity = "Paused from Agent Village";
+    addLog(v, bot.name, "Paused from Agent Village");
+  } else if (action === "resume" && ctl.paused) {
+    ctl.paused = false;
+    if (!ctl.hold) {
+      bot.status = "working";
+      bot.activity = "Back to work at " + where;
+      motionFor(v.id).emote(String(bot.id), "power", performance.now());
+    }
+    addLog(v, bot.name, "Resumed");
+  } else if ((action === "approve" || action === "block") && ctl.hold) {
+    resolveHold(v, bot, action);
+  } else if (action === "budget") {
+    const n = Number.parseFloat(String(value ?? "").trim());
+    ctl.budgetUsd = Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
+    addLog(v, bot.name, ctl.budgetUsd == null ? "Budget cap removed" : "Budget cap set to " + formatUsd(ctl.budgetUsd));
+    if (ctl.hold?.kind === "budget" && (ctl.budgetUsd == null || bot.usage.costUsd < ctl.budgetUsd)) {
+      resolveHold(v, bot, "raised");
+    }
+    if ($("inspector").contains(document.activeElement)) document.activeElement.blur();
+  } else return;
+  state.inspSig = "";
+  state.inspShape = "";
+  syncMotionAndTiles();
+  refreshUi();
+}
+
+function addLog(v, who, text) {
+  v.log.unshift({ at: new Date().toISOString(), who, text });
+  if (v.log.length > 20) v.log.length = 20;
+}
+
+/** Add a link, keeping any open conflict links and the six newest others. */
+function pushLink(v, link) {
+  const links = Array.isArray(v.links) ? v.links : [];
+  const conflicts = links.filter((l) => l.kind === "conflict");
+  const rest = links.filter((l) => l.kind !== "conflict");
+  if (link.kind === "conflict") conflicts.unshift(link);
+  else rest.unshift(link);
+  v.links = [...conflicts, ...rest.slice(0, 6)];
+}
+
+function canMove(bot) {
+  return !bot.ctl?.paused && !bot.ctl?.hold && !(bot.looping > 0) && !bot.leavingAt && bot.status !== "done";
+}
+
+/** Model calls for working, un-held units: tokens, cost and the burn over the last minute. */
+function spendTick(v, nowMs) {
+  for (const bot of v.villagers) {
+    ensureRuntime(bot);
+    const ctl = bot.ctl;
+    bot.samples = bot.samples.filter((s) => nowMs - s.at < BURN_WINDOW_MS);
+    const blocked =
+      ctl.paused || (ctl.hold && !ctl.allowOnce) || bot.leavingAt || bot.status !== "working";
+    // A runaway loop fires retries back to back, each resending the whole context
+    const looping = bot.looping > 0;
+    const calls = blocked ? 0 : looping ? 8 : rand01(state.tick, bot.id) < 0.55 ? 1 : 0;
+    const overBudget = ctl.budgetUsd != null && bot.usage.costUsd >= ctl.budgetUsd;
+    if (calls && overBudget && !ctl.allowOnce) {
+      // Over the cap: hold the call instead of making it (an approved call runs once)
+      if (!ctl.hold) holdBudget(v, bot);
+    } else if (calls) {
+      const [pin, pout] = PREVIEW_PRICES[bot.usage.model] ?? [2, 10];
+      for (let c = 0; c < calls; c += 1) {
+        const r = rand01(state.tick * 7 + c, bot.id + ":in");
+        const inTok = Math.round(looping ? 16000 + r * 16000 : 1000 + r * 2000);
+        const outTok = Math.round(100 + rand01(state.tick * 3 + c, bot.id + ":out") * 300);
+        const cost = (inTok * pin + outTok * pout) / 1e6;
+        bot.usage.tokens += inTok + outTok;
+        bot.usage.costUsd += cost;
+        bot.usage.calls += 1;
+        bot.samples.push({ at: nowMs, cost });
+      }
+      ctl.allowOnce = false;
+    }
+    bot.costPerMin = bot.samples.reduce((s, x) => s + x.cost, 0) * (60000 / BURN_WINDOW_MS);
+  }
+}
+
+function stageConflict(v, a, b) {
+  const file = "session.ts";
+  const now = Date.now();
+  a.alert = "conflict";
+  a.alertWith = b.id;
+  a.alertReason = file + " is also being edited by " + b.name;
+  b.alert = "conflict";
+  b.alertWith = a.id;
+  b.alertReason = file + " is also being edited by " + a.name;
+  a.activity = "Editing src/api/" + file;
+  b.status = "waiting";
+  b.activity = "Waiting for approval: Edit " + file;
+  b.ctl.hold = { kind: "conflict", reason: b.alertReason, call: "Edit src/api/" + file, at: now, tick: state.tick };
+  pushLink(v, {
+    id: "conflict-" + now,
+    at: new Date(now).toISOString(),
+    from: a.id,
+    to: b.id,
+    kind: "conflict",
+    subject: "Both editing " + file,
+  });
+  addLog(v, "Conflict watch", a.name + " and " + b.name + " are both editing " + file + ". " + b.name + "'s edit is held.");
+}
+
+function holdLoop(v, bot) {
+  bot.alert = "loop";
+  bot.alertWith = null;
+  const secs = Math.max(1, Math.round((Date.now() - (bot.loopStartedAt ?? Date.now())) / 1000));
+  bot.alertReason = "Edit auth.ts repeated 5x in " + secs + "s with no passing check or commit";
+  bot.status = "waiting";
+  bot.activity = "Held: loop detected";
+  bot.ctl.hold = { kind: "loop", reason: bot.alertReason, call: "Edit src/auth/auth.ts", at: Date.now(), tick: state.tick };
+  addLog(v, "Loop watch", bot.name + ": " + bot.alertReason + ". The next call is held.");
+}
+
+function holdBudget(v, bot) {
+  bot.alert = "budget";
+  bot.alertReason =
+    "Budget cap " + formatUsd(bot.ctl.budgetUsd) + " reached (" + formatUsd(bot.usage.costUsd) + " spent)";
+  bot.status = "waiting";
+  bot.activity = "Held: budget cap reached";
+  bot.ctl.hold = { kind: "budget", reason: bot.alertReason, call: "next model call", at: Date.now(), tick: state.tick };
+  addLog(v, "Budget watch", bot.name + ": " + bot.alertReason);
+}
+
+function resolveHold(v, bot, how) {
+  const hold = bot.ctl.hold;
+  if (!hold) return;
+  bot.ctl.hold = null;
+  if (hold.kind === "conflict" || hold.kind === "loop") {
+    const other = bot.alertWith ? v.villagers.find((b) => b.id === bot.alertWith) : null;
+    for (const b of [bot, other]) {
+      if (b && b.alert === hold.kind) {
+        b.alert = null;
+        b.alertReason = "";
+        b.alertWith = null;
+      }
+    }
+    if (hold.kind === "conflict") v.links = (v.links || []).filter((l) => l.kind !== "conflict");
+  }
+  if (hold.kind === "budget") {
+    if (how === "approve") bot.ctl.allowOnce = true;
+    else {
+      bot.alert = null;
+      bot.alertReason = "";
+    }
+  }
+  if (!bot.ctl.paused) bot.status = "working";
+  if (how === "approve") {
+    bot.activity = "Approved: " + hold.call;
+    addLog(v, bot.name, "Approved: " + hold.call);
+    motionFor(v.id).emote(String(bot.id), "power", performance.now());
+  } else if (how === "raised") {
+    bot.activity = "Budget raised, back to work";
+    addLog(v, bot.name, "Budget raised, hold released");
+  } else {
+    bot.activity = "Re-planning after a blocked call";
+    addLog(
+      v,
+      bot.name,
+      how === "timeout"
+        ? "Held call timed out and was blocked: " + hold.call
+        : "Blocked: " + hold.call + ". The agent was told why.",
+    );
+  }
+  if (hold.kind === "conflict") state.scenario.nextConflict = state.tick + 24;
+  if (hold.kind === "loop") state.scenario.nextLoop = state.tick + 26;
+}
+
+/** Scripted moments in the main village: an edit conflict, a runaway loop, and held-call timeouts. */
+function runScenarios(v) {
+  if (v !== primaryVillage) return;
+  const sc = state.scenario;
+  const byId = (id) => v.villagers.find((b) => b.id === id);
+  const free = (b) => b && !b.alert && !b.ctl.hold && !b.ctl.paused && !(b.looping > 0) && !b.leavingAt;
+  if (state.tick >= sc.nextConflict) {
+    const a = byId("u-claude");
+    const b = byId("u-ag");
+    if (free(a) && free(b)) {
+      stageConflict(v, a, b);
+      sc.nextConflict = Infinity;
+    } else sc.nextConflict = state.tick + 3;
+  }
+  const c = byId("u-codex");
+  if (c && c.looping > 0) {
+    c.looping += 1;
+    c.activity = "Retrying Edit auth.ts (" + (c.looping + 1) + "x)";
+    if (c.looping >= 4) {
+      c.looping = 0;
+      holdLoop(v, c);
+    }
+  } else if (c && state.tick >= sc.nextLoop) {
+    if (free(c)) {
+      c.looping = 1;
+      c.loopStartedAt = Date.now();
+      c.status = "working";
+      c.activity = "Retrying Edit auth.ts (2x)";
+      addLog(v, c.name, "Edit auth.ts failed a check, retrying");
+      sc.nextLoop = Infinity;
+    } else sc.nextLoop = state.tick + 3;
+  }
+  for (const bot of v.villagers) {
+    if (bot.ctl?.hold && state.tick - bot.ctl.hold.tick >= HOLD_TIMEOUT_TICKS) resolveHold(v, bot, "timeout");
+  }
+}
+
+/** Extra dummy units finish their session, celebrate, then beam out. */
+function retireExtras(v, emotes) {
+  for (const bot of v.villagers) {
+    if (bot.bornTick == null || bot.leavingAt) continue;
+    const age = state.tick - bot.bornTick;
+    if (age === 9) {
+      bot.status = "done";
+      bot.activity = "Session finished";
+      bot.ctl.hold = null;
+      emotes.push([v, bot.id, "celebrate"]);
+      addLog(v, bot.name, "Session finished");
+    } else if (age >= 10) {
+      bot.leavingAt = performance.now();
+      addLog(v, bot.name, "Session ended, unit beamed out");
+    }
+  }
+}
+
+function renderBurn() {
+  let cost = 0;
+  let tokens = 0;
+  let calls = 0;
+  let rate = 0;
+  for (const v of currentVillages()) {
+    for (const b of v.villagers) {
+      if (!b.usage) continue;
+      cost += b.usage.costUsd;
+      tokens += b.usage.tokens;
+      calls += b.usage.calls;
+      rate += b.costPerMin || 0;
+    }
+  }
+  const el = $("burn");
+  el.hidden = !(calls > 0 || cost > 0);
+  $("burn-total").textContent = formatUsd(cost);
+  $("burn-rate").textContent = formatUsd(rate) + "/min";
+  el.dataset.level = rate >= HIGH_BURN_USD_PER_MIN ? "high" : "normal";
+  el.title =
+    formatUsd(cost) + " spent over " + calls + " model " + (calls === 1 ? "call" : "calls") +
+    " (" + formatTokens(tokens) + " tokens). Burn rate is averaged over the last minute. Demo numbers only.";
+}
+
+/** Banner rows for held calls, newest first, each with a Show button that finds the robot. */
+function renderAlerts() {
+  const items = [];
+  for (const v of currentVillages()) {
+    for (const bot of v.villagers) {
+      const hold = bot.ctl?.hold;
+      if (!hold) continue;
+      const view = ALERT_VIEW[hold.kind] ?? ALERT_VIEW.approval;
+      const other = bot.alertWith ? v.villagers.find((b) => b.id === bot.alertWith) : null;
+      items.push({
+        at: hold.at,
+        key: v.id + ":" + bot.id,
+        label: view.label,
+        token: view.token,
+        text: (other ? bot.name + " + " + other.name : bot.name) + ": " + hold.reason + ". Waiting to run: " + hold.call,
+      });
+    }
+  }
+  items.sort((a, b) => b.at - a.at);
+  const shown = items.slice(0, 4);
+  const sig = JSON.stringify(shown);
+  if (sig === state.alertSig) return;
+  state.alertSig = sig;
+  const el = $("alert-banner");
+  el.replaceChildren();
+  el.hidden = shown.length === 0;
+  for (const it of shown) {
+    const row = mk("div", "alert-item tone-" + it.token);
+    row.append(
+      mk("span", "chip tone-" + it.token, it.label),
+      mk("span", "alert-text", it.text),
+      actionButton("Show", () => showBot(it.key)),
+    );
+    el.append(row);
+  }
+}
+
+function makeBuilderRow(key) {
+  const li = mk("li", "row row-btn");
+  li.tabIndex = 0;
+  const head = mk("div", "row-head");
+  const name = mk("span", "row-name");
+  const chips = mk("span", "row-chips");
+  head.append(name, chips);
+  const meta = mk("p", "row-meta row-tool-meta");
+  const act = mk("p", "row-text");
+  const usage = mk("p", "row-usage");
+  const alert = mk("p", "row-alert");
+  const controls = mk("div", "row-controls");
+  li.append(head, meta, act, usage, alert, controls);
+  li._refs = { name, chips, meta, act, usage, alert, controls, chipSig: null, metaSig: null, ctlSig: null };
+  li.addEventListener("click", (e) => {
+    if (e.target.closest("button, input")) return;
+    showBot(key);
+  });
+  li.addEventListener("keydown", (e) => {
+    if (e.target === li && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      showBot(key);
+    }
+  });
+  return li;
+}
+
+function updateBuilderRow(li, key, v, bot) {
+  const r = li._refs;
+  r.name.textContent = bot.name;
+  const st = statusView(bot.status);
+  const hold = bot.ctl?.hold;
+  const chipSig = [st.label, bot.ctl?.paused, hold?.kind].join("|");
+  if (chipSig !== r.chipSig) {
+    r.chipSig = chipSig;
+    const parts = [mk("span", "chip tone-" + (bot.ctl?.paused ? "warn" : st.token), bot.ctl?.paused ? "Paused" : st.label)];
+    if (hold) {
+      const view = ALERT_VIEW[hold.kind] ?? ALERT_VIEW.approval;
+      parts.push(mk("span", "chip tone-" + view.token, view.label));
+    }
+    r.chips.replaceChildren(...parts);
+  }
+  const bName = v.buildings.find((b) => b.id === bot.at)?.name ?? bot.at;
+  const where = state.multi ? v.name + " / " + bName : bName;
+  const topic = topicForVillager(bot);
+  const metaSig = [providerRoleLabel(bot), topic, v.theme, where].join("|");
+  if (metaSig !== r.metaSig) {
+    r.metaSig = metaSig;
+    const sRole = mk("span", null, providerRoleLabel(bot) + " · ");
+    const sTool = mk("span", "row-tool", toolLabelForTopic(topic, v.theme));
+    const sLoc = mk("span", null, " · at " + where);
+    r.meta.replaceChildren(sRole, toolIcon(topic), sTool, sLoc);
+  }
+  r.act.textContent = bot.activity;
+  const u = usageLine(bot);
+  r.usage.textContent = u ?? "";
+  r.usage.hidden = !u;
+  const alertText = bot.alert ? (ALERT_VIEW[bot.alert]?.label ?? "Alert") + ": " + bot.alertReason : "";
+  r.alert.textContent = alertText;
+  r.alert.hidden = !alertText;
+  const ctlSig = bot.role === "subagent" || bot.status === "done" ? "none" : [bot.ctl?.paused, Boolean(hold)].join("|");
+  if (ctlSig !== r.ctlSig) {
+    r.ctlSig = ctlSig;
+    r.controls.replaceChildren(...(ctlSig === "none" ? [] : controlButtons(key, bot, true)));
+    r.controls.hidden = ctlSig === "none";
+  }
+}
+
+function renderSidePanel() {
+  const list = currentVillages();
+  const ul = $("builders");
+  const seen = new Set();
+  const order = [];
+  for (const v of list) {
+    for (const bot of v.villagers) {
+      const key = v.id + ":" + bot.id;
+      seen.add(key);
+      let li = state.rows.get(key);
+      if (!li) {
+        li = makeBuilderRow(key);
+        state.rows.set(key, li);
+      }
+      updateBuilderRow(li, key, v, bot);
+      order.push(li);
+    }
+  }
+  for (const [key, li] of state.rows) {
+    if (!seen.has(key)) {
+      li.remove();
+      state.rows.delete(key);
+    }
+  }
+  order.forEach((li, i) => {
+    if (ul.children[i] !== li) ul.insertBefore(li, ul.children[i] ?? null);
+  });
+  $("builders-count").textContent = "(" + order.length + ")";
+
+  const gatesEl = $("gates");
   gatesEl.replaceChildren();
   const activeV = state.selectedVillageId !== "all" ? (list.find((x) => x.id === state.selectedVillageId) || list[0]) : list[0];
   for (const g of gateRows(activeV.gates, Object.fromEntries(DUMMY_GATES.map((x) => [x.id, x.name])))) {
-    const li = document.createElement("li");
-    li.className = "row";
-    const head = document.createElement("div");
-    head.className = "row-head";
-    const n = document.createElement("span");
-    n.className = "row-name";
-    n.textContent = g.name;
-    const chip = document.createElement("span");
-    chip.className = "chip tone-" + g.token;
-    chip.textContent = g.label;
-    head.append(n, chip);
+    const li = mk("li", "row");
+    const head = mk("div", "row-head");
+    head.append(mk("span", "row-name", g.name), mk("span", "chip tone-" + g.token, g.label));
     li.append(head);
     gatesEl.append(li);
   }
+  const logEl = $("log");
   logEl.replaceChildren();
   const logs = list.flatMap((v) => v.log.map((e) => ({ ...e, who: state.multi ? "[" + v.name + "] " + e.who : e.who })));
   for (const entry of sortLog(logs, 16)) {
-    const li = document.createElement("li");
-    li.className = "row";
-    const m = document.createElement("p");
-    m.className = "row-meta";
-    m.textContent = entry.who;
-    const t = document.createElement("p");
-    t.className = "row-text";
-    t.textContent = entry.text;
-    li.append(m, t);
+    const li = mk("li", "row");
+    li.append(mk("p", "row-meta", entry.who), mk("p", "row-text", entry.text));
     logEl.append(li);
   }
+}
+
+function refreshUi() {
+  renderSidePanel();
+  renderInspector();
+  renderAlerts();
+  renderBurn();
+  if (state.view === "agents") renderAgentsStage();
 }
 
 function stepDummySimulation() {
   if (state.paused) return;
   state.tick += 1;
   const nowIso = new Date().toISOString();
+  const nowMs = Date.now();
+  const emotes = [];
   const activities = {
     workshop: "Building UI chassis",
     engine_house: "Welding API pipeline",
@@ -4187,32 +6983,60 @@ function stepDummySimulation() {
     town_square: "Syncing neural lattice"
   };
   for (const v of currentVillages()) {
-    const bot = v.villagers[state.tick % v.villagers.length];
-    if (!bot) continue;
-    const targets = v.buildings.map((b) => b.id).filter((id) => id !== bot.at);
-    const nextAt = targets[(state.tick * 3 + v.name.length) % targets.length] || "town_square";
-    const destB = v.buildings.find((b) => b.id === nextAt);
-    bot.at = nextAt;
-    bot.status = state.tick % 9 === 0 && v.villagers.length > 2 ? "waiting" : "working";
-    bot.activity = activities[nextAt] || ("Operating " + (destB ? destB.name : nextAt));
-    bot.lastSeenAt = nowIso;
-    v.log.unshift({ at: nowIso, who: bot.name, text: bot.activity + " at " + (destB ? destB.name : nextAt) });
-    if (v.log.length > 20) v.log.length = 20;
-    const peer = v.villagers[(state.tick + 1) % v.villagers.length];
-    if (peer && peer.id !== bot.id) {
-      if (!Array.isArray(v.links)) v.links = [];
-      const kinds = ["handoff", "question", "answer", "done"];
-      const kind = kinds[state.tick % kinds.length];
-      v.links.unshift({ id: "sim-" + state.tick + "-" + v.id, at: nowIso, from: bot.id, to: peer.id, kind, subject: bot.activity });
-      if (v.links.length > 6) v.links.length = 6;
+    for (const b of v.villagers) ensureRuntime(b);
+    retireExtras(v, emotes);
+    const n = v.villagers.length;
+    let bot = null;
+    for (let k = 0; k < n; k += 1) {
+      const cand = v.villagers[(state.tick + k) % n];
+      if (cand && canMove(cand)) {
+        bot = cand;
+        break;
+      }
+    }
+    if (bot) {
+      const targets = v.buildings.map((b) => b.id).filter((id) => id !== bot.at);
+      const nextAt = targets[(state.tick * 3 + v.name.length) % targets.length] || "town_square";
+      const destB = v.buildings.find((b) => b.id === nextAt);
+      const wasWorking = bot.status === "working";
+      bot.at = nextAt;
+      bot.status = state.tick % 9 === 0 && n > 2 ? "waiting" : "working";
+      bot.activity = activities[nextAt] || ("Operating " + (destB ? destB.name : nextAt));
+      bot.lastSeenAt = nowIso;
+      if (!wasWorking && bot.status === "working") emotes.push([v, bot.id, "power"]);
+      addLog(v, bot.name, bot.activity + " at " + (destB ? destB.name : nextAt));
+      const peer = v.villagers[(state.tick + 1) % n];
+      if (peer && peer.id !== bot.id && !peer.leavingAt) {
+        const kinds = ["handoff", "question", "answer", "done"];
+        const kind = kinds[state.tick % kinds.length];
+        pushLink(v, { id: "sim-" + state.tick + "-" + v.id, at: nowIso, from: bot.id, to: peer.id, kind, subject: bot.activity });
+        emotes.push([v, bot.id, "transmit"], [v, peer.id, "receive"]);
+      }
+    }
+    // A unit that stays put finishes a task now and then, and celebrates
+    const fin = n ? v.villagers[(state.tick + 2) % n] : null;
+    if (fin && fin !== bot && state.tick % 4 === 0 && canMove(fin) && fin.status === "working") {
+      const b = v.buildings.find((x) => x.id === fin.at);
+      if (b && b.tasks.inProgress > 0) {
+        b.tasks.inProgress -= 1;
+        b.tasks.done += 1;
+        addLog(v, fin.name, "Finished a task at " + b.name);
+        emotes.push([v, fin.id, "celebrate"]);
+      } else if (b && b.tasks.todo > 0) {
+        b.tasks.todo -= 1;
+        b.tasks.inProgress += 1;
+      }
     }
     const gateKeys = Object.keys(v.gates);
     const gKey = gateKeys[state.tick % gateKeys.length];
     v.gates[gKey] = { status: state.tick % 5 === 0 ? "running" : "pass", at: nowIso };
+    spendTick(v, nowMs);
+    runScenarios(v);
   }
   syncMotionAndTiles();
-  renderSidePanel();
-  if (state.view === "agents") renderAgentsStage();
+  const t = performance.now();
+  for (const [v, id, kind] of emotes) motionFor(v.id).emote(String(id), kind, t);
+  refreshUi();
 }
 
 function previewLinks() {
@@ -4277,8 +7101,7 @@ function growFeature() {
     if (Math.random() < 0.45 && (b.growth || 0) < 3) b.growth = (b.growth || 0) + 1;
   }
   syncMotionAndTiles();
-  renderSidePanel();
-  if (state.view === "agents") renderAgentsStage();
+  refreshUi();
 }
 
 function orgTitlePreview(bot) {
@@ -4411,11 +7234,13 @@ function renderAgentsStage() {
     if (n.botId) {
       g.setAttribute("role", "button");
       g.setAttribute("tabindex", "0");
-      g.addEventListener("click", () => {
-        state.selectedBotKey = n.key;
-        state.pinnedId = null;
-        setPreviewView("village");
-        setCameraMode("follow");
+      g.setAttribute("aria-label", n.name + ", " + n.title + ": show on the map");
+      g.addEventListener("click", () => showBot(n.key));
+      g.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          showBot(n.key);
+        }
       });
     }
     const rect = document.createElementNS(SVG_NS, "rect");
@@ -4445,7 +7270,7 @@ function renderAgentsStage() {
     const li = document.createElement("li");
     li.className = "row";
     const meta = document.createElement("span");
-    meta.className = "chip tone-" + (l.kind === "done" ? "ok" : l.kind === "blocker" ? "stop" : l.kind === "question" ? "warn" : l.kind === "answer" ? "ag" : l.kind === "handoff" ? "run" : "muted");
+    meta.className = "chip tone-" + (l.kind === "done" ? "ok" : l.kind === "blocker" || l.kind === "conflict" ? "stop" : l.kind === "question" ? "warn" : l.kind === "answer" ? "ag" : l.kind === "handoff" ? "run" : "muted");
     meta.textContent = String(l.kind || "sync").toUpperCase();
     const msg = document.createElement("span");
     msg.className = "row-text";
@@ -4470,21 +7295,30 @@ function animateAgentsStage(now) {
 
 function spawnDummyBot() {
   const v = currentVillages()[0];
-  const spec = EXTRA_DUMMY_POOL[v.villagers.length % EXTRA_DUMMY_POOL.length];
-  const id = "u-extra-" + (v.villagers.length + 1);
-  const name = "Ultron-" + (v.villagers.length + 1);
+  state.extraCount += 1;
+  const n = state.extraCount;
+  const spec = EXTRA_DUMMY_POOL[(n - 1) % EXTRA_DUMMY_POOL.length];
+  const id = "u-extra-" + n;
+  const name = "Ultron-" + (6 + n);
   const nowIso = new Date().toISOString();
-  v.villagers.push({
-    id, name, role: spec.role, provider: spec.provider, agentType: spec.agentType,
-    at: spec.at, activity: spec.activity, status: "working", lastSeenAt: nowIso
+  const where = v.buildings.find((b) => b.id === spec.at)?.name ?? spec.at;
+  const bot = ensureRuntime({
+    id,
+    name,
+    role: spec.role,
+    provider: spec.provider,
+    agentType: spec.agentType,
+    at: spec.at,
+    activity: spec.activity,
+    status: "working",
+    lastSeenAt: nowIso,
+    bornTick: state.tick,
   });
-  if (!Array.isArray(v.links)) v.links = [];
-  v.links.unshift({ id: "join-" + v.villagers.length, at: nowIso, from: "founder", to: id, kind: "handoff", subject: "Deployed to " + spec.at });
-  if (v.links.length > 6) v.links.length = 6;
-  v.log.unshift({ at: nowIso, who: name, text: "Deployed to " + spec.at });
+  v.villagers.push(bot);
+  pushLink(v, { id: "join-" + id, at: nowIso, from: "founder", to: id, kind: "handoff", subject: "Deployed to " + where });
+  addLog(v, name, "Beamed in at " + where);
   syncMotionAndTiles();
-  renderSidePanel();
-  if (state.view === "agents") renderAgentsStage();
+  refreshUi();
 }
 
 function buildFrameVillages(now) {
@@ -4500,19 +7334,23 @@ function buildFrameVillages(now) {
       span: state.neighborhood.span
     };
     const gates = Object.values(v.gates).map((g) => gateView(g));
-    const buildings = v.buildings.map((b) => ({
-      ...b,
-      _hitKey: list.length > 1 ? v.id + ":" + b.id : b.id,
-      _tiles: vt,
-      _islOpts: islOpts,
-      level: Math.max(buildingLevel(b.tasks), b.growth || 0),
-      scaffold: (b.tasks.review + b.tasks.inProgress) > 0,
-      ...(b.id === "proving_ground" ? { gates } : {})
-    }));
+    const buildings = v.buildings.map((b) => {
+      const key = v.id + ":" + b.id;
+      return {
+        ...b,
+        _hitKey: key,
+        _tiles: vt,
+        _islOpts: islOpts,
+        level: Math.max(buildingLevel(b.tasks), b.growth || 0),
+        scaffold: (b.tasks.review + b.tasks.inProgress) > 0,
+        focused: state.pinnedId === key,
+        ...(b.id === "proving_ground" ? { gates } : {})
+      };
+    });
     const m = motionFor(v.id);
     const villagers = [];
     for (const bot of v.villagers) {
-      const pos = m.frame(String(bot.id), now, false);
+      const pos = m.frame(String(bot.id), now, state.reduced);
       if (!pos) continue;
       const botKey = v.id + ":" + bot.id;
       villagers.push({
@@ -4524,6 +7362,13 @@ function buildFrameVillages(now) {
         col: pos.col,
         row: pos.row,
         walking: pos.walking,
+        gait: pos.gait,
+        lift: pos.lift,
+        action: pos.action,
+        beamIn: pos.beamIn,
+        hop: pos.hop,
+        beamOut: bot.leavingAt ? clamp01((now - bot.leavingAt) / BEAM_MS) : null,
+        heat: heatLevel(bot),
         alpha: pos.alpha,
         selected: state.selectedBotKey === botKey
       });
@@ -4532,36 +7377,50 @@ function buildFrameVillages(now) {
   });
 }
 
-function showTipBox(title, about, level, tasks, activity, worldX, worldY) {
-  const tip = $("tip");
-  $("tip-name").textContent = title;
-  $("tip-about").textContent = about;
-  $("tip-level").textContent = level;
-  $("tip-tasks").textContent = tasks;
-  $("tip-activity").textContent = activity;
-  tip.hidden = false;
-  const anchor = worldToCss(worldX, worldY, state.cameraView);
-  const left = Math.min(Math.max(0, anchor.x - tip.offsetWidth / 2), Math.max(0, canvas.clientWidth - tip.offsetWidth));
-  let top = anchor.y - tip.offsetHeight - 12;
-  if (top < 0) top = anchor.y + 16;
-  tip.style.left = (canvas.offsetLeft + left) + "px";
-  tip.style.top = (canvas.offsetTop + top) + "px";
+/** Drop units whose beam-out has finished, with their links. */
+function cleanupLeavers(now) {
+  let changed = false;
+  for (const v of currentVillages()) {
+    const gone = new Set();
+    for (const b of v.villagers) {
+      if (b.leavingAt && (state.reduced || now - b.leavingAt >= BEAM_MS)) gone.add(b.id);
+    }
+    if (!gone.size) continue;
+    v.villagers = v.villagers.filter((b) => !gone.has(b.id));
+    v.links = (v.links || []).filter((l) => !gone.has(l.from) && !gone.has(l.to));
+    changed = true;
+  }
+  if (changed) {
+    syncMotionAndTiles();
+    refreshUi();
+  }
 }
 
-function drawFrame(now) {
-  animateAgentsStage(now);
-  if (state.view === "agents") {
-    requestAnimationFrame(drawFrame);
-    return;
-  }
+function renderFrame(now) {
   if (!state.palette) state.palette = readPalette();
-  if (!canvas.width || !canvas.height) {
-    requestAnimationFrame(drawFrame);
+  if (!canvas.width || !canvas.height) return;
+  const dpr = window.devicePixelRatio || 1;
+  if (isPano()) updatePano(now);
+  if (isPano()) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    PX = 1;
+    renderPano(ctx, {
+      p: state.palette,
+      villages: buildFrameVillages(now),
+      now,
+      reduced: state.reduced,
+      w: canvas.clientWidth,
+      h: canvas.clientHeight,
+      links: state.showLinks ? previewLinks() : [],
+      showLinks: state.showLinks,
+    });
+    updatePanoCard(now);
     return;
   }
   const fv = buildFrameVillages(now);
+  const bots = fv.flatMap((v) => v.villagers);
+  if (state.selectedBotKey && !bots.some((b) => b._botKey === state.selectedBotKey)) state.selectedBotKey = null;
   if (state.camera.viewMode === "cinematic" && !state.paused) {
-    const bots = fv.flatMap((v) => v.villagers);
     if (now >= state.cinematicAt && bots.length) {
       state.cinematicAt = now + 4500;
       state.cinematicStop = (state.cinematicStop + 1) % (bots.length + 1);
@@ -4582,28 +7441,17 @@ function drawFrame(now) {
     }
   }
   if (state.camera.follow) {
-    const bots = fv.flatMap((v) => v.villagers);
-    let target = bots.find((b) => b._botKey === state.selectedBotKey) || bots[0];
+    const target = bots.find((b) => b._botKey === state.selectedBotKey) || bots[0];
     if (target) {
       state.selectedBotKey = target._botKey;
       const pt = projectPoint(target.col, target.row, 18, target._islOpts);
       const w = state.neighborhood.world;
-      state.camera.panX += (pt.x - (w.minX + w.width / 2) - state.camera.panX) * 0.2;
-      state.camera.panY += (pt.y - (w.minY + w.height / 2) - state.camera.panY) * 0.2;
+      const off = cardOffset(state.cameraView.effScale);
+      state.camera.panX += (pt.x - (w.minX + w.width / 2) + off.x - state.camera.panX) * 0.2;
+      state.camera.panY += (pt.y - (w.minY + w.height / 2) + off.y - state.camera.panY) * 0.2;
       updateCamera();
     }
   }
-  if (state.selectedBotKey && !state.pinnedId) {
-    const bot = fv.flatMap((v) => v.villagers).find((b) => b._botKey === state.selectedBotKey);
-    if (bot) {
-      const pt = projectPoint(bot.col, bot.row, 48, bot._islOpts);
-      showTipBox(bot.name, providerRoleLabel(bot) + " \u00B7 " + orgTitlePreview(bot), "Tool rig: " + toolLabelForTopic(bot.topic, bot._villageTheme), "At " + bot.at, bot.activity, pt.x, pt.y);
-    } else {
-      state.selectedBotKey = null;
-      $("tip").hidden = true;
-    }
-  }
-  const dpr = window.devicePixelRatio || 1;
   const view = state.cameraView;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -4616,7 +7464,7 @@ function drawFrame(now) {
     palette: state.palette,
     scale: view.effScale,
     now,
-    reduced: false,
+    reduced: state.reduced,
     camera: state.camera,
     neighborhood: state.neighborhood,
     villages: fv,
@@ -4626,13 +7474,41 @@ function drawFrame(now) {
     showLinks: state.showLinks,
     links: state.showLinks ? previewLinks() : []
   });
+}
+
+/** World offset that keeps a centred target clear of the open inspector card (beside it, or above the phone sheet). */
+function cardOffset(scale) {
+  const el = $("inspector");
+  if (el.hidden || !scale) return { x: 0, y: 0 };
+  const c = canvas.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  if (r.width >= c.width * 0.8) return { x: 0, y: Math.max(0, c.bottom - r.top) / 2 / scale };
+  return { x: Math.max(0, c.right - r.left) / 2 / scale, y: 0 };
+}
+
+function drawFrame(now) {
+  try {
+    cleanupLeavers(now);
+    animateAgentsStage(now);
+    if (state.view !== "agents") renderFrame(now);
+  } catch (err) {
+    // Keep animating after a bad frame, but report the first failure once
+    if (!state.frameError) {
+      state.frameError = true;
+      console.error("Agent Village preview: frame failed", err);
+    }
+  }
   requestAnimationFrame(drawFrame);
 }
 
-// Interactive zoom, pan, click-to-inspect
-let drag = false, moved = false, lx = 0, ly = 0, sx = 0, sy = 0, lastDragAt = 0;
+// Map input: zoom, pan and click-to-inspect in the overview; look, walk and click in the 360° View
+let drag = false, moved = false, lx = 0, ly = 0, sx = 0, sy = 0, lastDragAt = 0, lastMoveAt = 0;
 canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
+  if (isPano()) {
+    panoZoom(e.deltaY < 0 ? 1 / 1.08 : 1.08);
+    return;
+  }
   const rect = canvas.getBoundingClientRect();
   const ax = e.clientX - rect.left;
   const ay = e.clientY - rect.top;
@@ -4649,95 +7525,243 @@ canvas.addEventListener("wheel", (e) => {
 canvas.addEventListener("pointerdown", (e) => {
   if (e.button !== 0) return;
   drag = true; moved = false; lx = e.clientX; ly = e.clientY; sx = e.clientX; sy = e.clientY;
+  lastMoveAt = performance.now();
+  if (isPano()) state.pano.vel = 0;
 });
 canvas.addEventListener("pointermove", (e) => {
   if (!drag) return;
   const dx = e.clientX - lx, dy = e.clientY - ly;
   lx = e.clientX; ly = e.clientY;
   if (!moved && Math.hypot(e.clientX - sx, e.clientY - sy) > 4) { moved = true; canvas.setPointerCapture?.(e.pointerId); }
-  if (moved) {
-    state.camera.follow = false;
-    state.camera.panX -= dx / state.cameraView.effScale;
-    state.camera.panY -= dy / state.cameraView.effScale;
-    updateCamera();
-    syncToolbar();
+  if (!moved) return;
+  if (isPano()) {
+    const pn = state.pano;
+    if (pn.trans) return;
+    const k = pn.fov / Math.max(1, canvas.clientWidth);
+    const t = performance.now();
+    const dt = Math.max(1, t - lastMoveAt);
+    lastMoveAt = t;
+    pn.turn = null;
+    pn.dragging = true;
+    panoTouch();
+    pn.heading -= dx * k;
+    pn.pitch = Math.min(0.75, Math.max(-0.75, pn.pitch + dy * k));
+    pn.vel = state.reduced ? 0 : (-dx * k) / dt;
+    return;
   }
+  state.camera.follow = false;
+  if (state.camera.viewMode === "follow" || state.camera.viewMode === "cinematic") state.camera.viewMode = "iso";
+  state.camera.panX -= dx / state.cameraView.effScale;
+  state.camera.panY -= dy / state.cameraView.effScale;
+  updateCamera();
+  syncToolbar();
 });
-const stopDrag = () => { if (drag && moved) lastDragAt = performance.now(); drag = false; };
+const stopDrag = () => {
+  if (drag && moved) lastDragAt = performance.now();
+  // A drag that stopped before the release leaves no spin behind
+  if (performance.now() - lastMoveAt > 80) state.pano.vel = 0;
+  state.pano.dragging = false;
+  drag = false;
+};
 canvas.addEventListener("pointerup", stopDrag);
 canvas.addEventListener("pointercancel", stopDrag);
 
 canvas.addEventListener("click", (e) => {
   if (performance.now() - lastDragAt < 80) return;
   const rect = canvas.getBoundingClientRect();
-  const wpt = cssToWorld(e.clientX - rect.left, e.clientY - rect.top, state.cameraView);
+  const px = e.clientX - rect.left;
+  const py = e.clientY - rect.top;
+  if (isPano()) {
+    panoClick(px, py);
+    return;
+  }
+  const wpt = cssToWorld(px, py, state.cameraView);
   const fv = buildFrameVillages(performance.now());
   const bots = fv.flatMap((v) => v.villagers);
   const hitBot = villagerAt(wpt.x, wpt.y, bots);
-  if (hitBot) {
-    const bot = bots.find((b) => b.id === hitBot || b._botKey === hitBot);
-    state.pinnedId = null;
-    state.selectedBotKey = state.selectedBotKey === bot?._botKey ? null : bot?._botKey;
-    if (!state.selectedBotKey) $("tip").hidden = true;
+  const bot = hitBot ? bots.find((b) => b._botKey === hitBot) : null;
+  if (bot) {
+    openInspector({ kind: "bot", key: bot._botKey });
     return;
   }
   const hitB = buildingAt(wpt.x, wpt.y, fv.flatMap((v) => v.buildings));
   if (hitB) {
-    state.camera.follow = false;
-    state.selectedBotKey = null;
-    state.pinnedId = state.pinnedId === hitB ? null : hitB;
-    if (state.pinnedId) {
-      const b = fv.flatMap((v) => v.buildings).find((x) => x._hitKey === hitB || x.id === hitB);
-      if (b) {
-        const c = buildingCentre(b.id, b._tiles, b._islOpts);
-        showTipBox(b.name, b.about, "Level " + b.level, taskSummary(b.tasks), b.active ? "Active now" : "Idle", c.x, c.y - 54);
-      }
-    } else $("tip").hidden = true;
-    syncToolbar();
+    if (state.camera.follow) stopFollowing();
+    openInspector({ kind: "building", key: hitB });
     return;
   }
-  state.pinnedId = null; state.selectedBotKey = null; $("tip").hidden = true;
+  closeInspector();
 });
+
+canvas.addEventListener("dblclick", (e) => {
+  if (isPano()) return;
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const pt = cssToWorld(e.clientX - rect.left, e.clientY - rect.top, state.cameraView);
+  const w = state.neighborhood.world;
+  state.camera.follow = false;
+  if (state.camera.viewMode === "follow" || state.camera.viewMode === "cinematic") state.camera.viewMode = "iso";
+  state.camera.zoom = Math.min(6, state.camera.zoom * 1.6);
+  state.camera.panX = pt.x - (w.minX + w.width / 2);
+  state.camera.panY = pt.y - (w.minY + w.height / 2);
+  updateCamera();
+  syncToolbar();
+});
+
+/** Keep the 360° eye on the same spot when the villages around it are laid out again. */
+function remapPanoEye(before) {
+  const pn = state.pano;
+  const world = panoWorld();
+  const first = world.islands[0];
+  if (before?.onFirst && first) {
+    pn.x += first.oc - before.oc;
+    pn.y += first.or - before.or;
+  }
+  if (!before?.onFirst || panoBlocked(world, pn.x, pn.y, 0)) {
+    const s = defaultPanoSpot(0);
+    pn.x = s.x;
+    pn.y = s.y;
+  }
+  pn.walk = null;
+}
 
 $("tab-village").addEventListener("click", () => setPreviewView("village"));
 $("tab-agents").addEventListener("click", () => setPreviewView("agents"));
 $("view-iso").addEventListener("click", () => setCameraMode("iso"));
 $("view-top").addEventListener("click", () => setCameraMode("top"));
 $("view-street").addEventListener("click", () => setCameraMode("street"));
+$("view-pano").addEventListener("click", () => (isPano() ? exitPano() : enterPano()));
 $("view-follow").addEventListener("click", () => setCameraMode(state.camera.follow ? "iso" : "follow"));
 $("view-cinematic").addEventListener("click", () => setCameraMode(state.camera.viewMode === "cinematic" ? "iso" : "cinematic"));
-$("btn-rotate").addEventListener("click", () => { state.camera.angle = normalizeAngle(state.camera.angle + 1); resize(); syncToolbar(); });
-$("btn-zoom-in").addEventListener("click", () => { state.camera.zoom = Math.min(6, state.camera.zoom * 1.25); updateCamera(); syncToolbar(); });
-$("btn-zoom-out").addEventListener("click", () => { state.camera.zoom = Math.max(0.45, state.camera.zoom / 1.25); updateCamera(); syncToolbar(); });
-$("btn-zoom-reset").addEventListener("click", () => { state.camera.viewMode = "iso"; frameVillage("all"); });
+$("btn-rotate").addEventListener("click", () => {
+  if (isPano()) {
+    const pn = state.pano;
+    panoTurnTo((pn.turn ? pn.turn.h1 : pn.heading) + Math.PI / 2, pn.turn ? pn.turn.p1 : pn.pitch);
+    return;
+  }
+  state.camera.angle = normalizeAngle(state.camera.angle + 1);
+  resize();
+  syncToolbar();
+});
+$("btn-zoom-in").addEventListener("click", () => {
+  if (isPano()) return panoZoom(1 / 1.2);
+  state.camera.zoom = Math.min(6, state.camera.zoom * 1.25);
+  updateCamera();
+  syncToolbar();
+});
+$("btn-zoom-out").addEventListener("click", () => {
+  if (isPano()) return panoZoom(1.2);
+  state.camera.zoom = Math.max(0.45, state.camera.zoom / 1.25);
+  updateCamera();
+  syncToolbar();
+});
+$("btn-zoom-reset").addEventListener("click", () => {
+  if (isPano()) {
+    state.pano.fov = PANO_FOV.start;
+    syncToolbar();
+    return;
+  }
+  state.camera.viewMode = "iso";
+  frameVillage("all");
+});
 $("btn-links").addEventListener("click", () => { state.showLinks = !state.showLinks; syncToolbar(); });
 $("theme-select").addEventListener("change", (e) => setContextTheme(e.target.value));
 $("btn-theme").addEventListener("click", () => applyTheme(state.theme === "night" ? "day" : "night"));
-$("btn-multi").addEventListener("click", () => { state.multi = !state.multi; state.selectedBotKey = null; state.pinnedId = null; $("tip").hidden = true; delete $("agents-graph").dataset.centred; frameVillage("all"); resize(); renderSidePanel(); syncToolbar(); if (state.view === "agents") renderAgentsStage(); });
+$("btn-multi").addEventListener("click", () => {
+  const pano = isPano();
+  let before = null;
+  if (pano) {
+    const world = panoWorld();
+    const hit = panoIslandAt(world, state.pano.x, state.pano.y);
+    before = { oc: world.islands[0].oc, or: world.islands[0].or, onFirst: hit?.isl.idx === 0 };
+  }
+  state.multi = !state.multi;
+  closeInspector();
+  state.selectedBotKey = null;
+  state.selectedVillageId = "all";
+  delete $("agents-graph").dataset.centred;
+  if (pano) {
+    syncMotionAndTiles();
+    remapPanoEye(before);
+  } else frameVillage("all");
+  resize();
+  refreshUi();
+  syncToolbar();
+});
 $("btn-grow").addEventListener("click", growFeature);
 $("btn-step").addEventListener("click", () => { const prev = state.paused; state.paused = false; stepDummySimulation(); state.paused = prev; });
 $("btn-add-bot").addEventListener("click", spawnDummyBot);
 $("btn-pause").addEventListener("click", () => { state.paused = !state.paused; syncToolbar(); });
 $("btn-fullscreen").addEventListener("click", () => setFullscreen(!state.fullscreen));
 $("btn-exit-fs").addEventListener("click", () => setFullscreen(false));
-$("btn-fs-cam").addEventListener("click", () => {
-  const order = ["iso", "top", "street", "follow", "cinematic"];
-  setCameraMode(order[(order.indexOf(state.camera.viewMode) + 1) % order.length]);
+$("btn-fs-cam").addEventListener("click", cycleCamera);
+$("btn-pano-spin").addEventListener("click", () => {
+  state.pano.spin = !state.pano.spin && !state.reduced;
+  state.pano.vel = 0;
+  syncToolbar();
 });
+$("btn-pano-exit").addEventListener("click", exitPano);
 window.addEventListener("keydown", (e) => {
-  if (e.target?.tagName === "INPUT" || e.target?.tagName === "SELECT") return;
-  if (e.key === "v" || e.key === "V") $("btn-fs-cam").click();
-  else if (e.key === "c" || e.key === "C") $("view-cinematic").click();
-  else if (e.key === "r" || e.key === "R") $("btn-rotate").click();
-  else if (e.key === "f" || e.key === "F") setFullscreen(!state.fullscreen);
-  else if (e.key === "Escape" && state.fullscreen) setFullscreen(false);
+  const tag = e.target?.tagName;
+  if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  // Esc closes one layer at a time: the card, then the 360° View, then full screen
+  if (e.key === "Escape") {
+    if (state.inspect) closeInspector();
+    else if (isPano()) exitPano();
+    else if (state.fullscreen) setFullscreen(false);
+    return;
+  }
+  if (state.view === "village" && isPano() && panoKey(e)) {
+    e.preventDefault();
+    panoTouch();
+    return;
+  }
+  const k = e.key;
+  if (k === "v" || k === "V") cycleCamera();
+  else if (k === "c" || k === "C") $("view-cinematic").click();
+  else if (k === "r" || k === "R") $("btn-rotate").click();
+  else if (k === "f" || k === "F") setFullscreen(!state.fullscreen);
+  else if (k === "+" || k === "=") $("btn-zoom-in").click();
+  else if (k === "-" || k === "_") $("btn-zoom-out").click();
+  else if (k === "0") $("btn-zoom-reset").click();
 });
+const onReducedChange = (e) => {
+  state.reduced = Boolean(e.matches);
+  if (state.reduced) {
+    state.pano.spin = false;
+    state.pano.vel = 0;
+  }
+  state.inspSig = "";
+  state.inspShape = "";
+  syncMotionAndTiles();
+  syncToolbar();
+  renderInspector();
+};
+if (REDUCED_MQ?.addEventListener) REDUCED_MQ.addEventListener("change", onReducedChange);
+else REDUCED_MQ?.addListener?.(onReducedChange);
+
+/** Optional start-up settings: ?theme=night, ?villages=3, ?cam=top|street|pano|follow|cinematic, ?view=agents. */
+function applyUrlParams() {
+  let q;
+  try {
+    q = new URLSearchParams(window.location.search);
+  } catch {
+    return;
+  }
+  if (q.get("theme") === "night") applyTheme("night");
+  if (q.get("villages") === "3" && !state.multi) $("btn-multi").click();
+  const cam = q.get("cam");
+  if (["top", "street", "pano", "follow", "cinematic"].includes(cam)) setCameraMode(cam);
+  if (q.get("view") === "agents") setPreviewView("agents");
+}
 
 new ResizeObserver(resize).observe(canvas);
 syncMotionAndTiles();
-renderSidePanel();
+refreshUi();
 syncToolbar();
 resize();
+applyUrlParams();
 setInterval(stepDummySimulation, 2600);
 requestAnimationFrame(drawFrame);
 

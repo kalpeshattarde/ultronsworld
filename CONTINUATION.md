@@ -128,6 +128,11 @@ The goal is an **AI Agent Control Plane + 120-Person Team Village + Online Repo 
   - Builder rows in `public/panel.mjs` are keyed (`keyedRows`) and rebuilt only when their signature changes. When you show a new per-row field, add it to that `sig`, or the row will not update.
   - Clicking a robot opens the inspector card (`renderInspector()` in `public/village.mjs`). Spend and controls could go there too.
   - `poseRobot` in `public/scene3d.mjs` now also plays one-shot actions, and robots beam in through a clipping plane (`spawn`). Keep a new heat ring out of the clipped materials, or fade it in with the spawn.
+- **Reference for Phase 1 steps 1 to 4:** `examples/village-preview.html` simulates the Phase 1 UI with demo data. These pieces can be ported, adjusting names; the preview is standalone, so nothing can be imported from it:
+  - the heat ring in its `drawUltronRobot`;
+  - the dashed crimson conflict link in `drawWorldLinks`;
+  - `heatLevel` and `usageLine`;
+  - the alert banner, and the builder rows and card that keep their buttons while the text updates.
 - `test/hook.test.ts` "exits 0 quickly" has a 2s budget. It can fail on a cold first run with 23 parallel workers, so rerun it before assuming a regression. The hook itself takes about 175 ms with the server down.
 
 ---

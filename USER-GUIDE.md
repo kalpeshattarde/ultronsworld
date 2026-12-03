@@ -10,6 +10,12 @@ Welcome to **ultronsworld** (Agent Village)—a private, localhost-only 3D & 2D 
 Double-click [examples/village-preview.html](examples/village-preview.html) directly in Chrome, Edge, or Firefox (`file://` works out of the box):
 - Explore dummy **Ultron Prime** units walking, welding sparks, scanning shields, and drafting UI.
 - Toggle **3 Neighbor Villages**, click **+ Grow Feature**, switch **Context** themes (`Software`, `Cold Email Engine`, `Video`, `AI`, `Game`), switch **Day / Night**, or open the scrollable **Agents** org chart.
+- Drop into the **360° View** at street level. You can also click any robot or building to open its card, which has **360° from here**, **Follow**, **Zoom to** and emotes such as **Jet hop**.
+- Watch a simulated agent control plane:
+  - spend in the header and in the rings under the robots;
+  - an edit **Conflict**, a runaway **Loop** and a **Budget** cap, each holding a call until you **Approve** or **Block** it.
+
+  [examples/README.md](examples/README.md) has the timeline, URL options (such as `?cam=pano&theme=night`) and keys.
 
 ### Option 2: Live Local Server (`--demo` or Real Project)
 Requires **Node.js 22+**:

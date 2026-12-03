@@ -83,3 +83,9 @@ On startup and scan ticks (`src/repo-scan.mjs`, `src/project-profile.mjs`, `publ
 ## 5. Standalone Zero-Server Preview Flow
 
 `examples/village-preview.html` bundles layout math, project themes, SVG tool icons, 2D isometric/top-down projection, **Ultron Prime** 2D canvas sculpt (`drawUltronRobot`), 3-neighbour toggle, `+ Grow Feature`, and the scrollable `Agents` hierarchy chart into a single HTML file that runs directly over `file://`.
+
+It also carries its own copies of the newer app features:
+- **Motion:** `createMotion` handles strolls, runs and jet hops, beam-in and beam-out, and one-shot emotes.
+- **360° View:** `renderPano` is a perspective street-level renderer, with near-plane clipping, a far-to-near painter's sort, and robots drawn as billboards of the same `drawUltronRobot` sculpt.
+- **Inspector card:** opens when you click a robot or building.
+- **Simulated Phase 1 control plane:** every 2.6 s tick, `stepDummySimulation` moves robots, then `spendTick` adds token spend priced like `src/pricing.mjs`. After that, `runScenarios` stages an edit conflict, a runaway loop and a budget hold. `refreshUi` then redraws the keyed builder rows, the card, the alert banner and the burn pill. Pause, Resume, Approve, Block and budget caps act on the in-page state only.

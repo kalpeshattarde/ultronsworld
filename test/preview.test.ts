@@ -17,6 +17,23 @@ describe("standalone dummy HTML and SVG previews", () => {
     expect(html).toContain("Cinematic");
     expect(html).toContain("Founder & CEO");
     expect(html).toContain("+ Grow Feature");
+    // The newest app features, demoed offline: 360° view, robot emotes, inspector card, control plane
+    for (const label of [
+      "360° View",
+      "360° from here",
+      "Jet hop",
+      "Power up",
+      "Approve",
+      "Block",
+      "Conflict",
+    ]) {
+      expect(html).toContain(label);
+    }
+    for (const id of ["burn", "alert-banner", "inspector", "pano-card"]) {
+      expect(html).toContain(`id="${id}"`);
+    }
+    // DOM is built with createElement and textContent only
+    expect(html).not.toContain("innerHTML");
     // Must not rely on ES module imports or external scripts so file:// works directly
     expect(html).not.toMatch(/<script[^>]+type=["']module["']/i);
     expect(html).not.toMatch(/<script[^>]+src=/i);
