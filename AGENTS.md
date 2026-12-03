@@ -6,7 +6,7 @@
 
 ## 1. Ground Rules
 
-1. **Verify Before Declaring Done:** Always run `npm run format:check` and `npm test` (`23` test files, `251` tests via Vitest) before committing or reporting completion.
+1. **Verify Before Declaring Done:** Always run `npm run format:check` and `npm test` (`24` test files, `280` tests via Vitest) before committing or reporting completion.
 2. **Localhost & Security Boundaries (`src/server.mjs`, `src/hook.mjs`, `src/board.mjs`, `src/proxy.mjs`):**
    - Bind HTTP strictly to `127.0.0.1` only; keep non-local `Host` rejection (`421`), `8 KB` body caps (`413`), `application/json` checks (`415`), CSP `default-src 'self'`, `Cache-Control: no-store`, and `X-Content-Type-Options: nosniff`. Control POSTs (`/control/session`) and the usage proxy also reject non-local `Origin` headers (`403`).
    - Never log or accept secrets (`SECRET_PATTERNS` in `src/board.mjs`), file contents, full shell commands, or prompts. Only sanitised metadata (`event`, `session` hash, `provider`, `tool`, relative `path`, bash `program`/`category`, and numeric `usage` with a model name) is emitted.
@@ -15,7 +15,7 @@
    - Build all DOM nodes with `document.createElement` / `createElementNS` and `textContent` only—never use `innerHTML`.
    - Use `hsl()` CSS custom properties in stylesheets (`public/village.css`, `examples/village-preview.html`), avoiding raw external font/CDN fetches.
 4. **Pure Model / Renderer Separation:**
-   - Keep pure geometry, projection, layout, theme, pricing, and state helpers DOM-free (`src/event-model.mjs`, `src/pricing.mjs`, `src/board.mjs`, `src/project-profile.mjs`, `public/render-model.mjs`, `public/scene3d-model.mjs`, `public/agents-model.mjs`, `public/fleet-model.mjs`, `public/project-theme.mjs`) so Node-only Vitest suites test them directly.
+   - Keep pure geometry, projection, layout, theme, pricing, and state helpers DOM-free (`src/event-model.mjs`, `src/pricing.mjs`, `src/board.mjs`, `src/project-profile.mjs`, `public/render-model.mjs`, `public/scene3d-model.mjs`, `public/pano-model.mjs`, `public/agents-model.mjs`, `public/fleet-model.mjs`, `public/project-theme.mjs`) so Node-only Vitest suites test them directly.
 5. **Standalone Preview Integrity (`examples/village-preview.html`):**
    - Must work directly from `file://` without a local server (`test/preview.test.ts` rejects `<script type="module">` and `<script src=...>` and compiles the inline script via `new Function()`).
 6. **Ultron Prime Visuals & Backwards Compatibility:**
@@ -32,7 +32,7 @@
 
 | Command | Purpose |
 | :--- | :--- |
-| `npm test` | Run all 23 Vitest suites (251 tests across Node & CLI E2E) |
+| `npm test` | Run all 24 Vitest suites (280 tests across Node & CLI E2E) |
 | `npm run format` | Format JS, MJS, TS, CSS, HTML, and JSON files with Prettier |
 | `npm run format:check` | Verify Prettier code formatting across matched files |
 | `npm run demo` | Serve the current repo in demo mode (`node bin/avw.mjs serve --demo`) |
@@ -51,6 +51,6 @@
 | :--- | :--- |
 | `bin/avw.mjs` | Unified CLI entry point (`avw` / `ultronsworld`) |
 | `src/` | Node 22+ HTTP/SSE server, config validator, privacy hook, repo scanner, fleet board, instance registry, model pricing, opt-in usage proxy |
-| `public/` | Browser frontend: Realistic 3D Three.js scene (`scene3d.mjs`), Classic 2D fallback (`scene.mjs`), Agents org graph (`agents-view.mjs`), Fleet canvas (`fleet-scene.mjs`) |
+| `public/` | Browser frontend: Realistic 3D Three.js scene (`scene3d.mjs`) with a 360° street-level view (`pano-hud.mjs`), Classic 2D fallback (`scene.mjs`), Agents org graph (`agents-view.mjs`), Fleet canvas (`fleet-scene.mjs`) |
 | `examples/` | Standalone zero-server `village-preview.html`, day/night SVGs, and sample `agents-village.config.json` |
-| `test/` | 23 Vitest integration and unit test files |
+| `test/` | 24 Vitest integration and unit test files |

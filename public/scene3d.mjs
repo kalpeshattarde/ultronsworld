@@ -13,7 +13,36 @@ import { OutputPass } from "/vendor/three/examples/jsm/postprocessing/OutputPass
 import { mergeGeometries } from "/vendor/three/examples/jsm/utils/BufferGeometryUtils.js";
 import { DECOR_LANTERNS, DECOR_TREES, GRID_SIZE, STREAM_ROW, tileFor } from "./layout.mjs";
 import {
+  clampFov,
+  clampPitch,
+  compassHeading,
+  dragLook,
+  forwardTarget,
+  nearestNode,
+  nearestPlace,
+  normalizeYaw,
+  PANO_EYE,
+  PANO_FOV,
+  panoZoomPercent,
+  pathLength,
+  pathPoint,
+  routePath,
+  segmentOnGround,
+  sightClear,
+  streetChevrons,
+  streetGraph,
+  walkablePoint,
+  walkStreet,
+  yawPitchTo,
+  zoomFov,
+} from "./pano-model.mjs";
+import {
+  CAMERA_MODES,
   CELL,
+  EMOTES,
+  HOP_MIN_DIST,
+  ROBOT_ACTIONS,
+  WALK_SPEED,
   ISLAND_SIZE,
   cameraPreset,
   extraFloors,
@@ -23,14 +52,18 @@ import {
   lerpAngle,
   neighborhoodPlacement,
   pathCells,
+  planTrip,
   robotPose,
   seedOf,
   shapeKey3d,
   standPoint,
+  tripPoint,
   zoomPercent,
 } from "./scene3d-model.mjs";
 
 const TAU = Math.PI * 2;
+/** Distance of the follow camera from the robot it frames (100% on the zoom readout). */
+const FOLLOW_RADIUS = 5.4;
 const HIT_LAYER = 1;
 const SLAB = 0.45; // grass slab thickness above the island cliff body
 
@@ -2606,6 +2639,69 @@ function buildUltron(role) {
   };
 }
 
+/**
+ * Effects layered on an Ultron rig without touching its sculpt: jet-boot flames under both feet,
+ * a palm emitter for transmitting, the teleport beam and scan ring for beaming in and out, and a
+ * world-space clip plane that builds (or erases) the body from the feet up.
+ */
+function addRobotFx(r) {
+  const glowMat = (color, opacity, boost = 2.2) =>
+    owned(
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(color).multiplyScalar(boost),
+        transparent: true,
+        opacity,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+  const outer = glowMat(r.accent, 0.7, 2.4);
+  const inner = glowMat(0xfff1d6, 0.9, 1.6);
+  r.flames = [r.j.kneeL, r.j.kneeR].map((knee) => {
+    const g = new THREE.Group();
+    g.position.set(0, -0.345, 0.03);
+    knee.add(g);
+    // Cones point down from the sole: base at the foot, tip below.
+    const o = P(g, G.cone(12), outer, 0, -0.5, 0, 1, 1, 1, Math.PI, 0, 0);
+    const c = P(g, G.cone(10), inner, 0, -0.5, 0, 0.45, 0.62, 0.45, Math.PI, 0, 0);
+    for (const m of [o, c]) {
+      m.castShadow = false;
+      m.receiveShadow = false;
+    }
+    g.visible = false;
+    return { g, knee };
+  });
+  r.palm = P(
+    r.j.handR,
+    G.sphere(12),
+    glowMat(r.accent, 0.9, 2.6),
+    0,
+    -0.01,
+    0.02,
+    0.04,
+    0.04,
+    0.04,
+  );
+  r.palm.castShadow = false;
+  r.palm.visible = false;
+  const beamGeo = geo("beamTube", () => new THREE.CylinderGeometry(1, 1, 1, 28, 1, true));
+  r.beamMat = glowMat(r.accent, 0, 1.7);
+  r.beamMat.side = THREE.DoubleSide;
+  r.beam = P(r.root, beamGeo, r.beamMat, 0, 1.6, 0, 0.46, 3.2, 0.46);
+  r.beam.castShadow = false;
+  r.beam.visible = false;
+  r.scanMat = glowMat(0xffffff, 0, 1.8);
+  r.scanMat.side = THREE.DoubleSide;
+  r.scan = P(r.root, G.ring(0.26, 0.4, 48), r.scanMat, 0, 0, 0, 1, 1, 1, -Math.PI / 2, 0, 0);
+  r.scan.castShadow = false;
+  r.scan.visible = false;
+  r.clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e4);
+  for (const key of ["chrome", "gun", "dark", "seam", "eye", "core", "trim"]) {
+    r.m[key].clippingPlanes = [r.clip];
+    r.m[key].clipShadows = true;
+  }
+}
+
 /** Per-topic 3D tool rigs (plus a project-domain prop), created lazily and attached to the hand or body. */
 function buildTool(r, topic, theme = null) {
   const a = r.accent;
@@ -3073,7 +3169,7 @@ class LabelLayer {
     this.frameItems.length = 0;
   }
 
-  put(key, className, x, y, depth, fill, { priority = 2, declutter = false } = {}) {
+  put(key, className, x, y, depth, fill, { priority = 2, declutter = false, nudge = false } = {}) {
     let el = this.items.get(key);
     if (!el) {
       el = document.createElement("div");
@@ -3092,7 +3188,7 @@ class LabelLayer {
     el.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0) translate(-50%, -100%)`;
     el.style.zIndex = String(Math.max(1, 5000 - Math.round(depth * 10)));
     this.seen.add(key);
-    this.frameItems.push({ el, x, y, w: el._w, h: el._h, priority, declutter });
+    this.frameItems.push({ el, x, y, w: el._w, h: el._h, priority, declutter, nudge });
   }
 
   end() {
@@ -3112,14 +3208,26 @@ class LabelLayer {
         top: item.y - item.h - 3,
         bottom: item.y + 3,
       };
-      if (item.declutter) {
-        const hits = placed.some(
-          (p) =>
-            box.left < p.right && box.right > p.left && box.top < p.bottom && box.bottom > p.top,
-        );
-        if (hits) {
-          item.el.style.display = "none";
-          continue;
+      const overlaps = (p) =>
+        box.left < p.right && box.right > p.left && box.top < p.bottom && box.bottom > p.top;
+      if (item.declutter && placed.some(overlaps)) {
+        item.el.style.display = "none";
+        continue;
+      }
+      if (item.nudge) {
+        // Slide down below whatever it collides with instead of hiding (e.g. the founder pill).
+        let moved = false;
+        for (let tries = 0; tries < 3; tries += 1) {
+          const hit = placed.find(overlaps);
+          if (!hit) break;
+          const dy = hit.bottom - box.top + 4;
+          box.top += dy;
+          box.bottom += dy;
+          item.y += dy;
+          moved = true;
+        }
+        if (moved) {
+          item.el.style.transform = `translate3d(${Math.round(item.x)}px, ${Math.round(item.y)}px, 0) translate(-50%, -100%)`;
         }
       }
       item.el.style.display = "";
@@ -3169,6 +3277,8 @@ export function createScene3D(opts) {
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
+  // Robots beam in and out with a world-space clip plane (see addRobotFx).
+  renderer.localClippingEnabled = true;
   const canvasEl = renderer.domElement;
   canvasEl.className = "village3d-canvas";
   canvasEl.tabIndex = 0;
@@ -3301,6 +3411,7 @@ export function createScene3D(opts) {
     world: null,
     signature: "",
     robots: new Map(),
+    leaving: new Set(),
     mode: "orbit",
     azimuth: Math.PI / 4,
     theme: "day",
@@ -3309,6 +3420,7 @@ export function createScene3D(opts) {
     reduced: false,
     active: true,
     flight: null,
+    tween: null,
     selectedBot: null,
     hover: null,
     pinned: null,
@@ -3325,6 +3437,11 @@ export function createScene3D(opts) {
     frameVillages: [],
     placement: neighborhoodPlacement([]),
     fit: 60,
+    // Follow camera: next sight-line check, blocked checks in a row, and a pause after a drag.
+    followCheckAt: 0,
+    followBlocked: 0,
+    camHoldUntil: 0,
+    dragging: false,
   };
 
   // ------------------------------------------------------------------ world building
@@ -3505,10 +3622,12 @@ export function createScene3D(opts) {
         bg.add(hit);
         ig.add(bg);
         const radius = shape === "bridge" ? 0.35 : fp.radius * 0.82;
-        obstacles.push({ x: origin.x, z: origin.z, radius, id: b.id });
+        obstacles.push({ x: origin.x, z: origin.z, radius, id: b.id, top: built.top, shape });
         world.buildings.set(b._hitKey ?? b.id, {
           key: b._hitKey ?? b.id,
           id: b.id,
+          name: b.name ?? b.id,
+          radius: fp.radius,
           villageId: v.id,
           group: bg,
           anim: spinners.length
@@ -3553,13 +3672,26 @@ export function createScene3D(opts) {
           pad.castShadow = false;
           mergeStatic(lm.group);
           ig.add(lm.group);
-          obstacles.push({ x: origin.x, z: origin.z, radius: 1.3, id: `landmark:${v.id}` });
+          obstacles.push({
+            x: origin.x,
+            z: origin.z,
+            radius: 1.3,
+            id: `landmark:${v.id}`,
+            top: 2.6,
+            shape: "landmark",
+          });
           world.landmarks.push({ villageId: v.id, anim: lm.anim });
         }
       }
       // Scenery: trees, lanterns, rocks (placed clear of buildings, landmarks, and robot stand-rings)
       const scenery = new THREE.Group();
       ig.add(scenery);
+      // Tree trunks block the 360° walker (robots path through the canopy edge, so they don't).
+      const trees = [];
+      const plantTree = (tx, tz, kind) => {
+        makeTree(scenery, tx, tz, r, kind);
+        trees.push({ x: isl.x0 + tx, z: isl.z0 + tz, radius: 0.42, top: 2.2, shape: "tree" });
+      };
       const free = (c, row) => !occupied.has(`${c},${row}`) && row !== STREAM_ROW;
       const clearForTree = (tx, tz) =>
         tx > 0.7 &&
@@ -3571,7 +3703,7 @@ export function createScene3D(opts) {
         if (!free(cell.col, cell.row)) return;
         const tx = (cell.col + 0.5) * CELL + (r() - 0.5) * 0.6;
         const tz = (cell.row + 0.5) * CELL + (r() - 0.5) * 0.6;
-        if (clearForTree(tx, tz)) makeTree(scenery, tx, tz, r, i % 3);
+        if (clearForTree(tx, tz)) plantTree(tx, tz, i % 3);
       });
       for (let i = 0; i < 26; i += 1) {
         const c = Math.floor(r() * GRID_SIZE);
@@ -3582,7 +3714,7 @@ export function createScene3D(opts) {
         const tx = (c + 0.2 + r() * 0.6) * CELL;
         const tz = (row + 0.2 + r() * 0.6) * CELL;
         if (r() < 0.55) {
-          if (clearForTree(tx, tz)) makeTree(scenery, tx, tz, r, Math.floor(r() * 3));
+          if (clearForTree(tx, tz)) plantTree(tx, tz, Math.floor(r() * 3));
         } else if (clearForTree(tx, tz)) {
           P(
             scenery,
@@ -3614,6 +3746,8 @@ export function createScene3D(opts) {
         name: v.name,
         isl,
         obstacles,
+        trees,
+        paths,
         stream: { z0: isl.z0 + z0s, z1: isl.z0 + z1s },
         bridgeX: bridgeTile
           ? {
@@ -3652,6 +3786,30 @@ export function createScene3D(opts) {
       mergeStatic(bg);
       group.add(bg);
     }
+    // 360° view: where a viewer may stand, what blocks the way (bridges are walkable, trees are
+    // not), the street network the chevrons follow, and named places for the location card.
+    world.pano = {
+      islands: world.islands.map((wi) => ({
+        id: wi.id,
+        x0: wi.isl.x0,
+        z0: wi.isl.z0,
+        size: ISLAND_SIZE,
+        cells: wi.paths,
+        stream: wi.stream,
+        bridgeX: wi.bridgeX,
+        obstacles: [...wi.obstacles.filter((o) => o.shape !== "bridge"), ...wi.trees],
+      })),
+      roads: placement.roads,
+    };
+    world.panoObstacles = world.pano.islands.flatMap((i) => i.obstacles);
+    world.panoGraph = streetGraph(world.pano.islands, placement.roads);
+    world.places = [...world.buildings.values()].map((b) => ({
+      name: b.name,
+      key: b.key,
+      x: b.origin.x,
+      z: b.origin.z,
+      villageId: b.villageId,
+    }));
     worldGroup.add(group);
     state.world = world;
     // Lighting & framing follow world size
@@ -3695,59 +3853,281 @@ export function createScene3D(opts) {
 
   function syncRobots(villages, dt, t) {
     const seen = new Set();
+    let arrivals = 0;
     villages.forEach((v, idx) => {
       const island = obstacleIsland(v.id);
       for (const bot of v.villagers ?? []) {
         const key = bot._botKey ?? `${v.id}:${bot.id}`;
         seen.add(key);
+        const dest = bot.dest ?? { col: bot.col, row: bot.row };
+        const destKey = `${dest.col},${dest.row}`;
+        const goal = robotTarget(
+          { ...bot, col: dest.col, row: dest.row, walking: false },
+          idx,
+          island,
+        );
         let r = state.robots.get(key);
         if (!r || r.role !== bot.role) {
+          const swap = Boolean(r);
           if (r) {
             robotGroup.remove(r.root);
             disposeTree(r.root);
           }
           r = buildUltron(bot.role);
+          addRobotFx(r);
           r.role = bot.role;
           r.key = key;
           r.seed = seedOf(key);
           r.hit.userData.pick = { kind: "bot", key };
-          const tgt = robotTarget(bot, idx, island);
-          r.root.position.set(tgt.x, tgt.y, tgt.z);
+          r.root.position.set(goal.x, goal.y, goal.z);
+          r.baseY = goal.y;
+          r.destKey = destKey;
           r.yaw = Math.PI / 4;
+          r.status = bot.status;
+          r.trip = null;
+          r.action = null;
+          // New units beam in, a few at a time so a fresh page cascades instead of popping.
+          if (!swap && !state.reduced) startAction(r, "spawn", t + Math.min(1.1, arrivals * 0.14));
+          arrivals += 1;
           state.robots.set(key, r);
           robotGroup.add(r.root);
         }
         r.bot = bot;
-        const tgt = robotTarget(bot, idx, island);
-        const k = state.reduced ? 1 : 1 - Math.exp(-dt * 14);
-        const prev = r.root.position.clone();
-        r.root.position.x += (tgt.x - r.root.position.x) * k;
-        r.root.position.z += (tgt.z - r.root.position.z) * k;
-        r.baseY = (r.baseY ?? tgt.y) + (tgt.y - (r.baseY ?? tgt.y)) * k;
-        // Facing: walk direction, otherwise toward the building being worked on
-        let yaw = r.yaw;
-        const dx = r.root.position.x - prev.x;
-        const dz = r.root.position.z - prev.z;
-        if (bot.walking && Math.hypot(dx, dz) > 0.0005) yaw = facingYaw(dx, dz, r.yaw);
-        else if (bot.status === "working" || bot.status === "waiting") {
-          const b = island?.obstacles.find((o) => o.id === bot.at);
-          if (b) yaw = facingYaw(b.x - r.root.position.x, b.z - r.root.position.z, r.yaw);
+        if (destKey !== r.destKey) {
+          r.destKey = destKey;
+          if (state.reduced) {
+            r.trip = null;
+            r.root.position.set(goal.x, r.root.position.y, goal.z);
+          } else if (r.trip?.kind === "hop") r.nextGoal = goal;
+          else startTrip(r, goal, island);
         }
-        r.yaw = lerpAngle(r.yaw, yaw, state.reduced ? 1 : 1 - Math.exp(-dt * 8));
-        r.root.rotation.y = r.yaw;
-        poseRobot(r, bot, t, dt);
+        if (r.status !== bot.status) {
+          const prev = r.status;
+          r.status = bot.status;
+          if (!state.reduced && bot.status === "done") startAction(r, "celebrate", t);
+          else if (
+            !state.reduced &&
+            bot.status === "working" &&
+            (prev === "idle" || prev === "done")
+          )
+            startAction(r, "powerup", t);
+        }
+        const travel = moveRobot(r, bot, goal, island, dt, t);
+        poseRobot(r, bot, t, dt, travel);
       }
     });
     for (const [key, r] of state.robots) {
       if (seen.has(key)) continue;
-      robotGroup.remove(r.root);
-      disposeTree(r.root);
       state.robots.delete(key);
+      if (state.reduced) {
+        robotGroup.remove(r.root);
+        disposeTree(r.root);
+      } else {
+        r.leaving = t;
+        r.halo.visible = false;
+        r.select.visible = false;
+        r.waitIcon.visible = false;
+        for (const tool of r.tools.values()) for (const part of tool.parts) part.visible = false;
+        state.leaving.add(r);
+      }
+    }
+    for (const r of state.leaving) beamOut(r, t);
+  }
+
+  /** Plan a 3D trip to `goal`: stroll or run along the streets, or jet-hop over the roofs. */
+  function startTrip(r, goal, island, opts = {}) {
+    const from = { x: r.root.position.x, z: r.root.position.z };
+    const w = state.world;
+    const obstacles = w?.panoObstacles ?? island?.obstacles ?? [];
+    const trip = planTrip(from, goal, obstacles, opts);
+    if (!trip) return;
+    trip.start = state.animT;
+    trip.fromY = r.baseY ?? 0;
+    trip.toY = goal.y ?? 0;
+    if (trip.kind === "walk" && w) {
+      trip.pts = routePath(w.panoGraph, from, goal, w.panoObstacles, w.pano);
+      // Long walks that bend round buildings would look slow: hop those over the roofs instead.
+      const len = pathLength(trip.pts);
+      if (len > HOP_MIN_DIST * 1.25 && !opts.walk) {
+        const hop = planTrip(from, goal, obstacles, { hop: 1.6 });
+        if (hop) {
+          Object.assign(trip, hop, { start: trip.start, fromY: trip.fromY, toY: trip.toY });
+          delete trip.pts;
+        }
+      } else {
+        trip.pace = len > 3 ? 1.5 : 1;
+        trip.dur = Math.max(0.5, len / (WALK_SPEED * trip.pace));
+      }
+    } else if (trip.kind === "walk") {
+      trip.pts = [from, { x: goal.x, z: goal.z }];
+      trip.pace = 1;
+    }
+    trip.phase = "";
+    r.trip = trip;
+    r.nextGoal = null;
+  }
+
+  function groundYAt(x, z) {
+    for (const wi of state.world?.islands ?? []) {
+      const st = wi.stream;
+      if (!st || z < st.z0 - 0.25 || z > st.z1 + 0.25) continue;
+      if (x < wi.isl.x0 || x > wi.isl.x0 + ISLAND_SIZE) continue;
+      return wi.bridgeX && x > wi.bridgeX.x0 && x < wi.bridgeX.x1 ? 0.24 : -0.12;
+    }
+    return 0;
+  }
+
+  /** Advance a robot along its trip (or settle on its stand point). Returns the hop phase cues. */
+  function moveRobot(r, bot, goal, island, dt, t) {
+    const pos = r.root.position;
+    if (state.reduced) r.trip = null; // the animation clock is frozen: settle at once
+    const trip = r.trip;
+    let travel = null;
+    let heading = null;
+    if (trip) {
+      const u = (t - trip.start) / trip.dur;
+      if (trip.kind === "walk") {
+        const e = 0.5 - 0.5 * Math.cos(Math.PI * clamp(u, 0, 1));
+        const p = pathPoint(trip.pts, e);
+        pos.x = p.x;
+        pos.z = p.z;
+        r.baseY = groundYAt(p.x, p.z);
+        if (u < 1) heading = { x: p.dx, z: p.dz };
+      } else {
+        travel = tripPoint(trip, u);
+        pos.x = travel.x;
+        pos.z = travel.z;
+        r.baseY = trip.fromY + (trip.toY - trip.fromY) * clamp(u, 0, 1) + travel.y;
+        if (trip.dist > 0.5) heading = { x: trip.to.x - trip.from.x, z: trip.to.z - trip.from.z };
+        if (travel.phase !== trip.phase) {
+          hopCue(r, trip.phase, travel.phase);
+          trip.phase = travel.phase;
+        }
+      }
+      if (u >= 1) {
+        r.trip = null;
+        travel = null;
+        if (r.nextGoal) startTrip(r, r.nextGoal, island);
+      }
+    }
+    if (!r.trip) {
+      const k = state.reduced ? 1 : 1 - Math.exp(-dt * 6);
+      pos.x += (goal.x - pos.x) * k;
+      pos.z += (goal.z - pos.z) * k;
+      r.baseY = (r.baseY ?? goal.y) + (goal.y - (r.baseY ?? goal.y)) * k;
+    }
+    // Facing: along the way when travelling, otherwise toward the building being worked on.
+    let yaw = r.yaw;
+    if (heading && Math.hypot(heading.x, heading.z) > 1e-4)
+      yaw = facingYaw(heading.x, heading.z, r.yaw);
+    else if (!r.trip && (bot.status === "working" || bot.status === "waiting")) {
+      const b = island?.obstacles.find((o) => o.id === bot.at);
+      if (b) yaw = facingYaw(b.x - pos.x, b.z - pos.z, r.yaw);
+    }
+    r.yaw = lerpAngle(r.yaw, yaw, state.reduced ? 1 : 1 - Math.exp(-dt * (r.trip ? 10 : 8)));
+    r.root.rotation.y = r.yaw;
+    return travel;
+  }
+
+  /** Lift-off and touch-down effects for jet hops. */
+  function hopCue(r, from, to) {
+    if (state.reduced) return;
+    const p = r.root.position;
+    if (to === "air") {
+      for (let i = 0; i < 14; i += 1) {
+        const a = Math.random() * TAU;
+        fx.smoke.emit(
+          p.x,
+          0.1,
+          p.z,
+          Math.cos(a) * 1.4,
+          0.25 + Math.random() * 0.4,
+          Math.sin(a) * 1.4,
+          0.9,
+          0.34,
+          0.82,
+          0.8,
+          0.76,
+          0.5,
+          0,
+          0.7,
+        );
+      }
+    } else if (to === "land" && from === "air") {
+      for (let i = 0; i < 22; i += 1) {
+        const a = (i / 22) * TAU;
+        fx.smoke.emit(
+          p.x + Math.cos(a) * 0.2,
+          0.06,
+          p.z + Math.sin(a) * 0.2,
+          Math.cos(a) * 1.9,
+          0.12 + Math.random() * 0.2,
+          Math.sin(a) * 1.9,
+          0.75,
+          0.3,
+          0.78,
+          0.74,
+          0.68,
+          0.55,
+          0,
+          0.9,
+        );
+      }
     }
   }
 
-  function poseRobot(r, bot, t, dt) {
-    const pose = robotPose(bot, t, r.seed);
+  /** Start a one-shot action (spawn is never interrupted). Returns the action or null. */
+  function startAction(r, name, start = state.animT) {
+    if (!Object.hasOwn(ROBOT_ACTIONS, name)) return null;
+    const cur = r.action;
+    if (cur?.name === "spawn" && state.animT < cur.start + ROBOT_ACTIONS.spawn.dur) return null;
+    r.action = { name, start, partner: null, fx: {} };
+    return r.action;
+  }
+
+  /** Head and body look target: a conversation partner, otherwise a nearby camera. */
+  function lookFor(r, action) {
+    const pos = r.root.position;
+    let target = null;
+    let weight = 1;
+    if (action?.partner) {
+      if (action.partner === "founder" && founder.visible) target = founder.position;
+      else target = state.robots.get(action.partner)?.root.position ?? null;
+      if (target) target = tmpLook.set(target.x, target.y + 1.2, target.z);
+    }
+    if (!target) {
+      const d = camera.position.distanceTo(pos);
+      if (d > 9 || state.tween) return action?.name === "transmit" ? { yaw: 0, pitch: 0 } : null;
+      weight = clamp((9 - d) / 3, 0, 1);
+      target = camera.position;
+    }
+    const dx = target.x - pos.x;
+    const dz = target.z - pos.z;
+    const head = pos.y + 1.32;
+    return {
+      yaw: normalizeYaw(Math.atan2(dx, dz) - r.yaw),
+      pitch: -Math.atan2(target.y - head, Math.max(0.3, Math.hypot(dx, dz))),
+      weight,
+    };
+  }
+  const tmpLook = new THREE.Vector3();
+  const tmpFoot = new THREE.Vector3();
+
+  function poseRobot(r, bot, t, dt, travel) {
+    if (state.reduced) r.action = null;
+    let action = null;
+    if (r.action) {
+      const dur = ROBOT_ACTIONS[r.action.name].dur;
+      const u = (t - r.action.start) / dur;
+      if (u >= 1) r.action = null;
+      else if (u >= 0) action = { name: r.action.name, u, partner: r.action.partner };
+    }
+    const waiting = r.action?.name === "spawn" && t < r.action.start;
+    const spawning = waiting || action?.name === "spawn";
+    const walking = r.trip?.kind === "walk";
+    const poseBot = { ...bot, walking, pace: walking ? r.trip.pace : 1 };
+    const look = lookFor(r, action);
+    const pose = robotPose(poseBot, t, r.seed, { travel, action, look });
     const { j } = r;
     j.hipL.rotation.x = pose.hipL;
     j.hipR.rotation.x = pose.hipR;
@@ -3764,7 +4144,7 @@ export function createScene3D(opts) {
     r.m.eye.emissiveIntensity = 4.2 * pose.eye * flicker;
     r.m.seam.emissiveIntensity = 1.4 + 1.2 * pose.core;
     r.m.core.emissiveIntensity = 3.2 * pose.core;
-    const working = pose.mode === "work";
+    const working = pose.mode === "work" && !spawning;
     const topic = bot.topic ?? "mechanic";
     const toolKey = `${topic}|${bot.theme ?? ""}`;
     if (working) {
@@ -3777,12 +4157,208 @@ export function createScene3D(opts) {
     }
     r.halo.visible = working;
     r.halo.material.opacity = 0.35 + 0.3 * Math.sin(t * 4 + r.seed * 6);
-    r.waitIcon.visible = pose.mode === "wait";
+    r.waitIcon.visible = pose.mode === "wait" && !spawning;
     r.waitIcon.rotation.y = t * 1.5;
-    r.select.visible = Boolean(bot.selected) || state.selectedBot === r.key;
+    r.select.visible = (Boolean(bot.selected) || state.selectedBot === r.key) && !spawning;
     r.select.rotation.z = t * 0.8;
     const alpha = Number.isFinite(bot.alpha) ? bot.alpha : 1;
     setRobotOpacity(r, alpha >= 0.55 ? 1 : Math.max(0.4, alpha * 1.5));
+    robotFx(r, pose, action, waiting, t, dt);
+  }
+
+  /** Jet flames, palm glow, the teleport scan, and celebration bursts. */
+  function robotFx(r, pose, action, waiting, t, dt) {
+    const motion = !state.reduced;
+    const thrust = pose.thrust;
+    for (const f of r.flames) {
+      f.g.visible = thrust > 0.02;
+      if (!f.g.visible) continue;
+      const len = (0.1 + 0.42 * thrust) * (motion ? 0.82 + Math.random() * 0.36 : 1);
+      const w = 0.045 + 0.02 * thrust;
+      f.g.scale.set(w, len, w);
+      if (motion && thrust > 0.2 && Math.random() < 0.4 + thrust * 0.5) {
+        f.knee.localToWorld(tmpFoot.set(0, -0.36, 0.03));
+        fx.sparks.emit(
+          tmpFoot.x + (Math.random() - 0.5) * 0.05,
+          tmpFoot.y - 0.05,
+          tmpFoot.z + (Math.random() - 0.5) * 0.05,
+          (Math.random() - 0.5) * 0.5,
+          -1.6 - Math.random() * 1.6 * thrust,
+          (Math.random() - 0.5) * 0.5,
+          0.28 + Math.random() * 0.2,
+          0.07 + 0.05 * thrust,
+          1,
+          0.62 + Math.random() * 0.25,
+          0.3,
+          0.9,
+          0,
+          -0.1,
+        );
+      }
+    }
+    r.palm.visible = pose.palm > 0.02;
+    if (r.palm.visible) {
+      r.palm.scale.setScalar(0.026 + 0.034 * pose.palm);
+      r.palm.material.opacity = Math.min(1, 0.35 + pose.palm);
+    }
+    // Teleport: a beam and a scan ring build the body from the feet up (beam-out reverses it).
+    const spawning = waiting || action?.name === "spawn";
+    if (spawning) {
+      const u = waiting ? 0 : action.u;
+      const build = clamp((u - 0.06) / 0.5, 0, 1);
+      const h = build * 1.95;
+      r.clip.constant = waiting ? -1e4 : r.root.position.y + h;
+      // Up close (street level, 360° view) the glow would swamp the screen: tone it down.
+      const near = nearFade(r);
+      r.scan.visible = !waiting && build > 0 && build < 1;
+      r.scan.position.y = h;
+      r.scanMat.opacity = 0.9 * (0.35 + 0.65 * near);
+      r.beam.visible = !waiting && u < 0.85;
+      r.beamMat.opacity = 0.32 * near * Math.sin(Math.PI * clamp(u / 0.85, 0, 1));
+      if (motion && r.scan.visible && Math.random() < 0.8) {
+        const a = Math.random() * TAU;
+        const p = r.root.position;
+        tmpCol.setHex(r.accent);
+        fx.sparks.emit(
+          p.x + Math.cos(a) * 0.33,
+          p.y + h,
+          p.z + Math.sin(a) * 0.33,
+          Math.cos(a) * 0.3,
+          0.2,
+          Math.sin(a) * 0.3,
+          0.45,
+          0.07,
+          tmpCol.r * 1.6,
+          tmpCol.g * 1.6,
+          tmpCol.b * 1.6,
+          1,
+          0,
+          -0.05,
+        );
+      }
+    } else if (r.clip.constant < 1e3) {
+      r.clip.constant = 1e4;
+      r.scan.visible = false;
+      r.beam.visible = false;
+    }
+    if (!action || !motion) return;
+    const p = r.root.position;
+    if (action.name === "celebrate" && !r.action.fx.burst && action.u > 0.08) {
+      r.action.fx.burst = true;
+      tmpCol.setHex(r.accent);
+      const colors = [
+        [tmpCol.r * 1.8, tmpCol.g * 1.8, tmpCol.b * 1.8],
+        [1.6, 1.25, 0.35],
+        [1.4, 1.4, 1.5],
+      ];
+      for (let i = 0; i < 42; i += 1) {
+        const a = Math.random() * TAU;
+        const sp = 0.6 + Math.random() * 1.4;
+        const c = colors[i % 3];
+        fx.sparks.emit(
+          p.x,
+          p.y + 1.75,
+          p.z,
+          Math.cos(a) * sp,
+          2.4 + Math.random() * 1.8,
+          Math.sin(a) * sp,
+          1.3 + Math.random() * 0.5,
+          0.08,
+          c[0],
+          c[1],
+          c[2],
+          1,
+          4.2,
+          0,
+        );
+      }
+    }
+    if (action.name === "powerup" && !r.action.fx.burst && action.u > 0.46) {
+      r.action.fx.burst = true;
+      tmpCol.setHex(r.accent);
+      for (let i = 0; i < 32; i += 1) {
+        const a = (i / 32) * TAU;
+        fx.sparks.emit(
+          p.x,
+          p.y + 0.95,
+          p.z,
+          Math.cos(a) * 2.6,
+          0.15,
+          Math.sin(a) * 2.6,
+          0.5,
+          0.09,
+          tmpCol.r * 2,
+          tmpCol.g * 2,
+          tmpCol.b * 2,
+          1,
+          0,
+          -0.1,
+        );
+      }
+    }
+    if (action.name === "scan" && Math.random() < 0.5) {
+      r.j.head.localToWorld(tmpFoot.set(0, 0.096, 0.09));
+      fx.sparks.emit(
+        tmpFoot.x,
+        tmpFoot.y,
+        tmpFoot.z,
+        (Math.random() - 0.5) * 0.2,
+        (Math.random() - 0.5) * 0.2,
+        (Math.random() - 0.5) * 0.2,
+        0.25,
+        0.05,
+        1.8,
+        0.3,
+        0.2,
+        1,
+        0,
+        0,
+      );
+    }
+  }
+
+  /** 0.15 right next to the camera, rising to 1 from about 8 units away. */
+  function nearFade(r) {
+    return clamp((camera.position.distanceTo(r.root.position) - 1.5) / 6.5, 0.15, 1);
+  }
+
+  /** A removed unit beams out: the scan erases it from the head down, then it is disposed. */
+  function beamOut(r, t) {
+    const u = state.reduced ? 1 : clamp((t - r.leaving) / 0.9, 0, 1);
+    const h = (1 - u) * 1.95;
+    r.clip.constant = r.root.position.y + h;
+    const near = nearFade(r);
+    r.scan.visible = u < 1;
+    r.scan.position.y = h;
+    r.scanMat.opacity = 0.9 * (0.35 + 0.65 * near);
+    r.beam.visible = true;
+    r.beamMat.opacity = 0.34 * near * Math.sin(Math.PI * u);
+    if (Math.random() < 0.8) {
+      const a = Math.random() * TAU;
+      const p = r.root.position;
+      tmpCol.setHex(r.accent);
+      fx.sparks.emit(
+        p.x + Math.cos(a) * 0.3,
+        p.y + h,
+        p.z + Math.sin(a) * 0.3,
+        0,
+        1.4,
+        0,
+        0.6,
+        0.07,
+        tmpCol.r * 1.6,
+        tmpCol.g * 1.6,
+        tmpCol.b * 1.6,
+        1,
+        0,
+        -0.05,
+      );
+    }
+    if (u >= 1) {
+      state.leaving.delete(r);
+      robotGroup.remove(r.root);
+      disposeTree(r.root);
+    }
   }
 
   // ------------------------------------------------------------------ buildings per frame
@@ -3843,9 +4419,9 @@ export function createScene3D(opts) {
     fog: new THREE.Color(SKY.day.horizon),
   };
   const cNight = {
-    hemiSky: new THREE.Color(0x3a4a78),
-    hemiGround: new THREE.Color(0x0e1118),
-    sun: new THREE.Color(0x9fb4ff),
+    hemiSky: new THREE.Color(0x5168a8),
+    hemiGround: new THREE.Color(0x1a2130),
+    sun: new THREE.Color(0xa9bcff),
     sea: new THREE.Color(0x08192b),
     fog: new THREE.Color(SKY.night.horizon),
   };
@@ -3864,22 +4440,25 @@ export function createScene3D(opts) {
     );
     sun.target.position.set(b.cx, 0, b.cz);
     sun.color.lerpColors(cDay.sun, cNight.sun, n);
-    sun.intensity = 3.1 * (1 - n) + 0.7 * n;
+    // Moonlight bright enough to read the islands; lamps and windows supply the warm accents.
+    sun.intensity = 3.1 * (1 - n) + 1.05 * n;
     hemi.color.lerpColors(cDay.hemiSky, cNight.hemiSky, n);
     hemi.groundColor.lerpColors(cDay.hemiGround, cNight.hemiGround, n);
-    hemi.intensity = 1.05 * (1 - n) + 0.4 * n;
+    hemi.intensity = 1.05 * (1 - n) + 0.72 * n;
     applySky(skyMat, n, sunDir);
     scene.fog.color.lerpColors(cDay.fog, cNight.fog, n);
     seaMat.color.lerpColors(cDay.sea, cNight.sea, n);
     starMat.opacity = Math.max(0, n * 1.1 - 0.1);
     scene.environment = n > 0.5 ? envNight : envDay;
-    scene.environmentIntensity = 0.95 * (1 - n) + 0.45 * n;
+    scene.environmentIntensity = 0.95 * (1 - n) + 0.6 * n;
     renderer.toneMappingExposure = 1.0 + 0.15 * n;
-    M.window.emissiveIntensity = 0.15 + 2.3 * n;
-    M.windowActive.emissiveIntensity = 0.9 + 2.8 * n;
-    M.lamp.emissiveIntensity = 0.08 + 4.5 * n;
-    bloom.strength = 0.32 + 0.62 * n;
-    bloom.threshold = 0.9 - 0.32 * n;
+    M.window.emissiveIntensity = 0.15 + 1.9 * n;
+    M.windowActive.emissiveIntensity = 0.9 + 2.3 * n;
+    M.lamp.emissiveIntensity = 0.08 + 3 * n;
+    // At street level lamps and beams are close and large, so the glow is gentler there.
+    const close = state.mode === "pano" ? 0.6 : 1;
+    bloom.strength = (0.3 + 0.38 * n) * close;
+    bloom.threshold = 0.9 - 0.2 * n;
     fallMat.emissiveIntensity = 0.2 - 0.12 * n;
   }
 
@@ -3995,8 +4574,17 @@ export function createScene3D(opts) {
   }
 
   function setCameraMode(mode, { instant = false } = {}) {
-    state.mode = ["orbit", "top", "street", "follow", "cinematic"].includes(mode) ? mode : "orbit";
+    const next = CAMERA_MODES.includes(mode) ? mode : "orbit";
+    if (next === "pano") return enterPano({ instant });
+    if (state.mode === "pano") return leavePano(next, instant);
+    state.mode = next;
     applyModeLimits();
+    applyMode(instant);
+    emitCamera(true);
+  }
+
+  /** Place the overview camera for `state.mode` (orbit, top, street, follow or cinematic). */
+  function applyMode(instant) {
     const b = state.placement.bounds;
     const preset = cameraPreset(state.mode, b, { azimuth: state.azimuth, aspect: camera.aspect });
     state.fit = preset.fitDistance;
@@ -4008,7 +4596,7 @@ export function createScene3D(opts) {
         state.followPending = false;
         const s = presetSpherical(preset);
         // Three-quarter view: looks clearly over trees/walls at Ultron's face, torso core, and tool.
-        s.radius = 5.4;
+        s.radius = FOLLOW_RADIUS;
         s.phi = 0.88;
         s.theta = clearThetaForBot(key, heroThetaForBot(key, s.theta), s.radius, s.phi);
         flyTo(pos, s, instant ? 0 : 1100, key);
@@ -4026,10 +4614,15 @@ export function createScene3D(opts) {
       flyTo(preset.target, presetSpherical(preset), instant ? 0 : 1100);
       state.cinematicNext = performance.now() + 9000;
     }
-    emitCamera(true);
   }
 
   function zoomBy(factor) {
+    if (state.mode === "pano") {
+      pano.fov = zoomFov(pano.fov, factor);
+      pano.touched = true;
+      emitCamera(true);
+      return;
+    }
     const s = currentSpherical();
     s.radius = clamp(s.radius / factor, controls.minDistance, controls.maxDistance);
     const botTarget =
@@ -4043,12 +4636,14 @@ export function createScene3D(opts) {
   }
 
   function fit() {
+    if (state.mode === "pano") return setCameraMode("orbit");
     if (state.mode === "follow" || state.mode === "cinematic" || state.mode === "street")
       state.mode = "orbit";
     setCameraMode(state.mode);
   }
 
   function rotate90() {
+    if (state.mode === "pano") return panoTurn(-Math.PI / 2);
     state.azimuth = (state.azimuth + Math.PI / 2) % TAU;
     const s = currentSpherical();
     s.theta += Math.PI / 2;
@@ -4059,6 +4654,11 @@ export function createScene3D(opts) {
     if (id === "all" || !state.world) return setCameraMode("orbit");
     const isl = state.world.islands.find((i) => i.id === id);
     if (!isl) return;
+    if (state.mode === "pano") {
+      const node = nearestNode(state.world.panoGraph, { x: isl.isl.cx, z: isl.isl.cz + 3 }, 6);
+      if (node) panoGoTo(node, { face: new THREE.Vector3(isl.isl.cx, 1.2, isl.isl.cz) });
+      return;
+    }
     if (state.mode !== "top") state.mode = "orbit";
     applyModeLimits();
     const p = cameraPreset(
@@ -4072,6 +4672,13 @@ export function createScene3D(opts) {
   function focusBuilding(key) {
     const inst = state.world?.buildings.get(key);
     if (!inst) return;
+    if (state.mode === "pano") {
+      const face = new THREE.Vector3(inst.origin.x, Math.min(3, inst.top * 0.45), inst.origin.z);
+      if (Math.hypot(inst.origin.x - pano.pos.x, inst.origin.z - pano.pos.z) > 16)
+        panoFrom("building", key);
+      else panoLookAt(face);
+      return;
+    }
     const s = currentSpherical();
     s.radius = clamp(Math.max(9, inst.top * 2.4), controls.minDistance, controls.maxDistance);
     if (state.mode === "follow" || state.mode === "cinematic") {
@@ -4084,12 +4691,18 @@ export function createScene3D(opts) {
 
   function focusBot(key) {
     state.selectedBot = key;
+    if (state.mode === "pano") {
+      const r = state.robots.get(key);
+      if (r) panoLookAt(new THREE.Vector3(r.root.position.x, r.baseY + 1.1, r.root.position.z));
+      emitCamera(true);
+      return;
+    }
     state.mode = "follow";
     applyModeLimits();
     const pos = botWorld(key);
     if (pos) {
       const s = currentSpherical();
-      s.radius = 5.4;
+      s.radius = FOLLOW_RADIUS;
       s.phi = 0.85;
       s.theta = clearThetaForBot(key, heroThetaForBot(key, s.theta), s.radius, s.phi);
       flyTo(pos, s, 900, key);
@@ -4104,9 +4717,43 @@ export function createScene3D(opts) {
     const pos = key ? botWorld(key) : null;
     if (!pos) return;
     const k = state.reduced ? 1 : 1 - Math.exp(-dt * 10);
-    const delta = pos.sub(controls.target).multiplyScalar(k);
+    const delta = pos.clone().sub(controls.target).multiplyScalar(k);
     controls.target.add(delta);
     camera.position.add(delta);
+    keepFollowInSight(key, pos);
+  }
+
+  /**
+   * The followed robot walks and hops, so trees and buildings drift between it and the camera.
+   * A few times a second, check the sight line; when it stays blocked, swing round to a clear
+   * side, or rise to look down over the obstacle. Never while the user is steering.
+   */
+  function keepFollowInSight(key, target) {
+    const now = performance.now();
+    if (now < state.followCheckAt || state.dragging || now < state.camHoldUntil) return;
+    state.followCheckAt = now + 400;
+    const canopy = { treePad: 0.5, treeRise: 0.6 };
+    if (clearView(camera.position, target, canopy)) {
+      state.followBlocked = 0;
+      return;
+    }
+    // Two blocked checks in a row, so a branch brushing past does not swing the camera.
+    state.followBlocked += 1;
+    if (state.followBlocked < 2) return;
+    state.followBlocked = 0;
+    const s = currentSpherical();
+    const from = new THREE.Vector3();
+    let theta = null;
+    for (const off of [0.6, -0.6, 1.2, -1.2, 1.9, -1.9, Math.PI]) {
+      from.setFromSpherical(new THREE.Spherical(s.radius, s.phi, s.theta + off)).add(target);
+      if (clearView(from, target, canopy)) {
+        theta = s.theta + off;
+        break;
+      }
+    }
+    if (theta === null) s.phi = Math.max(controls.minPolarAngle + 0.05, s.phi - 0.3);
+    else s.theta = theta;
+    flyTo(target, s, 800, key);
   }
 
   function updateCinematic(now) {
@@ -4142,9 +4789,14 @@ export function createScene3D(opts) {
   }
 
   function emitCamera(force = false) {
-    const dist = camera.position.distanceTo(controls.target);
-    const zoom = zoomPercent(state.fit, dist);
-    const az = Math.round(((((currentSpherical().theta * 180) / Math.PI) % 360) + 360) % 360);
+    const street = state.mode === "pano";
+    const base = state.mode === "follow" ? FOLLOW_RADIUS : state.fit;
+    const zoom = street
+      ? panoZoomPercent(pano.fov)
+      : zoomPercent(base, camera.position.distanceTo(controls.target));
+    const az = street
+      ? compassHeading(pano.yaw).deg
+      : Math.round(((((currentSpherical().theta * 180) / Math.PI) % 360) + 360) % 360);
     const sig = `${zoom}|${az}|${state.mode}`;
     if (!force && sig === state.lastCameraInfo) return;
     state.lastCameraInfo = sig;
@@ -4152,12 +4804,18 @@ export function createScene3D(opts) {
   }
 
   controls.addEventListener("start", () => {
+    state.dragging = true;
     state.flight = null;
     if (state.mode === "cinematic") {
       state.mode = "orbit";
       applyModeLimits();
       emitCamera(true);
     }
+  });
+
+  controls.addEventListener("end", () => {
+    state.dragging = false;
+    state.camHoldUntil = performance.now() + 2500;
   });
 
   // ------------------------------------------------------------------ picking
@@ -4184,10 +4842,10 @@ export function createScene3D(opts) {
 
   let down = null;
   canvasEl.addEventListener("pointerdown", (e) => {
-    down = { x: e.clientX, y: e.clientY, t: performance.now() };
+    down = state.mode === "pano" ? null : { x: e.clientX, y: e.clientY, t: performance.now() };
   });
   canvasEl.addEventListener("pointerup", (e) => {
-    if (!down) return;
+    if (!down || state.mode === "pano") return;
     const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
     const quick = performance.now() - down.t < 450;
     down = null;
@@ -4208,6 +4866,7 @@ export function createScene3D(opts) {
     }
   });
   canvasEl.addEventListener("dblclick", (e) => {
+    if (state.mode === "pano" || state.tween) return;
     const hit = pickAt(e.clientX, e.clientY);
     const s = currentSpherical();
     s.radius = clamp(s.radius * 0.5, controls.minDistance, controls.maxDistance);
@@ -4219,6 +4878,7 @@ export function createScene3D(opts) {
   function updateHover() {
     if (!state.hoverDirty || !state.pointer) return;
     state.hoverDirty = false;
+    if (state.mode === "pano") return updatePanoHover();
     const hit = pickAt(state.pointer.x, state.pointer.y);
     const sig = hit ? `${hit.kind}:${hit.key}` : "";
     const prev = state.hover ? `${state.hover.kind}:${state.hover.key}` : "";
@@ -4227,6 +4887,828 @@ export function createScene3D(opts) {
     state.hover = hit ? { kind: hit.kind, key: hit.key } : null;
     opts.onHover?.(state.hover);
   }
+
+  // ------------------------------------------------------------------ 360° street view
+  // Street View style: stand at eye level, drag to look around (the scene follows the pointer),
+  // scroll or pinch to zoom the field of view, click the ground or a chevron to walk there along
+  // the streets, and swoop down from / back up to the overview camera. OrbitControls sleeps here.
+  const ORBIT_FOV = 42;
+  const PANO_PITCH0 = -0.12; // a slight downward tilt keeps the street chevrons in view
+  const CHEV_DIST = 3; // chevrons sit this far ahead on the ground, like Street View arrows
+  const pano = {
+    pos: new THREE.Vector3(),
+    yaw: 0,
+    pitch: PANO_PITCH0,
+    fov: PANO_FOV.initial,
+    vyaw: 0,
+    vpitch: 0,
+    glide: null,
+    lookTo: null,
+    drag: null,
+    pointers: new Map(),
+    pinch: null,
+    spin: true,
+    touched: false,
+    node: null,
+    chevFade: 0,
+    hoverChev: -1,
+    hudSig: "",
+    hudAt: 0,
+    flash: 0,
+  };
+  const panoEuler = new THREE.Euler(0, 0, 0, "YXZ");
+  function panoQuat(yaw, pitch, out = new THREE.Quaternion()) {
+    panoEuler.set(pitch, yaw, 0, "YXZ");
+    return out.setFromEuler(panoEuler);
+  }
+  function panoEye(out = new THREE.Vector3()) {
+    return out.set(pano.pos.x, pano.pos.y + PANO_EYE, pano.pos.z);
+  }
+  function setFov(fov) {
+    if (Math.abs(camera.fov - fov) < 1e-4) return;
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+    particleScale();
+  }
+
+  // Ground cursor ring (where a click walks to) and Street View chevrons on the cobblestones.
+  const panoProps = new THREE.Group();
+  panoProps.visible = false;
+  scene.add(panoProps);
+  // Overlays like Street View's arrows: never hidden under plazas, paving or bridge decks.
+  const uiMat = (color, opacity) =>
+    owned(
+      new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity,
+        depthWrite: false,
+        depthTest: false,
+        fog: false,
+        toneMapped: false,
+      }),
+    );
+  const cursor = new THREE.Group();
+  const cursorRingMat = uiMat(0xffffff, 0.9);
+  const cursorDiscMat = uiMat(0xffffff, 0.16);
+  const cursorRing = new THREE.Mesh(G.ring(0.3, 0.37, 48), cursorRingMat);
+  const discGeo = new THREE.CircleGeometry(0.3, 36);
+  discGeo.userData.owned = true;
+  const cursorDisc = new THREE.Mesh(discGeo, cursorDiscMat);
+  for (const m of [cursorRing, cursorDisc]) {
+    m.rotation.x = -Math.PI / 2;
+    m.renderOrder = 20;
+    cursor.add(m);
+  }
+  cursor.visible = false;
+  panoProps.add(cursor);
+  const chevShape = new THREE.Shape();
+  chevShape.moveTo(0, 0.42);
+  chevShape.lineTo(0.44, 0.0);
+  chevShape.lineTo(0.44, -0.22);
+  chevShape.lineTo(0, 0.18);
+  chevShape.lineTo(-0.44, -0.22);
+  chevShape.lineTo(-0.44, 0.0);
+  chevShape.lineTo(0, 0.42);
+  const chevGeo = new THREE.ShapeGeometry(chevShape);
+  chevGeo.rotateX(-Math.PI / 2);
+  chevGeo.userData.owned = true;
+  const chevHitGeo = new THREE.CircleGeometry(0.62, 18);
+  chevHitGeo.rotateX(-Math.PI / 2);
+  chevHitGeo.userData.owned = true;
+  const chevHitMat = owned(new THREE.MeshBasicMaterial({ visible: false }));
+  const chevrons = [];
+  for (let i = 0; i < 8; i += 1) {
+    const group = new THREE.Group();
+    const shadowMat = uiMat(0x000000, 0.34);
+    const arrowMat = uiMat(0xffffff, 0.92);
+    const shadow = new THREE.Mesh(chevGeo, shadowMat);
+    shadow.scale.setScalar(1.22);
+    shadow.position.y = 0.005;
+    shadow.renderOrder = 20;
+    const arrow = new THREE.Mesh(chevGeo, arrowMat);
+    arrow.position.y = 0.02;
+    arrow.renderOrder = 21;
+    const hit = new THREE.Mesh(chevHitGeo, chevHitMat);
+    hit.userData.chevron = i;
+    group.add(shadow, arrow, hit);
+    group.visible = false;
+    panoProps.add(group);
+    chevrons.push({ group, arrowMat, shadowMat, hit, dir: null });
+  }
+
+  /** Where to stand when entering the 360° view: the street nearest what the camera looks at. */
+  function panoSpot(at = null) {
+    const w = state.world;
+    if (!w?.pano) return null;
+    if (at) {
+      const p = walkablePoint(at, w.pano);
+      if (p) return p;
+    }
+    const t = controls.target;
+    let best = w.islands[0];
+    let bestD = Infinity;
+    for (const wi of w.islands) {
+      const inside =
+        t.x >= wi.isl.x0 &&
+        t.x <= wi.isl.x0 + ISLAND_SIZE &&
+        t.z >= wi.isl.z0 &&
+        t.z <= wi.isl.z0 + ISLAND_SIZE;
+      const d = inside ? -1 : Math.hypot(t.x - wi.isl.cx, t.z - wi.isl.cz);
+      if (d < bestD) {
+        best = wi;
+        bestD = d;
+      }
+    }
+    if (bestD < 0 && Math.hypot(t.x - best.isl.cx, t.z - best.isl.cz) > 2.5) {
+      const node = nearestNode(w.panoGraph, t, 3);
+      return walkablePoint(node ?? { x: t.x, z: t.z }, w.pano);
+    }
+    // Default: a street 3-6 units from the town square whose chevron leads straight at it, so
+    // the first view looks along the street at the fountain with the way forward in sight.
+    const cx = best.isl.cx;
+    const cz = best.isl.cz;
+    let pick = null;
+    let score = -Infinity;
+    for (const n of w.panoGraph.values()) {
+      if (n.island !== best.id) continue;
+      const d = Math.hypot(n.x - cx, n.z - cz);
+      if (d < 3 || d > 6.5) continue;
+      const ahead = streetChevrons(w.panoGraph, n).some(
+        (c) => (c.dx * (cx - n.x) + c.dz * (cz - n.z)) / d > 0.92,
+      );
+      const s = (ahead ? 10 : 0) + (n.street ? 3 : 0) - Math.abs(d - 4.4) - (n.z > cz ? 1.5 : 0);
+      if (s > score) {
+        pick = n;
+        score = s;
+      }
+    }
+    return walkablePoint(pick ?? { x: cx, z: cz - 4 }, w.pano);
+  }
+
+  /** A good spot to look at a robot from: in front of it with nothing in the way. */
+  /** True when no building, prop or tree stands between an eye point and a target point. */
+  /**
+   * Nothing solid between two points? Trees by their footprint and height (pad and rise widen
+   * them toward the canopy), buildings by a raycast against the ones near the line.
+   */
+  function clearView(from, to, { treePad = 0.02, treeRise = 0 } = {}) {
+    const w = state.world;
+    const len = from.distanceTo(to);
+    if (!w || len < 1e-3) return true;
+    const trees = w.panoObstacles.filter((o) => o.shape === "tree");
+    if (!sightClear(from, to, trees, treePad, treeRise)) return false;
+    const mx = (from.x + to.x) / 2;
+    const mz = (from.z + to.z) / 2;
+    const near = [];
+    for (const b of w.buildings.values()) {
+      if (Math.hypot(b.origin.x - mx, b.origin.z - mz) < len / 2 + (b.radius ?? 2) + 1)
+        near.push(b.group);
+    }
+    if (near.length === 0) return true;
+    viewRay.set(from, tmpView.subVectors(to, from).divideScalar(len));
+    viewRay.far = Math.max(0.01, len - 0.4);
+    return viewRay.intersectObjects(near, true).length === 0;
+  }
+  const viewRay = new THREE.Raycaster();
+  const tmpView = new THREE.Vector3();
+
+  /** A street-level spot a few steps in front of a robot with a clear view of it. */
+  function spotFacingBot(r) {
+    const w = state.world;
+    const rp = r.root.position;
+    const chest = new THREE.Vector3(rp.x, (r.baseY ?? 0) + 1.1, rp.z);
+    const eye = new THREE.Vector3();
+    let fallback = null;
+    for (const dist of [2.7, 3.5, 2.1]) {
+      for (const off of [0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, Math.PI]) {
+        const a = r.yaw + off;
+        const want = { x: rp.x + Math.sin(a) * dist, z: rp.z + Math.cos(a) * dist };
+        const p = walkablePoint(want, w.pano);
+        if (!p || Math.hypot(p.x - want.x, p.z - want.z) > 0.45) continue;
+        fallback ??= p;
+        if (clearView(eye.set(p.x, PANO_EYE, p.z), chest)) return p;
+      }
+    }
+    return (
+      fallback ??
+      walkablePoint({ x: rp.x + Math.sin(r.yaw) * 2.6, z: rp.z + Math.cos(r.yaw) * 2.6 }, w.pano)
+    );
+  }
+
+  /** Chest height of a robot right now (robots move while the viewer walks over). */
+  function botChest(key) {
+    const r = state.robots.get(key);
+    return r
+      ? new THREE.Vector3(r.root.position.x, (r.baseY ?? 0) + 1.15, r.root.position.z)
+      : null;
+  }
+
+  /** After arriving, look at the robot where it is now (or the fixed point we aimed for). */
+  function reaim(faceBot, face) {
+    const p = (faceBot && botChest(faceBot)) || face;
+    if (p && state.mode === "pano") panoLookAt(p, 500);
+  }
+
+  function enterPano({ at = null, face = null, faceBot = null, instant = false } = {}) {
+    const was = state.mode;
+    state.mode = "pano";
+    const p = panoSpot(at);
+    if (!p) {
+      // No world yet: the first frame places the viewer.
+      emitCamera(true);
+      return;
+    }
+    state.flight = null;
+    controls.enabled = false;
+    controls.autoRotate = false;
+    pano.glide = null;
+    pano.lookTo = null;
+    pano.drag = null;
+    pano.pinch = null;
+    pano.pointers.clear();
+    pano.vyaw = 0;
+    pano.vpitch = 0;
+    pano.pos.set(p.x, p.y, p.z);
+    const eye = panoEye();
+    let look = face;
+    if (!look) {
+      const isl = state.world.islands.find((wi) => wi.id === p.island) ?? state.world.islands[0];
+      const toCentre = Math.hypot(isl.isl.cx - p.x, isl.isl.cz - p.z);
+      look = toCentre > 1.5 ? new THREE.Vector3(isl.isl.cx, PANO_EYE * 0.9, isl.isl.cz) : null;
+    }
+    const yp = look ? yawPitchTo(eye, look) : { yaw: compassYawOfCamera(), pitch: 0 };
+    pano.yaw = normalizeYaw(yp.yaw);
+    pano.pitch = clampPitch(face ? clamp(yp.pitch, -0.5, 0.3) : PANO_PITCH0);
+    pano.fov = PANO_FOV.initial;
+    pano.touched = Boolean(face);
+    pano.spin = !state.reduced;
+    pano.chevFade = 0;
+    camera.rotation.order = "YXZ";
+    panoProps.visible = true;
+    const to = { pos: eye, quat: panoQuat(pano.yaw, pano.pitch), fov: pano.fov };
+    if (instant || state.reduced || was === "pano") {
+      state.tween = null;
+      camera.position.copy(to.pos);
+      camera.quaternion.copy(to.quat);
+      setFov(to.fov);
+    } else {
+      startTween(to, 1500, "drop", faceBot ? () => reaim(faceBot, null) : null);
+    }
+    emitCamera(true);
+    emitPano(true);
+  }
+
+  function compassYawOfCamera() {
+    const d = new THREE.Vector3();
+    camera.getWorldDirection(d);
+    return Math.atan2(-d.x, -d.z);
+  }
+
+  function leavePano(next, instant) {
+    const from = { pos: camera.position.clone(), quat: camera.quaternion.clone(), fov: camera.fov };
+    pano.glide = null;
+    pano.lookTo = null;
+    pano.drag = null;
+    pano.pinch = null;
+    pano.pointers.clear();
+    panoProps.visible = false;
+    cursor.visible = false;
+    camera.rotation.order = "XYZ";
+    controls.enabled = true;
+    setFov(ORBIT_FOV);
+    state.mode = next;
+    applyModeLimits();
+    applyMode(true);
+    emitPano(true);
+    if (!instant && !state.reduced) {
+      const to = { pos: camera.position.clone(), quat: camera.quaternion.clone(), fov: ORBIT_FOV };
+      camera.position.copy(from.pos);
+      camera.quaternion.copy(from.quat);
+      setFov(from.fov);
+      startTween(to, 1300, "rise", () => controls.update());
+    }
+    emitCamera(true);
+  }
+
+  // Overview <-> street level camera tween (bezier path, slerped orientation, eased FOV).
+  function startTween(to, dur, arc, onDone = null) {
+    const p0 = camera.position.clone();
+    const p1 = to.pos.clone();
+    let c;
+    if (arc === "drop") {
+      c = new THREE.Vector3(p1.x, p1.y + Math.max(5, (p0.y - p1.y) * 0.55), p1.z);
+    } else if (arc === "rise") {
+      c = new THREE.Vector3(p0.x, p0.y + Math.max(5, (p1.y - p0.y) * 0.55), p0.z);
+    } else {
+      c = p0.clone().lerp(p1, 0.5);
+      c.y = Math.max(p0.y, p1.y) + clamp(p0.distanceTo(p1) * 0.28, 3, 14);
+    }
+    state.tween = {
+      p0,
+      p1,
+      c,
+      q0: camera.quaternion.clone(),
+      q1: to.quat.clone(),
+      f0: camera.fov,
+      f1: to.fov,
+      arc,
+      start: performance.now(),
+      dur,
+      onDone,
+    };
+  }
+
+  function stepTween(now) {
+    const tw = state.tween;
+    const k = clamp((now - tw.start) / tw.dur, 0, 1);
+    const e = easeInOut(k);
+    bezier(tw.p0, tw.c, tw.p1, e, camera.position);
+    const ko =
+      tw.arc === "drop"
+        ? easeInOut(clamp((k - 0.15) / 0.85, 0, 1))
+        : tw.arc === "rise"
+          ? easeInOut(clamp(k / 0.85, 0, 1))
+          : e;
+    camera.quaternion.slerpQuaternions(tw.q0, tw.q1, ko);
+    setFov(tw.f0 + (tw.f1 - tw.f0) * e);
+    if (k >= 1) {
+      state.tween = null;
+      tw.onDone?.();
+    }
+  }
+
+  /** Walk (or, far away, jump over the roofs) to a ground point. Returns false if unreachable. */
+  function panoGoTo(target, { face = null, faceBot = null } = {}) {
+    const w = state.world;
+    if (!w?.pano || state.mode !== "pano") return false;
+    const goal = walkablePoint(target, w.pano);
+    if (!goal) return false;
+    const from = { x: pano.pos.x, y: pano.pos.y, z: pano.pos.z };
+    const dist = Math.hypot(goal.x - from.x, goal.z - from.z);
+    pano.touched = true;
+    pano.lookTo = null;
+    if (dist < 0.3) {
+      if (face) panoLookAt(face);
+      return false;
+    }
+    if (state.reduced) {
+      pano.pos.set(goal.x, goal.y, goal.z);
+      if (face) panoLookAt(face);
+      return true;
+    }
+    const route = routePath(w.panoGraph, from, goal, w.panoObstacles, w.pano);
+    const far = dist > 26 || (route.length === 2 && !segmentOnGround(route[0], route[1], w.pano));
+    if (far) {
+      // Another village or across the map: a quick hop over the roofs keeps you oriented.
+      pano.glide = null;
+      pano.pos.set(goal.x, goal.y, goal.z);
+      const eye = panoEye();
+      if (face) {
+        const yp = yawPitchTo(eye, face);
+        pano.yaw = normalizeYaw(yp.yaw);
+        pano.pitch = clampPitch(clamp(yp.pitch, -0.5, 0.3));
+      }
+      startTween(
+        { pos: eye, quat: panoQuat(pano.yaw, pano.pitch), fov: camera.fov },
+        1300,
+        "hop",
+        faceBot ? () => reaim(faceBot, null) : null,
+      );
+      return true;
+    }
+    const pts = route.map((q, i, all) => ({
+      x: q.x,
+      z: q.z,
+      y: i === 0 ? from.y : i === all.length - 1 ? goal.y : (walkablePoint(q, w.pano)?.y ?? 0),
+    }));
+    const len = pathLength(pts);
+    pano.glide = {
+      pts,
+      start: performance.now(),
+      dur: clamp(380 + len * 115, 420, 2600),
+      face,
+      faceBot,
+    };
+    pano.chevFade = 0;
+    return true;
+  }
+
+  function panoLookAt(point, dur = 700) {
+    const yp = yawPitchTo(panoEye(), point);
+    lookTween(yp.yaw, clamp(yp.pitch, -0.6, 0.5), dur);
+  }
+
+  function lookTween(yaw, pitch, dur = 420) {
+    pano.touched = true;
+    pano.vyaw = 0;
+    pano.vpitch = 0;
+    if (state.reduced) {
+      pano.yaw = normalizeYaw(yaw);
+      pano.pitch = clampPitch(pitch);
+      pano.lookTo = null;
+      return;
+    }
+    pano.lookTo = {
+      y0: pano.yaw,
+      p0: pano.pitch,
+      y1: normalizeYaw(yaw),
+      p1: clampPitch(pitch),
+      start: performance.now(),
+      dur,
+    };
+  }
+
+  function panoTurn(delta) {
+    if (state.mode !== "pano") return;
+    const base = pano.lookTo ? pano.lookTo.y1 : pano.yaw;
+    const pitch = pano.lookTo ? pano.lookTo.p1 : pano.pitch;
+    lookTween(base + delta, pitch, 300);
+  }
+
+  function panoTilt(delta) {
+    if (state.mode !== "pano") return;
+    const base = pano.lookTo ? pano.lookTo.p1 : pano.pitch;
+    const yaw = pano.lookTo ? pano.lookTo.y1 : pano.yaw;
+    lookTween(yaw, base + delta, 260);
+  }
+
+  function panoStep(sign = 1) {
+    if (state.mode !== "pano" || !state.world || state.tween) return false;
+    const goal = forwardTarget(state.world.panoGraph, state.world.pano, pano.pos, pano.yaw, sign);
+    return goal ? panoGoTo(goal) : false;
+  }
+
+  function walkChevron(index) {
+    const c = chevrons[index];
+    const node = pano.node;
+    if (!c?.dir || !node) return;
+    const dest = walkStreet(state.world.panoGraph, node, c.dir.dx, c.dir.dz, { maxSteps: 2 });
+    if (dest) panoGoTo(dest);
+  }
+
+  function groundPoint(clientX, clientY) {
+    const rect = canvasEl.getBoundingClientRect();
+    ndc.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    groundRay.setFromCamera(ndc, camera);
+    const out = new THREE.Vector3();
+    if (!groundRay.ray.intersectPlane(groundPlane, out)) return null;
+    return out.distanceTo(camera.position) > 70 ? null : out;
+  }
+  const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const groundRay = new THREE.Raycaster();
+
+  function pickChevron(clientX, clientY) {
+    if (!panoProps.visible || pano.chevFade < 0.2) return -1;
+    const rect = canvasEl.getBoundingClientRect();
+    ndc.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    groundRay.setFromCamera(ndc, camera);
+    const live = chevrons.filter((c) => c.group.visible).map((c) => c.hit);
+    const hits = groundRay.intersectObjects(live, false);
+    return hits.length ? hits[0].object.userData.chevron : -1;
+  }
+
+  /**
+   * Picking at street level: building hitboxes cover whole footprints, so a ray that only meets
+   * floor-level parts (plazas, paving, the selection ring) counts as ground you can walk to.
+   */
+  const preciseRay = new THREE.Raycaster();
+  function pickPano(x, y) {
+    const hit = pickAt(x, y);
+    if (!hit || hit.kind !== "building") return hit;
+    const inst = state.world?.buildings.get(hit.key);
+    if (!inst) return hit;
+    preciseRay.setFromCamera(ndc, camera);
+    const first = preciseRay.intersectObject(inst.group, true)[0];
+    return !first || first.point.y < 0.3 ? null : hit;
+  }
+
+  function panoClick(x, y) {
+    const chev = pickChevron(x, y);
+    if (chev >= 0) return walkChevron(chev);
+    const hit = pickPano(x, y);
+    if (hit) {
+      opts.onSelect?.({ kind: hit.kind, key: hit.key });
+      return;
+    }
+    const g = groundPoint(x, y);
+    if (g && panoGoTo(g)) {
+      cursor.position.set(g.x, 0.03, g.z);
+      cursor.visible = true;
+      pano.flash = 1;
+    }
+  }
+
+  function updatePanoHover() {
+    const { x, y } = state.pointer;
+    const chev = pickChevron(x, y);
+    pano.hoverChev = chev;
+    const hit = chev >= 0 ? null : pickPano(x, y);
+    const sig = hit ? `${hit.kind}:${hit.key}` : "";
+    const prev = state.hover ? `${state.hover.kind}:${state.hover.key}` : "";
+    if (sig !== prev) {
+      state.hover = hit ? { kind: hit.kind, key: hit.key } : null;
+      opts.onHover?.(state.hover);
+    }
+    if (chev >= 0 || hit) {
+      canvasEl.style.cursor = "pointer";
+      if (pano.flash <= 0) cursor.visible = false;
+      return;
+    }
+    canvasEl.style.cursor = "";
+    if (pano.flash > 0) return;
+    const g = groundPoint(x, y);
+    const walk = g && state.world ? walkablePoint(g, state.world.pano) : null;
+    if (walk && Math.hypot(walk.x - g.x, walk.z - g.z) < 0.9) {
+      cursor.position.set(g.x, walk.y + 0.03, g.z);
+      const d = Math.hypot(g.x - pano.pos.x, g.z - pano.pos.z);
+      cursor.scale.setScalar(clamp(0.7 + d * 0.05, 0.7, 2.2));
+      cursor.visible = true;
+    } else cursor.visible = false;
+  }
+
+  function updateChevrons(dt) {
+    const w = state.world;
+    let list = [];
+    pano.node = null;
+    if (w && !pano.glide && !state.tween) {
+      pano.node = nearestNode(w.panoGraph, pano.pos, 1.25);
+      list = pano.node ? streetChevrons(w.panoGraph, pano.node) : [];
+    }
+    pano.chevFade = list.length ? Math.min(1, pano.chevFade + dt * (state.reduced ? 99 : 3)) : 0;
+    chevrons.forEach((c, i) => {
+      const item = list[i] ?? null;
+      c.dir = item;
+      c.group.visible = Boolean(item) && pano.chevFade > 0.01;
+      if (!c.group.visible) return;
+      c.group.position.set(
+        pano.pos.x + item.dx * CHEV_DIST,
+        pano.pos.y + 0.03,
+        pano.pos.z + item.dz * CHEV_DIST,
+      );
+      c.group.rotation.y = Math.atan2(-item.dx, -item.dz);
+      const hot = pano.hoverChev === i;
+      c.arrowMat.opacity = (hot ? 1 : 0.86) * pano.chevFade;
+      c.shadowMat.opacity = 0.34 * pano.chevFade;
+      c.group.scale.setScalar(hot ? 1.45 : 1.3);
+    });
+  }
+
+  function updatePano(now, dt) {
+    const g = pano.glide;
+    if (g) {
+      const k = clamp((now - g.start) / g.dur, 0, 1);
+      const pt = pathPoint(g.pts, easeInOut(k));
+      pano.pos.set(pt.x, pt.y, pt.z);
+      if (k >= 1) {
+        pano.glide = null;
+        if (g.faceBot || g.face) reaim(g.faceBot, g.face);
+      }
+    }
+    if (pano.lookTo) {
+      const l = pano.lookTo;
+      const k = clamp((now - l.start) / l.dur, 0, 1);
+      const e = easeInOut(k);
+      pano.yaw = normalizeYaw(lerpAngle(l.y0, l.y1, e));
+      pano.pitch = l.p0 + (l.p1 - l.p0) * e;
+      if (k >= 1) pano.lookTo = null;
+    } else if (!pano.drag) {
+      if (Math.abs(pano.vyaw) > 1e-3 || Math.abs(pano.vpitch) > 1e-3) {
+        pano.yaw = normalizeYaw(pano.yaw + pano.vyaw * dt);
+        pano.pitch = clampPitch(pano.pitch + pano.vpitch * dt);
+        const decay = Math.exp(-dt * 4.2);
+        pano.vyaw *= decay;
+        pano.vpitch *= decay;
+      } else if (pano.spin && !pano.touched && !state.reduced && !g) {
+        pano.yaw = normalizeYaw(pano.yaw + dt * 0.075);
+      }
+    }
+    setFov(
+      state.reduced ? pano.fov : camera.fov + (pano.fov - camera.fov) * (1 - Math.exp(-dt * 12)),
+    );
+    panoEye(camera.position);
+    panoQuat(pano.yaw, pano.pitch, camera.quaternion);
+    updateChevrons(dt);
+    if (pano.flash > 0) {
+      pano.flash = Math.max(0, pano.flash - dt * 1.6);
+      cursorRingMat.opacity = 0.9 * Math.min(1, pano.flash * 1.5);
+      cursorDiscMat.opacity = 0.16 * Math.min(1, pano.flash * 1.5);
+      if (pano.flash <= 0) cursor.visible = false;
+    } else {
+      cursorRingMat.opacity = 0.9;
+      cursorDiscMat.opacity = 0.16;
+    }
+    if (state.pointer) state.hoverDirty = true;
+    emitPano();
+  }
+
+  function islandAt(x, z) {
+    return (
+      state.world?.islands.find(
+        (wi) =>
+          x >= wi.isl.x0 - 0.5 &&
+          x <= wi.isl.x0 + ISLAND_SIZE + 0.5 &&
+          z >= wi.isl.z0 - 0.5 &&
+          z <= wi.isl.z0 + ISLAND_SIZE + 0.5,
+      ) ?? null
+    );
+  }
+
+  function panoInfo() {
+    const w = state.world;
+    const isl = islandAt(pano.pos.x, pano.pos.z);
+    const place = w ? nearestPlace(pano.pos, w.places, 6.5) : null;
+    const road = isl
+      ? null
+      : state.placement.roads.find(
+          (r) =>
+            Math.hypot(pano.pos.x - (r.x1 + r.x2) / 2, pano.pos.z - (r.z1 + r.z2) / 2) <
+            Math.hypot(r.x2 - r.x1, r.z2 - r.z1) / 2 + 1.5,
+        );
+    const nameOf = (id) => w?.islands.find((wi) => wi.id === id)?.name ?? id;
+    return {
+      active: true,
+      heading: compassHeading(pano.yaw),
+      yaw: pano.yaw,
+      pitch: pano.pitch,
+      fov: camera.fov,
+      zoom: panoZoomPercent(pano.fov),
+      aspect: camera.aspect,
+      x: pano.pos.x,
+      z: pano.pos.z,
+      village: isl ? { id: isl.id, name: isl.name } : null,
+      place:
+        place && isl && place.villageId === isl.id ? { name: place.name, key: place.key } : null,
+      bridge: road ? { from: nameOf(road.from), to: nameOf(road.to) } : null,
+      spinning: pano.spin && !pano.touched && !state.reduced,
+      walking: Boolean(pano.glide) || Boolean(state.tween),
+      robots: [...state.robots.values()].map((r) => ({
+        key: r.key,
+        x: r.root.position.x,
+        z: r.root.position.z,
+        status: r.bot?.status ?? "idle",
+        selected: state.selectedBot === r.key,
+      })),
+    };
+  }
+
+  function emitPano(force = false) {
+    if (!opts.onPano) return;
+    if (state.mode !== "pano") {
+      if (force || pano.hudSig !== "off") {
+        pano.hudSig = "off";
+        opts.onPano({ active: false });
+      }
+      return;
+    }
+    if (!state.world) return;
+    const now = performance.now();
+    const h = compassHeading(pano.yaw);
+    const sig = `${h.deg}|${Math.round(pano.pos.x * 4)}|${Math.round(pano.pos.z * 4)}|${Math.round(camera.fov)}|${Math.round(pano.pitch * 30)}|${pano.touched}|${Boolean(pano.glide)}`;
+    if (!force && now - pano.hudAt < 33) return;
+    if (!force && sig === pano.hudSig && now - pano.hudAt < 250) return;
+    pano.hudSig = sig;
+    pano.hudAt = now;
+    opts.onPano(panoInfo());
+  }
+
+  /** Enter (or, already in 360°, walk to) a viewpoint looking at a robot or a building. */
+  function panoFrom(kind, key) {
+    if (!state.world) return;
+    let at = null;
+    let face = null;
+    if (kind === "bot") {
+      const r = state.robots.get(key);
+      if (!r) return;
+      state.selectedBot = key;
+      at = spotFacingBot(r);
+      face = new THREE.Vector3(r.root.position.x, (r.baseY ?? 0) + 1.15, r.root.position.z);
+    } else if (kind === "building") {
+      const b = state.world.buildings.get(key);
+      if (!b) return;
+      const ref = state.mode === "pano" ? panoEye() : camera.position;
+      let dx = ref.x - b.origin.x;
+      let dz = ref.z - b.origin.z;
+      const len = Math.hypot(dx, dz) || 1;
+      dx /= len;
+      dz /= len;
+      const reach = b.radius + 2.6;
+      at = walkablePoint(
+        { x: b.origin.x + dx * reach, z: b.origin.z + dz * reach },
+        state.world.pano,
+      );
+      face = new THREE.Vector3(b.origin.x, Math.min(3, b.top * 0.45), b.origin.z);
+    } else return;
+    if (!at) return;
+    const faceBot = kind === "bot" ? key : null;
+    if (state.mode === "pano") panoGoTo(at, { face, faceBot });
+    else enterPano({ at, face, faceBot });
+  }
+
+  canvasEl.addEventListener("pointerdown", (e) => {
+    if (state.mode !== "pano" || state.tween) return;
+    pano.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    canvasEl.setPointerCapture?.(e.pointerId);
+    pano.touched = true;
+    pano.vyaw = 0;
+    pano.vpitch = 0;
+    pano.lookTo = null;
+    if (pano.pointers.size >= 2) {
+      const [a, b] = [...pano.pointers.values()];
+      pano.pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, fov: pano.fov };
+      pano.drag = null;
+    } else {
+      const now = performance.now();
+      pano.drag = {
+        x: e.clientX,
+        y: e.clientY,
+        lx: e.clientX,
+        ly: e.clientY,
+        lt: now,
+        t0: now,
+        moved: false,
+        button: e.button,
+        vy: 0,
+        vp: 0,
+      };
+    }
+  });
+  canvasEl.addEventListener("pointermove", (e) => {
+    if (state.mode !== "pano") return;
+    const pt = pano.pointers.get(e.pointerId);
+    if (!pt) return;
+    pt.x = e.clientX;
+    pt.y = e.clientY;
+    if (pano.pinch && pano.pointers.size >= 2) {
+      const [a, b] = [...pano.pointers.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      pano.fov = clampFov(pano.pinch.fov * (pano.pinch.dist / d));
+      return;
+    }
+    const d = pano.drag;
+    if (!d) return;
+    if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) {
+      d.moved = true;
+      canvasEl.style.cursor = "grabbing";
+      cursor.visible = false;
+    }
+    if (!d.moved) return;
+    const now = performance.now();
+    const next = dragLook(
+      { yaw: pano.yaw, pitch: pano.pitch, fov: camera.fov },
+      e.clientX - d.lx,
+      e.clientY - d.ly,
+      state.height,
+    );
+    const ms = Math.max(1, now - d.lt);
+    d.vy = d.vy * 0.5 + (normalizeYaw(next.yaw - pano.yaw) / ms) * 1000 * 0.5;
+    d.vp = d.vp * 0.5 + ((next.pitch - pano.pitch) / ms) * 1000 * 0.5;
+    pano.yaw = next.yaw;
+    pano.pitch = next.pitch;
+    d.lx = e.clientX;
+    d.ly = e.clientY;
+    d.lt = now;
+  });
+  const panoPointerUp = (e) => {
+    if (state.mode !== "pano" || !pano.pointers.delete(e.pointerId)) return;
+    if (pano.pinch) {
+      if (pano.pointers.size < 2) pano.pinch = null;
+      pano.drag = null;
+      return;
+    }
+    const d = pano.drag;
+    pano.drag = null;
+    canvasEl.style.cursor = "";
+    if (!d) return;
+    if (d.moved) {
+      if (!state.reduced && performance.now() - d.lt < 90) {
+        pano.vyaw = clamp(d.vy, -5, 5);
+        pano.vpitch = clamp(d.vp, -3, 3);
+      }
+      return;
+    }
+    if (e.type === "pointercancel" || d.button !== 0 || performance.now() - d.t0 > 650) return;
+    panoClick(e.clientX, e.clientY);
+  };
+  canvasEl.addEventListener("pointerup", panoPointerUp);
+  canvasEl.addEventListener("pointercancel", panoPointerUp);
+  canvasEl.addEventListener(
+    "wheel",
+    (e) => {
+      if (state.mode !== "pano") return;
+      e.preventDefault();
+      if (state.tween) return;
+      pano.touched = true;
+      pano.fov = zoomFov(pano.fov, e.deltaY < 0 ? 1.12 : 1 / 1.12);
+    },
+    { passive: false },
+  );
 
   // ------------------------------------------------------------------ labels
   const tmp = new THREE.Vector3();
@@ -4242,7 +5724,8 @@ export function createScene3D(opts) {
   function updateLabels(villages) {
     labels.begin();
     const camPos = camera.position;
-    if (villages.length > 1 && state.world) {
+    const street = state.mode === "pano";
+    if (villages.length > 1 && state.world && !street) {
       for (const isl of state.world.islands) {
         const v = villages.find((x) => x.id === isl.id);
         const p = project(new THREE.Vector3(isl.isl.cx, 7.5, isl.isl.z0 - 0.5));
@@ -4263,7 +5746,7 @@ export function createScene3D(opts) {
         );
       }
     }
-    if (commGroup.visible && founder.visible) {
+    if (commGroup.visible && founder.visible && !street) {
       const p = project(tmpA.copy(founder.position).setY(founder.position.y + 0.9));
       if (p) {
         labels.put(
@@ -4277,7 +5760,7 @@ export function createScene3D(opts) {
               span("l3d-title", "You"),
               span("l3d-sub", "Founder & CEO"),
             ]),
-          { priority: 0 },
+          { priority: 0, nudge: true },
         );
       }
     }
@@ -4286,7 +5769,7 @@ export function createScene3D(opts) {
       if (!bot) continue;
       const d = camPos.distanceTo(r.root.position);
       const selected = state.selectedBot === r.key || bot.selected;
-      if (!selected && d > 52) continue;
+      if (!selected && d > (street ? 24 : 52)) continue;
       const p = project(
         new THREE.Vector3(r.root.position.x, r.root.position.y + 1.65, r.root.position.z),
       );
@@ -4336,7 +5819,7 @@ export function createScene3D(opts) {
           if (!inst) continue;
           const d = camPos.distanceTo(inst.origin);
           const focus = b.focused || state.hover?.key === inst.key || state.pinned === inst.key;
-          if (!focus && d > 46) continue;
+          if (!focus && d > (street ? 20 : 46)) continue;
           const p = project(new THREE.Vector3(inst.origin.x, inst.top + 0.3, inst.origin.z));
           if (!p) continue;
           const lvl = Number(b.level) || 0;
@@ -4550,6 +6033,26 @@ export function createScene3D(opts) {
     );
   }
 
+  /** A fresh message makes the sender transmit from its palm and the receiver turn to listen. */
+  function cueComms(links, t) {
+    const seen = (comms.seen ??= new Set());
+    const live = new Set();
+    for (const l of links?.comms ?? []) {
+      live.add(l.id);
+      if (seen.has(l.id)) continue;
+      seen.add(l.id);
+      // Pairing links come and go with work assignments; only real messages get a gesture.
+      if (l.pairing || state.reduced || !(l.ageMs < 6000)) continue;
+      const from = state.robots.get(l.from);
+      const to = state.robots.get(l.to);
+      const sent = from ? startAction(from, "transmit", t) : null;
+      if (sent) sent.partner = l.to;
+      const heard = to ? startAction(to, "receive", t + 0.5) : null;
+      if (heard) heard.partner = l.from;
+    }
+    for (const id of seen) if (!live.has(id)) seen.delete(id);
+  }
+
   function updateComms(now, t) {
     if (now >= comms.next) {
       comms.next = now + 250;
@@ -4558,6 +6061,7 @@ export function createScene3D(opts) {
       } catch {
         comms.links = null;
       }
+      cueComms(comms.links, t);
     }
     const data = comms.links;
     commGroup.visible = Boolean(data) && Boolean(state.world);
@@ -4569,7 +6073,11 @@ export function createScene3D(opts) {
       founderCore.rotation.set(t * 0.4, t * 0.7, 0);
       founderRings[0].rotation.z = t * 0.9;
       founderRings[1].rotation.z = -t * 0.6;
-      founderBeam.material.opacity = 0.08 + 0.05 * (0.5 + 0.5 * Math.sin(t * 2.2));
+      const dx = camera.position.x - founder.position.x;
+      const dz = camera.position.z - founder.position.z;
+      const near = state.mode === "pano" ? 0 : clamp((Math.hypot(dx, dz) - 4) / 10, 0, 1);
+      founderBeam.visible = near > 0.01;
+      founderBeam.material.opacity = near * (0.08 + 0.05 * (0.5 + 0.5 * Math.sin(t * 2.2)));
     }
     // Reports-to lines
     const rp = reportGeo.attributes.position;
@@ -4661,6 +6169,13 @@ export function createScene3D(opts) {
     composer.setSize(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    particleScale();
+  }
+
+  /** Particle sprites size with the viewport height and the field of view. */
+  function particleScale() {
+    const pr = renderer.getPixelRatio();
+    const h = Math.max(1, state.height);
     const scale = (h * pr) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
     for (const p of Object.values(fx)) p.material.uniforms.scale.value = scale;
   }
@@ -4714,16 +6229,21 @@ export function createScene3D(opts) {
     if (first || (state.followPending && state.mode === "follow" && state.robots.size > 0)) {
       setCameraMode(state.mode, { instant: true });
     }
+    if (state.mode === "pano" && !panoProps.visible && !state.tween) enterPano({ instant: true });
     animateBuildings(villages, t, dt);
     updateComms(now, t);
     for (const p of Object.values(fx)) p.update(state.reduced ? 0 : dt);
     waterNormals.offset.set((t * 0.004) % 1, (t * 0.006) % 1);
     streamNormals.offset.x = (-t * 0.12) % 1;
     fallTex.offset.y = (t * 0.9) % 1;
-    updateCinematic(now);
-    stepFlight(now);
-    updateFollow(dt);
-    controls.update(dt);
+    if (state.tween) stepTween(now);
+    else if (state.mode === "pano") updatePano(now, dt);
+    else {
+      updateCinematic(now);
+      stepFlight(now);
+      updateFollow(dt);
+      controls.update(dt);
+    }
     sky.position.copy(camera.position);
     stars.position.copy(camera.position);
     updateHover();
@@ -4757,6 +6277,66 @@ export function createScene3D(opts) {
     },
     setCameraMode,
     getCameraMode: () => state.mode,
+    /** 360° view: look from in front of a robot ("bot") or a building ("building"). */
+    panoFrom,
+    /** 360° view: walk to a ground point {x, z} (the minimap uses this). */
+    panoGoTo: (p) => panoGoTo(p),
+    /** 360° view: step forward (1) or back (-1) along the street you face. */
+    panoStep,
+    /** 360° view: turn left (+) or right (-) by `delta` radians. */
+    panoTurn,
+    /** 360° view: tilt up (+) or down (-) by `delta` radians. */
+    panoTilt,
+    /** 360° view: face north, level the view, and reset the zoom. */
+    panoResetView() {
+      if (state.mode !== "pano") return;
+      pano.fov = PANO_FOV.initial;
+      lookTween(0, PANO_PITCH0, 600);
+    },
+    setPanoSpin(on) {
+      pano.spin = Boolean(on);
+      if (on) pano.touched = false;
+      emitPano(true);
+    },
+    /** Static map data for the 360° minimap (islands, bridges, buildings, streets). */
+    panoMap() {
+      const w = state.world;
+      if (!w?.pano) return null;
+      const b = state.placement.bounds;
+      return {
+        signature: state.signature,
+        bounds: { cx: b.cx, cz: b.cz, width: b.width, depth: b.depth },
+        islands: w.islands.map((wi) => ({
+          id: wi.id,
+          name: wi.name,
+          x0: wi.isl.x0,
+          z0: wi.isl.z0,
+          size: ISLAND_SIZE,
+          stream: { ...wi.stream },
+          bridgeX: wi.bridgeX ? { ...wi.bridgeX } : null,
+        })),
+        roads: state.placement.roads.map((r) => ({ ...r })),
+        buildings: [...w.buildings.values()]
+          .filter((x) => x.shape !== "bridge")
+          .map((x) => ({ key: x.key, name: x.name, x: x.origin.x, z: x.origin.z, r: x.radius })),
+        streets: [...w.panoGraph.values()].filter((n) => n.street).map((n) => ({ x: n.x, z: n.z })),
+      };
+    },
+    /**
+     * Play an emote on a robot (see EMOTES). "hop" is a jet hop on the spot. Returns false when the
+     * robot is unknown, busy beaming in, mid-trip (for hops), or motion is reduced.
+     */
+    emote(key, name) {
+      const r = state.robots.get(key);
+      if (!r || state.reduced || !EMOTES.includes(name)) return false;
+      if (name === "hop") {
+        if (r.trip) return false;
+        const p = r.root.position;
+        startTrip(r, { x: p.x, y: r.baseY ?? 0, z: p.z }, null, { hop: 3.2 });
+        return Boolean(r.trip);
+      }
+      return Boolean(startAction(r, name, state.animT));
+    },
     zoomBy,
     fit,
     rotate90,
@@ -4793,7 +6373,9 @@ export function createScene3D(opts) {
       controls.dispose();
       if (state.world) disposeTree(state.world.group);
       for (const r of state.robots.values()) disposeTree(r.root);
+      for (const r of state.leaving) disposeTree(r.root);
       disposeTree(commGroup);
+      disposeTree(panoProps);
       composer.dispose?.();
       renderer.dispose();
       labels.dispose();

@@ -4,6 +4,23 @@ Chronological record of work across both **Claude Code (`[claude-code]`)** and *
 
 ---
 
+## Merge: 360° View & UI Branch into `main` with Phase 1 (`[claude-code]`)
+- **What came together:** `claude/gallant-bohr-kysqvk` (360° view, robot animations, app shell UI/UX, Follow Bot fixes) and the Phase 1 control plane (`0d0f02c`).
+- **Header (`public/index.html`, `public/village.css`):** The Phase 1 burn pill sits in the new `.top-status` group, before the connection pill. The status group no longer wraps on desktop: while the burn pill shows, Night mode and Full screen drop their labels on laptop widths. The map help lives only in the help popover.
+- **Builder rows (`public/panel.mjs`):** Phase 1's alert chip, usage line, alert reason, waiting calls and Pause / Resume / Approve / Block / budget controls render inside the keyed rows. Their fields are part of each row's signature, so any change redraws the row. Progress rows also redraw when spend changes.
+- **Help (`public/village.mjs`):** Phase 1's heat-ring sentence moved into `RING_HELP`, appended to the map help. The rings themselves are still to be drawn (see `CONTINUATION.md`).
+- **Tests:** 24 files, 280 tests.
+
+---
+
+## Follow Camera Keeps Its Robot in Sight (`[claude-code]`)
+- **Follow Bot (`public/scene3d.mjs`):** A few times a second the follow camera checks its sight line to the robot. When a tree or building stays in the way, it swings round to a clear side, or rises to look down over the obstacle. It never does this while you drag, or for a moment after.
+- **Sight lines (`public/pano-model.mjs`):** New `sightClear` tests trees by footprint and height, so a raised camera can look over them. The 360° view uses it too.
+- **Readouts:** In Follow mode the zoom readout counts from the follow distance (100%) instead of the overview (it showed 1346%). The inspector and hover tooltip name the building (for example "Database") instead of its id ("vault").
+- **Tests:** `test/pano-model.test.ts` covers `sightClear` (19 files, 181 tests).
+
+---
+
 ## Phase 1 (part 1): Agent Control Plane Backend, Usage Proxy & Panel Controls (`[claude-code]`)
 - **Token & cost burn (`src/pricing.mjs`, `src/event-model.mjs`):**
   - New `Usage` event and optional `usage` / `owner` / `control` event fields.
@@ -27,6 +44,29 @@ Chronological record of work across both **Claude Code (`[claude-code]`)** and *
   - Pause / Resume / Approve / Block / budget-cap controls.
   - Wiring these into `public/village.mjs`, plus the 3D/2D heat rings and conflict beams, is next (see `CONTINUATION.md`).
 - **Tests:** 5 new suites (`pricing`, `guardrails`, `control`, `proxy`, `hook-guard`) plus additions to `install-hooks` and `render-model`. `23/23` suites and `251/251` tests pass.
+
+---
+
+## App Shell UI/UX Overhaul, 360° HUD & Inspector (`[claude-code]`)
+- **Full-window map (`public/index.html`, `public/village.css`):** The header holds the brand, the Village/Agents/Fleet tabs, a live status pill, Night mode and Full screen. The map fills the rest next to a scrolling side panel. On narrow screens the panel moves under the map, and phones get an icon-only header.
+- **On-map controls:** Camera buttons (now including **360° View**) at top left, the village picker at top right, a zoom stack and Rotate on the right, and **View options** (3D/2D, quality, agent links) and **Controls** (keys for the current view) popovers at bottom left. A short hint per camera mode fades after a few seconds.
+- **Inspector card (`renderInspector` in `public/village.mjs`):** Clicking a robot shows what it is doing, where and with which tool, with **360° from here**, **Follow**, **Zoom to** and emote buttons (Wave, Celebrate, Scan, Power up, Jet hop). Buildings show level, tasks and activity. It becomes a bottom sheet on phones.
+- **360° HUD (`public/pano-hud.mjs`):** Compass dial (click to face north), a card naming where you stand, a clickable minimap with the view wedge and robots coloured by status, plus Spin and Exit buttons. Keyboard: `W`/`S` walk, `A`/`D` turn, `Page Up`/`Page Down` tilt, `Home`/`N` north. `Esc` closes one layer at a time.
+- **Agents chart (`public/agents-view.mjs`):** Fit now stacks teams into rows when that shows them larger (`splitRows`, `layoutOrg` with a box, left-spine `orgEdgePath`), with `-`/Fit/`+` zoom. Links stop at card edges and packets travel under the cards.
+- **Polish:** Builder rows in the side panel are kept by key, so clicks are not lost when updates stream in, and their count shows in the section header. Night lighting is brighter with softer bloom, the founder beam fades near the camera, and the founder label slides clear of village labels. The 2D and Fleet canvases repaint after a GPU reset (`contextrestored`).
+- **Tests:** `test/agents.test.ts` covers row wrapping, spine routing, card-edge clipping and fit scale (19 files, 179 tests).
+
+---
+
+## `be7cc35` — 360° Street-Level View & Robot Animation Set (`[claude-code]`)
+- **360° view (`pano` camera mode):** Eye-level view you drag to look around, with momentum, pinch/wheel zoom and an optional slow spin. Street chevrons and click-to-walk follow the street graph around buildings and over bridges, never into the sea or the stream. Long trips jump between spots, with animated drop-in and rise-out between the overview and street level. **360° from here** picks a viewpoint nothing blocks.
+- **Pure helpers (`public/pano-model.mjs`, `test/pano-model.test.ts`):** Look maths, compass, view cone, minimap projection, walkable ground, street network and routing.
+- **Robot animations (`public/scene3d-model.mjs`, `public/scene3d.mjs`):** All original, generic android motion:
+  - Units beam in behind a scan ring that builds the body from the feet up, and beam out when removed.
+  - Short trips are strolls or runs along the streets; long trips are jet hops over the roofs with foot-thruster flames, take-off smoke and landing dust.
+  - One-shot actions: celebrate, power up, transmit/receive, wave and scan.
+  - Idle units turn their heads toward a nearby camera.
+  - Reduced motion snaps everything to its final state.
 
 ---
 

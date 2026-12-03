@@ -1,16 +1,17 @@
 # Session Handoff & Continuation (`CONTINUATION.md`)
 
 > Last synced across **Claude Code (`[claude-code]`)** and **Antigravity (`[antigravity]`)** sessions.
-> Last update: 2026-12-03 `[claude-code]`, part way through **Phase 1** of the AI Agent Control Plane upgrade.
+> Last update: 2026-12-03 `[claude-code]`, part way through **Phase 1** of the AI Agent Control Plane upgrade. The 360° view / UI branch (`claude/gallant-bohr-kysqvk`) is merged into `main`.
 
 ---
 
 ## 1. Current Repository State
 - **GitHub Repository:** `https://github.com/kalpeshattarde/ultronsworld.git` (`branch: main`)
 - **NPM Package Name:** `ultronsworld` (`bin`: `avw`, `ultronsworld`, version `0.1.0`)
-- **Tests:** `23` Vitest files, `251` tests passing; `npm run format:check` clean.
+- **Tests:** `24` Vitest files, `280` tests passing; `npm run format:check` clean.
 - **Latest Code State:**
-  - `feat(control): Phase 1 ...` (the commit after `2c8c779`): Phase 1 backend for the agent control plane, the panel and header UI pieces, and these handoff notes. Section 3 lists what is done and what is left.
+  - Merge of `claude/gallant-bohr-kysqvk` into `main`: 360° street-level view, robot animation set, app shell UI/UX overhaul and Follow Bot fixes (`be7cc35`, `273f0b3`, `5438887`), combined with Phase 1 below. See "Notes for whoever resumes" for what moved.
+  - `0d0f02c` `feat(control): Phase 1 ...`: Phase 1 backend for the agent control plane, the panel and header UI pieces, and these handoff notes. Section 3 lists what is done and what is left.
   - `2c8c779`: Documentation suite from the Claude Code and Antigravity sessions.
   - `248c8af`: Sculpted 3D Ultron Prime units, Follow Bot portrait angle, scrollable Agents org chart, updated `examples/village-preview.html`.
 
@@ -118,6 +119,15 @@ The goal is an **AI Agent Control Plane + 120-Person Team Village + Online Repo 
 - Count an agent's spend with either `avw proxy` or `hooks install --read-usage`, not both, or it is counted twice.
 - The proxy never rewrites request bodies. OpenAI streaming chat calls only report usage when the client sends `stream_options: { include_usage: true }`. Without it the response is still forwarded, but its tokens and cost are not counted.
 - On Windows, run Vitest from PowerShell. Under Git Bash the `D:` vs `d:` path casing loads Vitest twice and every suite fails.
+- **After the 360° / UI merge (affects Phase 1 steps 1 to 3):**
+  - The header was rebuilt: brand, tabs, then `.top-status` with `#burn`, `#conn`, `#updated`, `#reconnect`, Night mode and Full screen.
+    - Its status column never shrinks below one line; the brand title ellipsises instead.
+    - While `#burn` is showing, Night mode and Full screen drop their labels from 601 to 1599px, and the "Updated" time hides from 601 to 1299px (`:has(#burn:not([hidden]))` rules in `public/village.css`).
+    - On phones (`max-width: 600px`) the header turns icon-only, but the burn pill still pushes Full screen onto a second line. Give the `.burn` pill a compact form there.
+  - The map help now lives in the **Controls** popover and is written by `renderHelp()` from `HELP` in `public/village.mjs`. The heat-ring sentence is `RING_HELP` there; the 3D/2D heat rings themselves are still to do.
+  - Builder rows in `public/panel.mjs` are keyed (`keyedRows`) and rebuilt only when their signature changes. When you show a new per-row field, add it to that `sig`, or the row will not update.
+  - Clicking a robot opens the inspector card (`renderInspector()` in `public/village.mjs`). Spend and controls could go there too.
+  - `poseRobot` in `public/scene3d.mjs` now also plays one-shot actions, and robots beam in through a clipping plane (`spawn`). Keep a new heat ring out of the clipped materials, or fade it in with the spawn.
 - `test/hook.test.ts` "exits 0 quickly" has a 2s budget. It can fail on a cold first run with 23 parallel workers, so rerun it before assuming a regression. The hook itself takes about 175 ms with the server down.
 
 ---

@@ -22,7 +22,7 @@ Watch AI coding assistants (Claude Code, Antigravity, ChatGPT/Codex, Gemini, Cur
 | **3D Engine** | Three.js `^0.187.0` | Served locally from `/vendor/three/` (rewritten imports in `src/server.mjs`) |
 | **2D Fallback & Previews** | HTML5 Canvas 2D (`public/scene.mjs`, `examples/village-preview.html`) | Works with `?render=2d` or zero-server `file://` |
 | **HTTP & Realtime** | `node:http` + Server-Sent Events (`/stream`) | `127.0.0.1` only; max 10 SSE clients; no external network calls |
-| **Testing & Style** | Vitest `^5.1.2`, Prettier `^3.10.1` | 23 test files, 251 tests, Node-only test environment |
+| **Testing & Style** | Vitest `^5.1.2`, Prettier `^3.10.1` | 24 test files, 280 tests, Node-only test environment |
 
 ---
 

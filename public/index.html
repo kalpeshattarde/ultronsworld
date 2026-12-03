@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex" />
     <title>Agent Village</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
@@ -10,28 +10,48 @@
   </head>
   <body>
     <header class="top">
-      <div class="top-main">
-        <h1 id="project-title">Agent Village</h1>
-        <p id="project-subtitle" class="note">
-          Local 3D developer village. Never shipped to customers.
-        </p>
+      <div class="brand">
+        <img class="brand-mark" src="favicon.svg" alt="" width="30" height="30" />
+        <div class="brand-text">
+          <h1 id="project-title">Agent Village</h1>
+          <p id="project-subtitle" class="note">
+            Local 3D developer village. Never shipped to customers.
+          </p>
+        </div>
+      </div>
+      <div class="tab-bar" role="tablist" aria-label="View mode">
+        <button
+          id="tab-village"
+          class="tab"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          aria-controls="stage"
+        >
+          Village
+        </button>
+        <button
+          id="tab-agents"
+          class="tab"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="agents-stage"
+        >
+          Agents
+        </button>
+        <button
+          id="tab-fleet"
+          class="tab"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="fleet-stage"
+        >
+          Fleet
+        </button>
       </div>
       <div class="top-status">
-        <div class="tab-bar" role="tablist" aria-label="View mode">
-          <button id="tab-village" class="tab" type="button" role="tab" aria-selected="true">
-            Village
-          </button>
-          <button id="tab-agents" class="tab" type="button" role="tab" aria-selected="false">
-            Agents
-          </button>
-          <button id="tab-fleet" class="tab" type="button" role="tab" aria-selected="false">
-            Fleet
-          </button>
-        </div>
-        <button id="btn-theme" class="btn" type="button" aria-pressed="false">Night mode</button>
-        <button id="btn-fullscreen" class="btn" type="button" aria-pressed="false">
-          Full screen
-        </button>
         <p id="burn" class="pill burn" data-level="normal" hidden>
           <span class="burn-label">Burn</span>
           <span id="burn-total" class="burn-total">$0.00</span>
@@ -40,18 +60,38 @@
         <p id="conn" class="pill" role="status" aria-live="polite" data-mode="connecting">
           Connecting
         </p>
-        <p id="updated" class="muted"></p>
-        <button id="reconnect" class="btn" type="button">Reconnect</button>
+        <p id="updated" class="muted updated"></p>
+        <button id="reconnect" class="btn btn-sm" type="button" hidden>Reconnect</button>
+        <button
+          id="btn-theme"
+          class="btn btn-icon-text"
+          type="button"
+          aria-pressed="false"
+          title="Switch between day and night"
+        >
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="8" />
+            <path class="icon-fill" d="M12 4a8 8 0 0 1 0 16z" />
+          </svg>
+          <span id="btn-theme-label" class="btn-label">Night mode</span>
+        </button>
+        <button
+          id="btn-fullscreen"
+          class="btn btn-icon-text"
+          type="button"
+          aria-pressed="false"
+          title="Show only the map (F)"
+        >
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+          </svg>
+          <span class="btn-label">Full screen</span>
+        </button>
       </div>
     </header>
 
-    <div id="fs-hud" class="fs-hud" hidden>
+    <div id="fs-hud" class="fs-hud glass" role="toolbar" aria-label="Full screen controls" hidden>
       <button id="fs-view" class="btn btn-sm" type="button">Fleet</button>
-      <button id="fs-proj" class="btn btn-sm" type="button">Top-Down</button>
-      <button id="fs-rotate" class="btn btn-sm" type="button">Rotate 90</button>
-      <button id="fs-zoom-in" class="btn btn-sm" type="button" aria-label="Zoom in">+</button>
-      <button id="fs-zoom-out" class="btn btn-sm" type="button" aria-label="Zoom out">-</button>
-      <button id="fs-zoom-reset" class="btn btn-sm" type="button">Fit</button>
       <button id="fs-theme" class="btn btn-sm" type="button">Night mode</button>
       <button id="btn-exit-fs" class="btn btn-sm" type="button">Exit full screen</button>
     </div>
@@ -68,34 +108,75 @@
     <div id="boot-note" class="boot-note" hidden></div>
 
     <main class="app">
-      <section id="stage" class="stage" aria-label="Village map">
-        <div class="stage-bar" role="toolbar" aria-label="Camera and view controls">
-          <div class="seg-group" role="group" aria-label="Renderer">
-            <button id="render-3d" class="btn btn-sm" type="button" aria-pressed="true">
-              Realistic 3D
-            </button>
-            <button id="render-2d" class="btn btn-sm" type="button" aria-pressed="false">
-              Classic 2D
-            </button>
-          </div>
-          <div id="cam3d-group" class="seg-group" role="group" aria-label="3D camera view">
-            <button class="btn btn-sm" type="button" data-cam="orbit" aria-pressed="true">
+      <section id="stage" class="stage map-stage" aria-label="Village map">
+        <canvas
+          id="village"
+          class="village"
+          tabindex="0"
+          role="img"
+          aria-label="Village map. Scroll to zoom, drag to pan, R to rotate, F for full screen, arrows move between buildings."
+          hidden
+        ></canvas>
+        <div id="village3d" class="village3d"></div>
+
+        <div class="hud hud-tl" role="toolbar" aria-label="Camera views">
+          <div id="cam3d-group" class="seg-group glass cam-bar" role="group" aria-label="3D camera">
+            <button
+              class="btn btn-sm"
+              type="button"
+              data-cam="orbit"
+              aria-pressed="true"
+              title="Circle around the villages"
+            >
               Orbit
             </button>
-            <button class="btn btn-sm" type="button" data-cam="top" aria-pressed="false">
+            <button
+              class="btn btn-sm"
+              type="button"
+              data-cam="top"
+              aria-pressed="false"
+              title="Map view from above"
+            >
               Top-Down
             </button>
-            <button class="btn btn-sm" type="button" data-cam="street" aria-pressed="false">
+            <button
+              class="btn btn-sm"
+              type="button"
+              data-cam="street"
+              aria-pressed="false"
+              title="Low angle over the streets"
+            >
               Street
             </button>
-            <button class="btn btn-sm" type="button" data-cam="follow" aria-pressed="false">
+            <button
+              class="btn btn-sm cam-pano"
+              type="button"
+              data-cam="pano"
+              aria-pressed="false"
+              title="Stand in the street and look all around"
+            >
+              360° View
+            </button>
+            <button
+              class="btn btn-sm"
+              type="button"
+              data-cam="follow"
+              aria-pressed="false"
+              title="Chase the selected robot"
+            >
               Follow Bot
             </button>
-            <button class="btn btn-sm" type="button" data-cam="cinematic" aria-pressed="false">
+            <button
+              class="btn btn-sm"
+              type="button"
+              data-cam="cinematic"
+              aria-pressed="false"
+              title="Slow automatic tour (C)"
+            >
               Cinematic
             </button>
           </div>
-          <div id="view2d-group" class="seg-group" role="group" aria-label="Camera view" hidden>
+          <div id="view2d-group" class="seg-group glass" role="group" aria-label="Map view" hidden>
             <button id="view-iso" class="btn btn-sm" type="button" aria-pressed="true">
               3D Iso
             </button>
@@ -106,57 +187,217 @@
               Follow Bot
             </button>
           </div>
-          <div class="seg-group" role="group" aria-label="Rotation and zoom">
-            <button id="btn-rotate" class="btn btn-sm" type="button" title="Rotate 90 degrees (R)">
-              Rotate 0°
-            </button>
-            <button id="btn-zoom-out" class="btn btn-sm" type="button" aria-label="Zoom out">
-              -
-            </button>
-            <button
-              id="btn-zoom-reset"
-              class="btn btn-sm zoom-readout"
-              type="button"
-              title="Reset zoom and pan (0)"
-            >
-              100%
-            </button>
-            <button id="btn-zoom-in" class="btn btn-sm" type="button" aria-label="Zoom in">
-              +
-            </button>
-            <button
-              id="btn-quality"
-              class="btn btn-sm"
-              type="button"
-              title="High: bloom, soft shadows, 2x resolution. Low: faster on laptops."
-            >
-              Quality: High
-            </button>
-            <button id="btn-links" class="btn btn-sm" type="button" aria-pressed="true">
-              Agent links
-            </button>
-          </div>
+        </div>
+
+        <div class="hud hud-tr">
           <div
             id="village-bar"
-            class="seg-group"
+            class="seg-group glass"
             role="group"
             aria-label="Neighbour villages"
             hidden
           ></div>
-          <button id="btn-sample-neighbors" class="btn btn-sm" type="button" hidden>
+          <button id="btn-sample-neighbors" class="btn btn-sm glass" type="button" hidden>
             Preview neighbors
+          </button>
+          <section id="pano-card" class="pano-card glass" aria-label="Where you are" hidden>
+            <p class="pano-kicker">360° View</p>
+            <p id="pano-where" class="pano-where">Street level</p>
+            <p id="pano-sub" class="pano-sub"></p>
+            <button
+              id="pano-exit"
+              class="btn btn-sm"
+              type="button"
+              title="Back to the overview (Esc)"
+            >
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M10 8l-4 4 4 4M6 12h11M14 4h5v16h-5" />
+              </svg>
+              Exit 360°
+            </button>
+          </section>
+        </div>
+
+        <div class="hud hud-r" role="toolbar" aria-label="Zoom and rotation">
+          <button
+            id="pano-compass"
+            class="compass glass"
+            type="button"
+            title="Face north (Home)"
+            aria-label="Compass. Face north"
+            hidden
+          >
+            <svg viewBox="-20 -20 40 40" aria-hidden="true">
+              <circle class="compass-ring" r="18" />
+              <g id="pano-rose">
+                <path class="needle-n" d="M0 -15 L4.2 0 L-4.2 0 Z" />
+                <path class="needle-s" d="M0 15 L4.2 0 L-4.2 0 Z" />
+                <circle class="needle-hub" r="1.8" />
+              </g>
+            </svg>
+            <span id="pano-heading" class="compass-deg">N 0°</span>
+          </button>
+          <div class="zoom-stack glass" role="group" aria-label="Zoom">
+            <button
+              id="btn-zoom-in"
+              class="btn btn-icon"
+              type="button"
+              aria-label="Zoom in"
+              title="Zoom in (+)"
+            >
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
+            <button
+              id="btn-zoom-reset"
+              class="btn zoom-readout"
+              type="button"
+              title="Fit everything in view (0)"
+            >
+              100%
+            </button>
+            <button
+              id="btn-zoom-out"
+              class="btn btn-icon"
+              type="button"
+              aria-label="Zoom out"
+              title="Zoom out (-)"
+            >
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12h14" />
+              </svg>
+            </button>
+          </div>
+          <button
+            id="btn-rotate"
+            class="btn btn-icon glass"
+            type="button"
+            aria-label="Rotate 90 degrees"
+            title="Rotate 90 degrees (R)"
+          >
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" />
+              <path d="M19.5 4.5v5h-5" />
+            </svg>
+          </button>
+          <button
+            id="pano-spin"
+            class="btn btn-icon glass"
+            type="button"
+            aria-pressed="false"
+            aria-label="Slowly look around"
+            title="Slowly look around"
+            hidden
+          >
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <ellipse cx="12" cy="12" rx="9" ry="4.2" />
+              <path d="M15.5 5.6l3 2.3-3.2 1.9" />
+            </svg>
           </button>
         </div>
 
-        <canvas
-          id="village"
-          class="village"
-          tabindex="0"
-          role="img"
-          aria-label="3D Village map. Scroll to zoom, drag to pan, R to rotate, F for full screen, arrows move between buildings."
-          hidden
-        ></canvas>
-        <div id="village3d" class="village3d"></div>
+        <div class="hud hud-bl">
+          <canvas
+            id="pano-map"
+            class="pano-map glass"
+            width="220"
+            height="150"
+            role="img"
+            aria-label="Map of the villages. Click a spot to walk there."
+            hidden
+          ></canvas>
+          <div class="hud-row">
+            <button
+              id="btn-options"
+              class="btn btn-sm glass"
+              type="button"
+              aria-expanded="false"
+              aria-controls="options-pop"
+            >
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+                <circle cx="15" cy="7" r="2" />
+                <circle cx="9" cy="17" r="2" />
+              </svg>
+              <span class="btn-label">View options</span>
+            </button>
+            <button
+              id="btn-help"
+              class="btn btn-sm glass"
+              type="button"
+              aria-expanded="false"
+              aria-controls="help-pop"
+            >
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.7M12 17v.2" />
+              </svg>
+              <span class="btn-label">Controls</span>
+            </button>
+          </div>
+          <div id="options-pop" class="popover glass" role="group" aria-label="View options" hidden>
+            <p class="pop-title">Renderer</p>
+            <div class="seg-group" role="group" aria-label="Renderer">
+              <button id="render-3d" class="btn btn-sm" type="button" aria-pressed="true">
+                Realistic 3D
+              </button>
+              <button id="render-2d" class="btn btn-sm" type="button" aria-pressed="false">
+                Classic 2D
+              </button>
+            </div>
+            <p class="pop-title">Scene</p>
+            <div class="pop-row">
+              <button
+                id="btn-quality"
+                class="btn btn-sm"
+                type="button"
+                title="High: bloom, soft shadows, 2x resolution. Low: faster on laptops."
+              >
+                Quality: High
+              </button>
+              <button id="btn-links" class="btn btn-sm" type="button" aria-pressed="true">
+                Agent links
+              </button>
+            </div>
+          </div>
+          <div id="help-pop" class="popover glass" role="group" aria-label="Map controls" hidden>
+            <p class="pop-title">Mouse and touch</p>
+            <p id="map-help" class="map-help">
+              Drag to orbit, right-drag to pan, scroll or pinch to zoom, double-click to fly in,
+              click any robot or building to inspect.
+            </p>
+            <p class="pop-title">Keys</p>
+            <dl id="help-keys" class="keys"></dl>
+          </div>
+        </div>
+
+        <p id="hud-hint" class="hud-hint" aria-hidden="true" hidden></p>
+
+        <section id="inspector" class="inspector glass" aria-label="Selection details" hidden>
+          <div class="insp-head">
+            <div class="insp-titles">
+              <h2 id="insp-name" class="insp-name"></h2>
+              <p id="insp-sub" class="insp-sub"></p>
+            </div>
+            <span id="insp-chip" class="chip" hidden></span>
+            <button
+              id="insp-close"
+              class="btn btn-icon btn-ghost"
+              type="button"
+              aria-label="Close details"
+              title="Close (Esc)"
+            >
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          </div>
+          <dl id="insp-facts" class="insp-facts"></dl>
+          <div id="insp-actions" class="insp-actions"></div>
+          <div id="insp-emotes" class="insp-emotes" role="group" aria-label="Emotes" hidden></div>
+        </section>
+
         <div id="tip" class="tip" role="tooltip" hidden>
           <p id="tip-name" class="tip-name"></p>
           <p id="tip-about" class="tip-about"></p>
@@ -164,12 +405,6 @@
           <p id="tip-tasks"></p>
           <p id="tip-activity"></p>
         </div>
-        <p id="map-help" class="map-help">
-          Drag to orbit, right-drag to pan, scroll or pinch to zoom toward the cursor, double-click
-          to fly in, click any robot or building to inspect. Keys: V camera view, C cinematic, R
-          rotate, + / - zoom, 0 fit, F full screen. The ring under each robot shows its token burn:
-          teal while spending, amber when burning fast, flashing red for a loop or edit conflict.
-        </p>
       </section>
 
       <section
@@ -191,8 +426,25 @@
             <span class="chip tone-stop">Conflict</span>
             <span class="chip tone-ok">Done</span>
           </div>
+          <div class="seg-group" role="group" aria-label="Chart zoom">
+            <button id="agents-zoom-out" class="btn btn-sm" type="button" aria-label="Zoom out">
+              -
+            </button>
+            <button
+              id="agents-zoom-fit"
+              class="btn btn-sm zoom-readout"
+              type="button"
+              title="Fit the whole company in view"
+            >
+              Fit
+            </button>
+            <button id="agents-zoom-in" class="btn btn-sm" type="button" aria-label="Zoom in">
+              +
+            </button>
+          </div>
         </div>
         <div
+          id="agents-scroll"
           class="agents-scroll"
           tabindex="0"
           aria-label="Organisation chart, scroll to see all teams"
@@ -209,6 +461,14 @@
 
       <section id="fleet-stage" class="stage" aria-label="Fleet map" hidden>
         <div class="stage-bar" role="toolbar" aria-label="Fleet zoom controls">
+          <div class="fleet-legend" aria-label="Message kinds">
+            <span class="chip tone-run">Handoff</span>
+            <span class="chip tone-warn">Question</span>
+            <span class="chip tone-ag">Answer</span>
+            <span class="chip tone-stop">Blocker</span>
+            <span class="chip tone-ok">Done</span>
+            <span class="chip tone-muted">Note</span>
+          </div>
           <div class="seg-group" role="group" aria-label="Fleet zoom">
             <button id="fleet-zoom-out" class="btn btn-sm" type="button" aria-label="Zoom out">
               -
@@ -221,27 +481,21 @@
             </button>
           </div>
         </div>
-        <canvas
-          id="fleet-canvas"
-          class="village"
-          tabindex="0"
-          role="img"
-          aria-label="Fleet squad map. Scroll to zoom, drag to pan, arrow keys move between squad districts."
-        ></canvas>
-        <div id="fleet-tip" class="tip" role="tooltip" hidden>
-          <p id="fleet-tip-name" class="tip-name"></p>
-          <p id="fleet-tip-focus" class="tip-about"></p>
-          <p id="fleet-tip-members"></p>
-          <p id="fleet-tip-cov"></p>
-          <p id="fleet-tip-active"></p>
-        </div>
-        <div class="fleet-legend" aria-label="Message kinds">
-          <span class="chip tone-run">Handoff</span>
-          <span class="chip tone-warn">Question</span>
-          <span class="chip tone-ag">Answer</span>
-          <span class="chip tone-stop">Blocker</span>
-          <span class="chip tone-ok">Done</span>
-          <span class="chip tone-muted">Note</span>
+        <div class="fleet-wrap">
+          <canvas
+            id="fleet-canvas"
+            class="village"
+            tabindex="0"
+            role="img"
+            aria-label="Fleet squad map. Scroll to zoom, drag to pan, arrow keys move between squad districts."
+          ></canvas>
+          <div id="fleet-tip" class="tip" role="tooltip" hidden>
+            <p id="fleet-tip-name" class="tip-name"></p>
+            <p id="fleet-tip-focus" class="tip-about"></p>
+            <p id="fleet-tip-members"></p>
+            <p id="fleet-tip-cov"></p>
+            <p id="fleet-tip-active"></p>
+          </div>
         </div>
         <p class="map-help">
           Scroll to zoom, drag to pan, hover or tap a squad district to see focus, members, and
@@ -254,7 +508,8 @@
           Sample data. The village server is not running, so this is a made-up snapshot that walks.
         </p>
 
-        <div id="autostart-box" class="autostart-box" hidden>
+        <details id="autostart-box" class="autostart-box" hidden>
+          <summary>Start the village from your AI builder</summary>
           <p class="row-meta">
             Browsers cannot launch local Node processes directly. Copy a one-line auto-start command
             or paste a single/multi-project prompt into your AI builder (see PROMPTS.md):
@@ -269,10 +524,13 @@
             </button>
             <span id="copy-status" class="muted" role="status" aria-live="polite"></span>
           </div>
-        </div>
+        </details>
 
         <details id="sec-builders" open>
-          <summary><h2 class="sec-title">Builders (Ultron Units)</h2></summary>
+          <summary>
+            <h2 class="sec-title">Builders (Ultron Units)</h2>
+            <span id="count-builders" class="sec-count"></span>
+          </summary>
           <ul id="builders" class="list"></ul>
           <p id="builders-empty" class="muted" hidden>No builders seen yet.</p>
         </details>

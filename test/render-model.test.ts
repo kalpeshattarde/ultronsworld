@@ -245,6 +245,11 @@ describe("motion", () => {
     motion.update([{ id: "a", col: 5, row: 1 }], statuses, 100, false);
     expect(motion.frame("a", 100).walking).toBe(true);
     expect(motion.frame("a", 100 + WALK_MS / 2).col).toBeCloseTo(3, 9);
+    // The 3D village plans walks and jet hops from the destination and linear progress.
+    expect(motion.frame("a", 100 + WALK_MS / 4)).toMatchObject({
+      to: { col: 5, row: 1 },
+      progress: 0.25,
+    });
     expect(motion.frame("a", 100 + WALK_MS).walking).toBe(false);
     expect(motion.frame("a", 100 + WALK_MS).col).toBe(5);
 

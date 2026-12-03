@@ -49,22 +49,24 @@ ultronsworld/
 │
 ├── public/                      # Frontend browser assets served from localhost (ESM, no CDN)
 │   ├── agents-model.mjs         # Pure org chart (Founder -> Teams -> Agents -> Subagents) & comm links
-│   ├── agents-view.mjs          # Scrollable SVG org chart & packet animation controller
+│   ├── agents-view.mjs          # SVG org chart (wraps teams into rows to fit), zoom & packet animation
 │   ├── boot.js                  # Entry bootstrap loading `village.mjs`
 │   ├── favicon.svg              # Vector icon
 │   ├── fleet-model.mjs          # Pure squad district metrics, coverage bars & message runner state
 │   ├── fleet-scene.mjs          # Fleet canvas district renderer
 │   ├── fleet-squads.mjs         # Default squad layout helpers
-│   ├── index.html               # Accessible HTML shell (tabs, controls, burn pill & alert banner)
+│   ├── index.html               # Accessible HTML shell (tabs, map overlay controls, inspector, 360° HUD, burn pill & alert banner)
 │   ├── layout.mjs               # Isometric grid layout, neighborhood island placement & path routing
 │   ├── motion.mjs               # Smooth villager walking & interpolated animations
-│   ├── panel.mjs                # DOM side panel (`createElement`/`textContent` only): builders, agent controls, burn pill, alert banner
+│   ├── panel.mjs                # DOM side panel (`createElement`/`textContent` only): keyed builder rows, agent controls, burn pill, alert banner
+│   ├── pano-hud.mjs             # 360° view HUD: compass dial, place card & clickable minimap
+│   ├── pano-model.mjs           # Pure 360° maths: look/zoom, compass, minimap, walkable ground, routes
 │   ├── project-theme.mjs        # 10 project domain definitions, keywords, tool skins & feature shapes
 │   ├── render-model.mjs         # Pure topic/tool/status/level/sorting helpers + burn, heat, alert & control views
 │   ├── sample.mjs               # Offline `?sample=1` demo payload
 │   ├── scene.mjs                # Classic 2D Canvas renderer (`?render=2d`), Ultron bots, Day/Night & zoom
-│   ├── scene3d-model.mjs        # Pure 3D coordinates, footprints, camera presets & android pose helpers
-│   ├── scene3d.mjs              # Three.js WebGL 3D world, sculpted Ultron Prime mesh, bloom & links
+│   ├── scene3d-model.mjs        # Pure 3D coordinates, camera presets, android poses, trips & action clips
+│   ├── scene3d.mjs              # Three.js 3D world, Ultron Prime mesh, 360° view, robot animations & links
 │   ├── village.css              # Complete `hsl()` Day/Night/Fullscreen/Org-Chart responsive styling
 │   └── village.mjs              # Client state store, SSE listener, camera/keyboard/UI controller
 │
@@ -76,7 +78,7 @@ ultronsworld/
 │   ├── village-preview.html     # 100% self-contained single-file `file://` HTML preview
 │   └── village-preview.svg      # Day Mode 3D/Iso SVG preview used in root README
 │
-└── test/                        # Vitest suite (23 files, 251 tests)
+└── test/                        # Vitest suite (24 files, 280 tests)
     ├── agents.test.ts
     ├── board.test.ts
     ├── cli-serve.test.ts        # Full CLI end-to-end spawn & HTTP/hooks verification
@@ -91,6 +93,7 @@ ultronsworld/
     ├── install-hooks.test.ts
     ├── msg.test.ts
     ├── multi-project.test.ts    # Multi-project registry, combined server & port collision checks
+    ├── pano-model.test.ts       # 360° look maths, compass, minimap, walkable ground & street routing
     ├── preview.test.ts          # Validates `examples/village-preview.html` (`new Function()`) & SVGs
     ├── pricing.test.ts          # Model matching, cost estimates & price overrides
     ├── project-profile.test.ts
