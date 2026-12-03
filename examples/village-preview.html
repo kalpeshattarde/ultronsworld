@@ -727,15 +727,23 @@ body[data-fullscreen="true"] .village {
   color: var(--v-ink-2);
 }
 
-.agents-graph {
-  display: block;
-  width: 100%;
-  height: auto;
-  min-height: 300px;
-  max-height: 70vh;
+.agents-scroll {
+  overflow: auto;
+  max-height: 72vh;
   border: 1px solid var(--v-line);
   border-radius: 6px;
   background: var(--v-bg);
+}
+
+.agents-scroll:focus-visible {
+  outline: 3px solid var(--v-focus);
+  outline-offset: 2px;
+}
+
+.agents-graph {
+  display: block;
+  max-width: none;
+  margin: 0 auto;
 }
 
 .agents-comms {
@@ -993,7 +1001,7 @@ body[data-fullscreen="true"] .village {
       </section>
 
       <section id="agents-stage" class="stage" aria-label="Agent organisation and communication" hidden>
-        <p class="note">Company hierarchy and live agent-to-agent communication graph. Click any Ultron unit to fly to it in 3D.</p>
+        <p class="note">Company hierarchy and live agent-to-agent communication graph. Click any Ultron Prime unit to fly to it in 3D, or scroll to inspect wider fleets.</p>
         <div class="agents-legend" aria-label="Link colour legend">
           <span class="chip">Reports to</span>
           <span class="chip tone-run">Handoff</span>
@@ -1002,7 +1010,9 @@ body[data-fullscreen="true"] .village {
           <span class="chip tone-stop">Blocker</span>
           <span class="chip tone-ok">Done</span>
         </div>
-        <svg id="agents-graph" class="agents-graph" viewBox="0 0 920 520" role="img" aria-label="Agent org chart and communication graph"></svg>
+        <div class="agents-scroll" tabindex="0" aria-label="Organisation chart, scroll to see all teams">
+          <svg id="agents-graph" class="agents-graph" viewBox="0 0 920 520" role="img" aria-label="Agent org chart and communication graph"></svg>
+        </div>
         <details open>
           <summary><h2 class="sec-title">Recent communication</h2></summary>
           <ol id="agents-comms" class="list agents-comms"></ol>
@@ -3244,105 +3254,136 @@ function drawUltronRobot(ctx, P, p, v, now, reduced) {
     );
   }
 
-  // Tapered mechanical abdomen (segmented ribs)
+  // Tapered mechanical abdomen & segmented spine/rib plating
   poly(
     ctx,
     [
-      [x - 3.2, y - 12],
-      [x + 3.2, y - 12],
-      [x + 2.5, y - 7.5],
-      [x - 2.5, y - 7.5],
+      [x - 3.6, y - 12.2],
+      [x + 3.6, y - 12.2],
+      [x + 2.6, y - 7.4],
+      [x - 2.6, y - 7.4],
     ],
     p.metalDark,
     p.ink,
-    0.7,
+    0.75,
   );
-  line(ctx, [x - 2.5, y - 9.8], [x + 2.5, y - 9.8], p.metalHi, 0.7);
+  line(ctx, [x - 2.7, y - 10.2], [x + 2.7, y - 10.2], p.metalHi, 0.7);
+  line(ctx, [x - 2.4, y - 8.7], [x + 2.4, y - 8.7], p.metalHi, 0.65);
 
-  // Sculpted armored chest torso + raised shoulder pauldrons
+  // Sculpted Ultron Prime V-tapered chest core + angled layered pectoral plates
   poly(
     ctx,
     [
-      [x - 6.8, y - 19],
-      [x + 6.8, y - 19],
-      [x + 4.4, y - 11.5],
-      [x - 4.4, y - 11.5],
+      [x - 7.1, y - 19.3],
+      [x + 7.1, y - 19.3],
+      [x + 4.5, y - 11.4],
+      [x - 4.5, y - 11.4],
     ],
-    p.metal,
+    p.metalDark,
     p.ink,
     0.85,
   );
-  // Left & right sculpted shoulder pauldrons with provider accent trim
+  // Angled chrome left & right pectoral armor plates + clavicle collar ridge
   poly(
     ctx,
     [
-      [x - 8, y - 19.5],
-      [x - 4.5, y - 20.5],
-      [x - 4.5, y - 16],
-      [x - 7.5, y - 15.5],
+      [x - 6.6, y - 19.1],
+      [x - 1.1, y - 18.6],
+      [x - 1.5, y - 14.2],
+      [x - 4.8, y - 13.8],
     ],
-    p.metalHi,
+    p.metal,
     p.ink,
     0.7,
   );
   poly(
     ctx,
     [
-      [x + 4.5, y - 20.5],
-      [x + 8, y - 19.5],
-      [x + 7.5, y - 15.5],
-      [x + 4.5, y - 16],
+      [x + 6.6, y - 19.1],
+      [x + 1.1, y - 18.6],
+      [x + 1.5, y - 14.2],
+      [x + 4.8, y - 13.8],
     ],
-    p.metalHi,
+    p.metal,
     p.ink,
     0.7,
   );
+  line(ctx, [x - 5.8, y - 19.1], [x + 5.8, y - 19.1], p.metalHi, 0.9);
+  // Multi-tiered arched shoulder pauldrons with provider accent trim
+  poly(
+    ctx,
+    [
+      [x - 8.4, y - 19.6],
+      [x - 4.4, y - 20.9],
+      [x - 4.4, y - 16.0],
+      [x - 7.7, y - 15.2],
+    ],
+    p.metalHi,
+    p.ink,
+    0.75,
+  );
+  poly(
+    ctx,
+    [
+      [x + 4.4, y - 20.9],
+      [x + 8.4, y - 19.6],
+      [x + 7.7, y - 15.2],
+      [x + 4.4, y - 16.0],
+    ],
+    p.metalHi,
+    p.ink,
+    0.75,
+  );
+  line(ctx, [x - 7.8, y - 19.3], [x - 4.8, y - 20.2], accent, 1.0);
+  line(ctx, [x + 7.8, y - 19.3], [x + 4.8, y - 20.2], accent, 1.0);
 
-  // Glowing Ultron hexagonal V-core chest reactor
+  // Glowing crimson/ember Ultron chest reactor & horizontal rib seam vents
+  line(ctx, [x - 4.2, y - 13.0], [x - 2.0, y - 13.0], p.stop, 0.85);
+  line(ctx, [x + 2.0, y - 13.0], [x + 4.2, y - 13.0], p.stop, 0.85);
   poly(
     ctx,
     [
-      [x - 2.4, y - 17.4],
-      [x + 2.4, y - 17.4],
-      [x + 1.6, y - 14.2],
-      [x, y - 13.2],
-      [x - 1.6, y - 14.2],
+      [x - 2.3, y - 17.3],
+      [x + 2.3, y - 17.3],
+      [x + 1.5, y - 14.1],
+      [x, y - 13.0],
+      [x - 1.5, y - 14.1],
     ],
-    accent,
+    p.stop,
     p.ink,
     0.6,
   );
-  disc(ctx, x, y - 15.6, 1.3 * pulse, p.winLit);
+  disc(ctx, x, y - 15.5, 1.25 * pulse, p.winLit);
 
-  // Left arm (articulated elbow + gauntlet)
-  const leftElbow = [x - 7.6, y - 13.5 - stride * 0.4];
-  const leftHand = [x - 6.6, y - 9 - stride * 0.6];
+  // Left arm (articulated elbow + beveled chrome gauntlet)
+  const leftElbow = [x - 7.7, y - 13.5 - stride * 0.4];
+  const leftHand = [x - 6.7, y - 8.9 - stride * 0.6];
   line(ctx, [x - 6.5, y - 17.5], leftElbow, p.metalDark, 1.9);
-  line(ctx, leftElbow, leftHand, p.metalHi, 1.8);
+  line(ctx, leftElbow, leftHand, p.metalHi, 1.9);
   disc(ctx, leftElbow[0], leftElbow[1], 1.1, p.metal);
 
   // Right arm + working mechanic tool animation
-  const rightElbow = [x + 7.4, y - 14 + (workingAnim ? Math.sin(now / 135) * 1.3 : 0)];
+  const rightElbow = [x + 7.5, y - 14 + (workingAnim ? Math.sin(now / 135) * 1.3 : 0)];
   line(ctx, [x + 6.5, y - 17.5], rightElbow, p.metalDark, 1.9);
   disc(ctx, rightElbow[0], rightElbow[1], 1.1, p.metal);
   if (v.status === "working") {
-    line(ctx, rightElbow, [x + 8.5, y - 11.5], p.metalHi, 1.8);
+    line(ctx, rightElbow, [x + 8.5, y - 11.5], p.metalHi, 1.9);
     drawTopicTool(ctx, p, x, y, v.topic ?? topicForVillager(v), now, reduced, accent);
   } else {
-    line(ctx, rightElbow, [x + 6.8, y - 8.5], p.metalHi, 1.8);
+    line(ctx, rightElbow, [x + 6.8, y - 8.5], p.metalHi, 1.9);
     disc(ctx, x + 6.8, y - 8.2, 1.3, p.metalDark, p.ink, 0.5);
   }
 
-  // Iconic Ultron angular armored helmet with swept-back ear fins/horns
+  // Iconic Ultron Prime sculpted helmet: ear rotor pods, swept crests & jaw blade mandibles
   const hx = x;
   const hy = y - 24.5;
-  // Swept-back angular Ultron ear crests
+  // Swept-back upper angular Ultron crests
   poly(
     ctx,
     [
-      [hx - 3.6, hy - 1],
-      [hx - 6.8, hy - 6.2],
-      [hx - 4.4, hy - 4.2],
+      [hx - 3.6, hy - 1.2],
+      [hx - 6.8, hy - 6.0],
+      [hx - 4.4, hy - 4.1],
       [hx - 2.6, hy - 3.5],
     ],
     p.metalDark,
@@ -3352,53 +3393,95 @@ function drawUltronRobot(ctx, P, p, v, now, reduced) {
   poly(
     ctx,
     [
-      [hx + 3.6, hy - 1],
-      [hx + 6.8, hy - 6.2],
-      [hx + 4.4, hy - 4.2],
+      [hx + 3.6, hy - 1.2],
+      [hx + 6.8, hy - 6.0],
+      [hx + 4.4, hy - 4.1],
       [hx + 2.6, hy - 3.5],
     ],
     p.metalDark,
     p.ink,
     0.7,
   );
-  // Cranium shell
+  // Downward-curving cheek/jaw blade mandibles & circular ear rotor pods
   poly(
     ctx,
     [
-      [hx - 4.4, hy - 3.5],
-      [hx, hy - 5.8],
-      [hx + 4.4, hy - 3.5],
-      [hx + 3.8, hy + 2.8],
-      [hx, hy + 4.4],
-      [hx - 3.8, hy + 2.8],
+      [hx - 4.2, hy - 0.5],
+      [hx - 6.1, hy + 0.6],
+      [hx - 5.4, hy + 3.6],
+      [hx - 3.8, hy + 2.2],
+    ],
+    p.metalDark,
+    p.ink,
+    0.7,
+  );
+  poly(
+    ctx,
+    [
+      [hx + 4.2, hy - 0.5],
+      [hx + 6.1, hy + 0.6],
+      [hx + 5.4, hy + 3.6],
+      [hx + 3.8, hy + 2.2],
+    ],
+    p.metalDark,
+    p.ink,
+    0.7,
+  );
+  disc(ctx, hx - 4.6, hy - 0.8, 1.3, p.metalHi, p.ink, 0.65);
+  disc(ctx, hx + 4.6, hy - 0.8, 1.3, p.metalHi, p.ink, 0.65);
+  // Cranium shell + overhanging brow + chiseled jaw plate
+  poly(
+    ctx,
+    [
+      [hx - 4.4, hy - 3.6],
+      [hx, hy - 5.9],
+      [hx + 4.4, hy - 3.6],
+      [hx + 3.9, hy + 2.8],
+      [hx, hy + 4.6],
+      [hx - 3.9, hy + 2.8],
     ],
     p.metalHi,
     p.ink,
     0.85,
   );
-  // Dark recessed faceplate cavity
+  // Dark recessed orbital & mouth cavity
   poly(
     ctx,
     [
-      [hx - 3.1, hy - 2.2],
-      [hx + 3.1, hy - 2.2],
-      [hx + 2.6, hy + 2.6],
-      [hx, hy + 3.6],
-      [hx - 2.6, hy + 2.6],
+      [hx - 3.1, hy - 2.1],
+      [hx + 3.1, hy - 2.1],
+      [hx + 2.5, hy + 2.7],
+      [hx, hy + 3.5],
+      [hx - 2.5, hy + 2.7],
     ],
     p.dark,
     p.ink,
-    0.5,
+    0.55,
   );
-  // Slanted glowing Ultron eyes
-  line(ctx, [hx - 2.5, hy - 1.1], [hx - 0.7, hy - 0.5], accent, 1.5);
-  line(ctx, [hx + 2.5, hy - 1.1], [hx + 0.7, hy - 0.5], accent, 1.5);
-  disc(ctx, hx - 1.4, hy - 0.8, 0.7, p.winLit);
-  disc(ctx, hx + 1.4, hy - 0.8, 0.7, p.winLit);
-  // Jagged glowing Ultron mouth grille vents
-  for (const mx of [-1.4, 0, 1.4]) {
-    line(ctx, [hx + mx, hy + 1.0], [hx + mx, hy + 2.5], accent, 0.9);
+  // Overhanging furrowed metallic brow bridge
+  poly(
+    ctx,
+    [
+      [hx - 3.3, hy - 2.4],
+      [hx, hy - 1.5],
+      [hx + 3.3, hy - 2.4],
+      [hx + 2.7, hy - 3.3],
+      [hx - 2.7, hy - 3.3],
+    ],
+    p.metal,
+    p.ink,
+    0.65,
+  );
+  // Menacing inward-slanted glowing crimson-orange Ultron eyes
+  line(ctx, [hx - 2.5, hy - 1.2], [hx - 0.65, hy - 0.45], p.stop, 1.65);
+  line(ctx, [hx + 2.5, hy - 1.2], [hx + 0.65, hy - 0.45], p.stop, 1.65);
+  disc(ctx, hx - 1.4, hy - 0.8, 0.72, p.glow);
+  disc(ctx, hx + 1.4, hy - 0.8, 0.72, p.glow);
+  // Jagged crimson glowing Ultron mouth grille (4 vertical vents)
+  for (const mx of [-1.6, -0.55, 0.55, 1.6]) {
+    line(ctx, [hx + mx, hy + 0.9], [hx + mx, hy + 2.6], p.stop, 0.95);
   }
+  line(ctx, [hx - 1.7, hy + 3.3], [hx + 1.7, hy + 3.3], p.metalHi, 0.8);
 
   // Provider distinctive crest accent above helmet
   if (v.role === "antigravity" || v.role === "commit") {
@@ -4267,6 +4350,14 @@ function renderAgentsStage() {
   const width = Math.max(820, leafX + 20);
   const height = 18 + 3 * 116 + CARD_H + 34;
   svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+  svg.style.width = width + "px";
+  svg.style.height = height + "px";
+  const wrap = svg.parentElement;
+  const top = pos.get("founder");
+  if (wrap && top && !svg.dataset.centred && wrap.clientWidth > 0) {
+    wrap.scrollLeft = Math.max(0, top.x + CARD_W / 2 - wrap.clientWidth / 2);
+    svg.dataset.centred = "1";
+  }
   svg.replaceChildren();
 
   const edgeG = document.createElementNS(SVG_NS, "g");
@@ -4622,7 +4713,7 @@ $("btn-zoom-reset").addEventListener("click", () => { state.camera.viewMode = "i
 $("btn-links").addEventListener("click", () => { state.showLinks = !state.showLinks; syncToolbar(); });
 $("theme-select").addEventListener("change", (e) => setContextTheme(e.target.value));
 $("btn-theme").addEventListener("click", () => applyTheme(state.theme === "night" ? "day" : "night"));
-$("btn-multi").addEventListener("click", () => { state.multi = !state.multi; state.selectedBotKey = null; state.pinnedId = null; $("tip").hidden = true; frameVillage("all"); resize(); renderSidePanel(); syncToolbar(); if (state.view === "agents") renderAgentsStage(); });
+$("btn-multi").addEventListener("click", () => { state.multi = !state.multi; state.selectedBotKey = null; state.pinnedId = null; $("tip").hidden = true; delete $("agents-graph").dataset.centred; frameVillage("all"); resize(); renderSidePanel(); syncToolbar(); if (state.view === "agents") renderAgentsStage(); });
 $("btn-grow").addEventListener("click", growFeature);
 $("btn-step").addEventListener("click", () => { const prev = state.paused; state.paused = false; stepDummySimulation(); state.paused = prev; });
 $("btn-add-bot").addEventListener("click", spawnDummyBot);

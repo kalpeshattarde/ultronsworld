@@ -101,6 +101,16 @@ export function renderAgentsGraph(svg, listEl, org, links, { onSelect, now = Dat
     svg.dataset.sig = sig;
     const lay = layoutOrg(org, ext);
     svg.setAttribute("viewBox", `0 0 ${lay.width} ${lay.height}`);
+    // Native scale (readable cards); the wrapper scrolls when the company outgrows the panel.
+    svg.style.width = `${lay.width}px`;
+    svg.style.height = `${lay.height}px`;
+    const wrap = svg.parentElement;
+    const top = lay.pos.get("founder");
+    if (wrap && top && !svg.dataset.centred && wrap.clientWidth > 0) {
+      // Open with the founder (top of the company) in view.
+      wrap.scrollLeft = Math.max(0, top.x - wrap.clientWidth / 2);
+      svg.dataset.centred = "1";
+    }
     svg.replaceChildren();
     const defs = el("defs");
     for (const kind of Object.keys(KIND_LABEL)) {

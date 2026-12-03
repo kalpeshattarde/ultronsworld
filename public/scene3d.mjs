@@ -2291,41 +2291,45 @@ function scaffold(g, w, d, h) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Androids (original chrome battle-android design)
+// Ultron units (articulated titanium/chrome combat androids matching Ultron Prime silhouette)
 // ---------------------------------------------------------------------------------------------
 
-function buildAndroid(role) {
+function buildUltron(role) {
   const accent = accentFor(role);
   const m = {
     chrome: owned(
-      new THREE.MeshStandardMaterial({ color: 0xc8cdd5, metalness: 1, roughness: 0.17 }),
+      new THREE.MeshStandardMaterial({ color: 0xd3d8e0, metalness: 1, roughness: 0.14 }),
     ),
     gun: owned(
-      new THREE.MeshStandardMaterial({ color: 0x575e68, metalness: 0.95, roughness: 0.3 }),
+      new THREE.MeshStandardMaterial({ color: 0x4b525c, metalness: 0.94, roughness: 0.28 }),
     ),
     dark: owned(
-      new THREE.MeshStandardMaterial({ color: 0x141619, metalness: 0.7, roughness: 0.45 }),
+      new THREE.MeshStandardMaterial({ color: 0x15181c, metalness: 0.72, roughness: 0.44 }),
     ),
     seam: owned(
       new THREE.MeshStandardMaterial({
         color: 0x1a0000,
         emissive: EYE_RED,
-        emissiveIntensity: 2.2,
+        emissiveIntensity: 2.3,
       }),
     ),
     eye: owned(
-      new THREE.MeshStandardMaterial({ color: 0x1a0000, emissive: EYE_RED, emissiveIntensity: 4 }),
+      new THREE.MeshStandardMaterial({
+        color: 0x1a0000,
+        emissive: EYE_RED,
+        emissiveIntensity: 4.4,
+      }),
     ),
     core: owned(
-      new THREE.MeshStandardMaterial({ color: 0x050505, emissive: accent, emissiveIntensity: 3 }),
+      new THREE.MeshStandardMaterial({ color: 0x050505, emissive: accent, emissiveIntensity: 3.1 }),
     ),
     trim: owned(
       new THREE.MeshStandardMaterial({
         color: accent,
-        metalness: 0.6,
-        roughness: 0.3,
+        metalness: 0.65,
+        roughness: 0.28,
         emissive: accent,
-        emissiveIntensity: 0.45,
+        emissiveIntensity: 0.48,
       }),
     ),
   };
@@ -2335,26 +2339,37 @@ function buildAndroid(role) {
   hips.position.y = 0.66;
   root.add(hips);
   j.hips = hips;
-  box(hips, m.gun, 0, 0, 0, 0.21, 0.09, 0.13);
-  box(hips, m.seam, 0, 0.0, 0.066, 0.12, 0.012, 0.005);
+  // Sculpted pelvic harness & outer hip rotary discs
+  box(hips, m.gun, 0, 0, 0, 0.21, 0.085, 0.135);
+  box(hips, m.chrome, 0, -0.015, 0.055, 0.11, 0.095, 0.055, 0.18, 0, 0);
+  box(hips, m.seam, 0, 0.01, 0.072, 0.11, 0.012, 0.006);
   for (const s of [1, -1]) {
     const hip = new THREE.Group();
-    hip.position.set(s * 0.078, -0.03, 0);
+    hip.position.set(s * 0.08, -0.03, 0);
     hips.add(hip);
+    // Lateral Ultron hip rotor drum & dark socket
+    cyl(hip, m.chrome, s * 0.044, -0.02, 0, 0.044, 0.022, 16, 0, 0, Math.PI / 2);
     P(hip, G.sphere(12), m.dark, 0, 0, 0, 0.05, 0.05, 0.05);
-    P(hip, G.capsule(0.052, 0.18), m.chrome, 0, -0.15, 0);
-    box(hip, m.gun, 0, -0.14, 0.045, 0.07, 0.16, 0.03);
-    box(hip, m.seam, s * 0.047, -0.15, 0.012, 0.01, 0.13, 0.01);
+    // Layered quad armor thigh
+    P(hip, G.capsule(0.054, 0.18), m.gun, 0, -0.15, 0);
+    box(hip, m.chrome, s * 0.008, -0.145, 0.044, 0.078, 0.2, 0.038, -0.04, s * 0.14, 0);
+    box(hip, m.chrome, s * 0.038, -0.14, -0.028, 0.045, 0.19, 0.055, 0.05, 0, 0);
+    box(hip, m.seam, s * 0.048, -0.145, 0.014, 0.01, 0.14, 0.01);
     const knee = new THREE.Group();
     knee.position.y = -0.3;
     hip.add(knee);
-    P(knee, G.sphere(12), m.gun, 0, 0, 0.018, 0.05, 0.05, 0.058);
-    P(knee, G.capsule(0.046, 0.19), m.chrome, 0, -0.15, 0);
-    box(knee, m.gun, 0, -0.14, 0.04, 0.062, 0.18, 0.035, -0.08, 0, 0);
+    // Pointed armored Ultron knee guard & calf shin plate
+    P(knee, G.sphere(12), m.gun, 0, 0, 0.014, 0.048, 0.048, 0.052);
+    box(knee, m.chrome, 0, 0.012, 0.052, 0.068, 0.068, 0.032, -0.25, 0, 0);
+    P(knee, G.capsule(0.046, 0.19), m.gun, 0, -0.15, 0);
+    box(knee, m.chrome, 0, -0.14, 0.042, 0.066, 0.2, 0.038, -0.08, 0, 0);
+    box(knee, m.chrome, 0, -0.12, -0.045, 0.058, 0.16, 0.04, 0.14, 0, 0);
     box(knee, m.seam, s * 0.042, -0.16, 0.0, 0.008, 0.12, 0.008);
+    // Articulated metallic ankle & split robotic sabaton foot
     P(knee, G.sphere(10), m.dark, 0, -0.3, 0, 0.038, 0.038, 0.038);
-    box(knee, m.gun, 0, -0.318, 0.035, 0.085, 0.045, 0.175);
-    box(knee, m.chrome, 0, -0.302, 0.105, 0.078, 0.025, 0.05);
+    box(knee, m.gun, 0, -0.318, 0.032, 0.086, 0.044, 0.17);
+    box(knee, m.chrome, -0.022, -0.305, 0.095, 0.032, 0.026, 0.07, 0.12, 0, 0);
+    box(knee, m.chrome, 0.022, -0.305, 0.095, 0.032, 0.026, 0.07, 0.12, 0, 0);
     j[s > 0 ? "hipL" : "hipR"] = hip;
     j[s > 0 ? "kneeL" : "kneeR"] = knee;
   }
@@ -2362,67 +2377,102 @@ function buildAndroid(role) {
   spine.position.y = 0.05;
   hips.add(spine);
   j.spine = spine;
-  cyl(spine, m.seam, 0, 0.07, 0, 0.05, 0.13, 12);
-  for (const y of [0.02, 0.065, 0.11]) cyl(spine, m.gun, 0, y, 0, 0.085, 0.022, 16);
+  // Tapered mechanical waist with glowing furnace core & stacked chrome ab plates
+  cyl(spine, m.seam, 0, 0.075, 0, 0.052, 0.14, 14);
+  for (const y of [0.02, 0.06, 0.1, 0.135]) {
+    cyl(spine, m.gun, 0, y, 0, 0.076 + y * 0.12, 0.022, 16);
+    box(spine, m.chrome, 0, y, 0.068, 0.095 + y * 0.25, 0.02, 0.026);
+  }
   const chest = new THREE.Group();
   chest.position.y = 0.15;
   spine.add(chest);
+  // Broad V-tapered Ultron Prime ribcage & pectoral shell
   const shell = P(
     chest,
-    geo("chest", () => new THREE.CylinderGeometry(0.17, 0.12, 0.26, 6)),
-    m.chrome,
+    geo("chest", () => new THREE.CylinderGeometry(0.175, 0.115, 0.27, 6)),
+    m.gun,
     0,
     0.13,
     0,
+    1.05,
     1,
-    1,
-    0.66,
+    0.68,
   );
   shell.rotation.y = 0;
   for (const s of [1, -1]) {
-    box(chest, m.gun, s * 0.062, 0.18, 0.085, 0.1, 0.08, 0.03, -0.12, s * 0.28, 0);
-    box(chest, m.seam, s * 0.112, 0.12, 0.04, 0.009, 0.19, 0.009, 0, 0, s * 0.18);
+    // Arched sculpted pectoral & collarbone plates
+    box(chest, m.chrome, s * 0.088, 0.205, 0.062, 0.13, 0.085, 0.08, -0.18, s * 0.26, -s * 0.16);
+    box(chest, m.chrome, s * 0.12, 0.255, 0.01, 0.11, 0.042, 0.11, 0, 0, s * 0.22);
+    // Glowing Ultron ribbed chest vents flanking sternum
+    box(chest, m.seam, s * 0.108, 0.125, 0.05, 0.011, 0.18, 0.012, 0.08, 0, s * 0.22);
+    box(chest, m.seam, s * 0.072, 0.105, 0.088, 0.044, 0.012, 0.01, 0, s * 0.2, -s * 0.22);
+    // Rear shoulder blade armor plates
+    box(chest, m.chrome, s * 0.078, 0.17, -0.088, 0.11, 0.14, 0.045, 0.14, -s * 0.22, -s * 0.14);
   }
-  cyl(chest, m.core, 0, 0.13, 0.112, 0.034, 0.02, 16, Math.PI / 2, 0, 0);
-  P(chest, G.torus(0.044, 0.008, TAU, 20), m.gun, 0, 0.13, 0.112);
-  box(chest, m.gun, 0, 0.14, -0.09, 0.13, 0.17, 0.06);
-  for (const y of [0.09, 0.13, 0.17]) box(chest, m.dark, 0, y, -0.122, 0.09, 0.012, 0.005);
-  cyl(chest, m.dark, 0, 0.27, 0, 0.06, 0.04, 14);
+  // Central glowing chest reactor housing
+  cyl(chest, m.core, 0, 0.145, 0.114, 0.036, 0.022, 6, Math.PI / 2, 0, 0);
+  P(chest, G.torus(0.046, 0.009, TAU, 6), m.chrome, 0, 0.145, 0.114);
+  // Segmented dorsal spine vertebrae running up the back
+  box(chest, m.gun, 0, 0.135, -0.095, 0.11, 0.2, 0.055);
+  for (const y of [0.055, 0.095, 0.135, 0.175, 0.215]) {
+    box(chest, m.chrome, 0, y, -0.124, 0.046, 0.028, 0.028, -0.18, 0, 0);
+  }
+  cyl(chest, m.dark, 0, 0.275, 0, 0.062, 0.042, 14);
   const neck = new THREE.Group();
   neck.position.y = 0.29;
   chest.add(neck);
   j.neck = neck;
-  cyl(neck, m.dark, 0, 0.03, 0, 0.03, 0.06, 10);
+  cyl(neck, m.dark, 0, 0.032, 0, 0.032, 0.064, 10);
+  for (const s of [1, -1]) {
+    strut(
+      neck,
+      m.chrome,
+      new THREE.Vector3(s * 0.034, 0.0, 0.018),
+      new THREE.Vector3(s * 0.026, 0.06, 0.024),
+      0.008,
+    );
+  }
   const head = new THREE.Group();
   head.position.y = 0.06;
   neck.add(head);
   j.head = head;
-  P(head, G.sphere(24), m.chrome, 0, 0.09, 0, 0.082, 0.105, 0.095);
-  P(head, G.sphere(20), m.dark, 0, 0.06, 0.03, 0.068, 0.072, 0.07);
-  const visor = new THREE.Group();
-  visor.position.set(0, 0.098, 0);
-  visor.rotation.y = 1.0 - Math.PI / 2;
-  visor.scale.set(1.04, 1, 1.24);
-  head.add(visor);
-  const v = P(visor, G.torus(0.078, 0.011, 2.0, 24), m.eye, 0, 0, 0, 1, 1, 1, Math.PI / 2, 0, 0);
-  v.castShadow = false;
-  box(head, m.chrome, 0, 0.128, 0.072, 0.12, 0.02, 0.04, -0.32, 0, 0);
-  box(head, m.gun, 0, 0.183, -0.012, 0.014, 0.05, 0.17, 0.22, 0, 0);
-  box(head, m.dark, 0, 0.03, 0.046, 0.09, 0.04, 0.06);
-  box(head, m.chrome, 0, 0.018, 0.074, 0.07, 0.024, 0.04);
+  // Sculpted Ultron Prime titanium cranium + occipital rear plates + crown ridge
+  P(head, G.sphere(24), m.chrome, 0, 0.105, -0.006, 0.084, 0.1, 0.096);
+  P(head, G.sphere(20), m.gun, 0, 0.065, 0.026, 0.072, 0.075, 0.072);
+  box(head, m.gun, 0, 0.186, -0.014, 0.018, 0.044, 0.17, 0.18, 0, 0);
+  box(head, m.chrome, 0, 0.175, 0.01, 0.028, 0.026, 0.13, 0.12, 0, 0);
+  box(head, m.chrome, 0, 0.085, -0.082, 0.11, 0.095, 0.038, -0.2, 0, 0);
+  // Deep-set dark eye socket cavity
+  box(head, m.dark, 0, 0.095, 0.068, 0.112, 0.034, 0.03);
   for (const s of [1, -1]) {
-    cyl(head, m.gun, s * 0.083, 0.09, 0, 0.028, 0.03, 14, 0, 0, Math.PI / 2);
-    cyl(head, m.trim, s * 0.099, 0.09, 0, 0.018, 0.008, 14, 0, 0, Math.PI / 2);
-    box(head, m.seam, s * 0.05, 0.05, 0.073, 0.007, 0.045, 0.007);
+    // Scowling triangular Ultron brow ridges overhanging the eyes
+    box(head, m.chrome, s * 0.036, 0.121, 0.08, 0.068, 0.022, 0.038, -0.24, -s * 0.22, -s * 0.34);
+    // Iconic slanted glowing crimson-orange Ultron eyes
+    const eye = box(head, m.eye, s * 0.029, 0.096, 0.084, 0.03, 0.011, 0.014, 0.06, 0, -s * 0.34);
+    eye.castShadow = false;
+    // Sculpted high cheekbones framing the muzzle
+    box(head, m.chrome, s * 0.048, 0.064, 0.068, 0.046, 0.042, 0.038, 0.1, s * 0.3, s * 0.18);
+    // Signature Ultron Prime ear rotor pod + swept upper crest + downward-curving jaw mandible blade
+    cyl(head, m.gun, s * 0.084, 0.092, -0.004, 0.026, 0.026, 14, 0, 0, Math.PI / 2);
+    cyl(head, m.trim, s * 0.098, 0.092, -0.004, 0.015, 0.008, 12, 0, 0, Math.PI / 2);
+    box(head, m.chrome, s * 0.104, 0.122, -0.02, 0.017, 0.072, 0.036, -0.38, 0, -s * 0.28);
+    box(head, m.chrome, s * 0.1, 0.056, 0.016, 0.017, 0.096, 0.034, 0.26, 0, s * 0.32);
+    box(head, m.gun, s * 0.084, 0.014, 0.04, 0.014, 0.045, 0.024, 0.42, 0, s * 0.46);
   }
-  // Provider crest (distinguishes providers at a glance)
+  // Recessed dark jaw cavity with glowing red Ultron mouth grille vents & chiseled chin
+  box(head, m.dark, 0, 0.042, 0.06, 0.078, 0.046, 0.046);
+  for (const mx of [-0.022, -0.007, 0.007, 0.022]) {
+    box(head, m.seam, mx, 0.044, 0.084, 0.006, 0.034, 0.007);
+  }
+  box(head, m.chrome, 0, 0.014, 0.074, 0.064, 0.024, 0.042, 0.18, 0, 0);
+  // Subtle provider identifier crest above the crown
   if (role === "antigravity" || role === "commit") {
     const halo = P(
       head,
       G.torus(0.1, 0.008, TAU, 32),
       m.core,
       0,
-      0.25,
+      0.245,
       0,
       1,
       1,
@@ -2444,38 +2494,46 @@ function buildAndroid(role) {
       P(head, G.sphere(8), m.core, s * 0.07, 0.275, -0.02, 0.014, 0.014, 0.014);
     }
   } else if (role === "lead") {
-    P(head, G.prism(), m.trim, 0, 0.19, 0.03, 0.05, 0.06, 0.02);
+    P(head, G.prism(), m.trim, 0, 0.195, 0.035, 0.046, 0.056, 0.018);
   } else if (role === "chatgpt") {
-    cyl(head, m.trim, 0, 0.22, -0.03, 0.035, 0.008, 18, 0.3, 0, 0);
+    cyl(head, m.trim, 0, 0.22, -0.03, 0.032, 0.008, 18, 0.3, 0, 0);
   } else if (role === "gemini") {
-    P(head, G.ico(0), m.core, 0, 0.26, 0, 0.022, 0.035, 0.022);
+    P(head, G.ico(0), m.core, 0, 0.255, 0, 0.02, 0.032, 0.02);
   } else {
-    strut(head, m.gun, new THREE.Vector3(0, 0.19, -0.02), new THREE.Vector3(0, 0.29, -0.04), 0.006);
-    P(head, G.sphere(8), m.core, 0, 0.295, -0.04, 0.014, 0.014, 0.014);
+    strut(
+      head,
+      m.gun,
+      new THREE.Vector3(0, 0.19, -0.02),
+      new THREE.Vector3(0, 0.285, -0.04),
+      0.006,
+    );
+    P(head, G.sphere(8), m.core, 0, 0.29, -0.04, 0.013, 0.013, 0.013);
   }
   for (const s of [1, -1]) {
     const sh = new THREE.Group();
-    sh.position.set(s * 0.19, 0.2, 0);
+    sh.position.set(s * 0.2, 0.205, 0);
     chest.add(sh);
-    P(sh, G.sphere(16), m.chrome, s * 0.02, 0.025, 0, 0.092, 0.07, 0.085);
-    box(sh, m.trim, s * 0.055, 0.06, 0, 0.03, 0.02, 0.12);
-    P(sh, G.sphere(10), m.dark, 0, 0, 0, 0.05, 0.05, 0.05);
-    P(sh, G.capsule(0.04, 0.13), m.chrome, 0, -0.13, 0);
-    box(sh, m.gun, 0, -0.12, 0.035, 0.05, 0.1, 0.03);
-    box(sh, m.seam, s * 0.036, -0.13, 0, 0.007, 0.1, 0.007);
+    // Multi-layered arched Ultron Prime shoulder pauldrons
+    P(sh, G.sphere(16), m.chrome, s * 0.028, 0.032, 0, 0.098, 0.072, 0.09);
+    box(sh, m.chrome, s * 0.036, 0.068, 0, 0.088, 0.028, 0.125, 0, 0, -s * 0.26);
+    box(sh, m.trim, s * 0.06, 0.062, 0, 0.028, 0.018, 0.115);
+    P(sh, G.sphere(10), m.dark, 0, 0, 0, 0.052, 0.052, 0.052);
+    P(sh, G.capsule(0.04, 0.13), m.gun, 0, -0.13, 0);
+    box(sh, m.chrome, s * 0.015, -0.12, 0.03, 0.062, 0.12, 0.042);
+    box(sh, m.seam, s * 0.038, -0.13, 0, 0.008, 0.1, 0.008);
     const el = new THREE.Group();
     el.position.y = -0.26;
     sh.add(el);
     P(el, G.sphere(10), m.dark, 0, 0, 0, 0.042, 0.042, 0.042);
-    P(el, G.capsule(0.043, 0.12), m.chrome, 0, -0.12, 0);
-    box(el, m.gun, 0, -0.13, 0, 0.078, 0.11, 0.078, 0, 0.3, 0);
+    P(el, G.capsule(0.043, 0.12), m.gun, 0, -0.12, 0);
+    box(el, m.chrome, s * 0.012, -0.13, 0.01, 0.082, 0.13, 0.082, 0, 0.28, 0);
     const hand = new THREE.Group();
     hand.position.y = -0.24;
     el.add(hand);
     box(hand, m.gun, 0, -0.03, 0, 0.06, 0.065, 0.032);
     for (const fx of [-0.018, 0, 0.018])
-      box(hand, m.chrome, fx, -0.082, 0.006, 0.013, 0.05, 0.013, -0.35, 0, 0);
-    box(hand, m.chrome, -s * 0.032, -0.05, 0.014, 0.013, 0.04, 0.013, 0, 0, -s * 0.5);
+      box(hand, m.chrome, fx, -0.082, 0.006, 0.013, 0.052, 0.013, -0.35, 0, 0);
+    box(hand, m.chrome, -s * 0.032, -0.05, 0.014, 0.013, 0.042, 0.013, 0, 0, -s * 0.5);
     const mount = new THREE.Group();
     mount.position.set(0, -0.085, 0.02);
     hand.add(mount);
@@ -3648,7 +3706,7 @@ export function createScene3D(opts) {
             robotGroup.remove(r.root);
             disposeTree(r.root);
           }
-          r = buildAndroid(bot.role);
+          r = buildUltron(bot.role);
           r.role = bot.role;
           r.key = key;
           r.seed = seedOf(key);
@@ -3902,7 +3960,8 @@ export function createScene3D(opts) {
   function heroThetaForBot(key, fallback) {
     const r = state.robots.get(key);
     if (!r) return fallback;
-    // Frame from slightly to the side of the robot's outward vector from its building so walls never block it.
+    // Prefer a front three-quarter portrait angle so Ultron's visor/face, chest core, and tool show clearly.
+    if (Number.isFinite(r.yaw)) return r.yaw + 0.48;
     const vid = r.bot?._villageId ?? key.split(":")[0];
     const bKey = r.bot?.at ? `${vid}:${r.bot.at}` : null;
     const b =
@@ -3910,8 +3969,29 @@ export function createScene3D(opts) {
       [...(state.world?.buildings.values() ?? [])].find(
         (x) => x.villageId === vid && x.id === r.bot?.at,
       );
-    if (b) return Math.atan2(r.root.position.x - b.origin.x, r.root.position.z - b.origin.z) + 0.48;
-    return r.yaw + Math.PI + 0.45;
+    if (b) return Math.atan2(b.origin.x - r.root.position.x, b.origin.z - r.root.position.z) + 0.48;
+    return fallback;
+  }
+
+  /** First camera azimuth near `theta` with a clear line of sight (no tree/wall) to the robot. */
+  const sightRay = new THREE.Raycaster();
+  function clearThetaForBot(key, theta, radius, phi) {
+    const target = botWorld(key);
+    if (!target || !state.world) return theta;
+    // A freshly built world has no world matrices until the first render.
+    state.world.group.updateMatrixWorld(true);
+    const from = new THREE.Vector3();
+    const offsets = [0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, Math.PI];
+    for (const off of offsets) {
+      const s = new THREE.Spherical(radius, phi, theta + off);
+      from.setFromSpherical(s).add(target);
+      const dir = target.clone().sub(from);
+      const dist = dir.length();
+      sightRay.set(from, dir.normalize());
+      sightRay.far = dist - 0.45;
+      if (sightRay.intersectObject(state.world.group, true).length === 0) return theta + off;
+    }
+    return theta;
   }
 
   function setCameraMode(mode, { instant = false } = {}) {
@@ -3925,11 +4005,16 @@ export function createScene3D(opts) {
       state.selectedBot = key;
       const pos = key ? botWorld(key) : null;
       if (pos) {
+        state.followPending = false;
         const s = presetSpherical(preset);
+        // Three-quarter view: looks clearly over trees/walls at Ultron's face, torso core, and tool.
         s.radius = 5.4;
-        s.phi = 1.02;
-        s.theta = heroThetaForBot(key, s.theta);
+        s.phi = 0.88;
+        s.theta = clearThetaForBot(key, heroThetaForBot(key, s.theta), s.radius, s.phi);
         flyTo(pos, s, instant ? 0 : 1100, key);
+      } else {
+        state.followPending = true;
+        flyTo(preset.target, presetSpherical(preset), 0);
       }
     } else if (state.mode === "street") {
       const target = controls.target.clone();
@@ -3947,7 +4032,14 @@ export function createScene3D(opts) {
   function zoomBy(factor) {
     const s = currentSpherical();
     s.radius = clamp(s.radius / factor, controls.minDistance, controls.maxDistance);
-    flyTo(controls.target.clone(), s, 380);
+    const botTarget =
+      state.mode === "follow" && state.selectedBot ? botWorld(state.selectedBot) : null;
+    flyTo(
+      botTarget ?? controls.target.clone(),
+      s,
+      380,
+      state.mode === "follow" ? state.selectedBot : null,
+    );
   }
 
   function fit() {
@@ -3960,7 +4052,7 @@ export function createScene3D(opts) {
     state.azimuth = (state.azimuth + Math.PI / 2) % TAU;
     const s = currentSpherical();
     s.theta += Math.PI / 2;
-    flyTo(controls.target.clone(), s, 900);
+    flyTo(controls.target.clone(), s, 900, state.mode === "follow" ? state.selectedBot : null);
   }
 
   function focusVillage(id) {
@@ -3997,9 +4089,9 @@ export function createScene3D(opts) {
     const pos = botWorld(key);
     if (pos) {
       const s = currentSpherical();
-      s.radius = 5.2;
-      s.phi = 1.02;
-      s.theta = heroThetaForBot(key, s.theta);
+      s.radius = 5.4;
+      s.phi = 0.85;
+      s.theta = clearThetaForBot(key, heroThetaForBot(key, s.theta), s.radius, s.phi);
       flyTo(pos, s, 900, key);
     }
     emitCamera(true);
@@ -4011,7 +4103,7 @@ export function createScene3D(opts) {
     state.selectedBot = key;
     const pos = key ? botWorld(key) : null;
     if (!pos) return;
-    const k = state.reduced ? 1 : 1 - Math.exp(-dt * 5);
+    const k = state.reduced ? 1 : 1 - Math.exp(-dt * 10);
     const delta = pos.sub(controls.target).multiplyScalar(k);
     controls.target.add(delta);
     camera.position.add(delta);
@@ -4445,7 +4537,7 @@ export function createScene3D(opts) {
     }
     const r = state.robots.get(key);
     if (!r) return false;
-    out.set(r.root.position.x, r.root.position.y + (chest ? 0.95 : 1.35), r.root.position.z);
+    out.set(r.root.position.x, r.root.position.y + (chest ? 0.95 : 1.85), r.root.position.z);
     return true;
   }
 
@@ -4610,14 +4702,18 @@ export function createScene3D(opts) {
     }
     state.frameVillages = villages;
     const sig = worldSignature(villages);
+    let first = false;
     if (sig !== state.signature) {
-      const first = !state.world;
+      first = !state.world;
       state.signature = sig;
       buildWorld(villages);
-      if (first) setCameraMode(state.mode, { instant: true });
     }
     applyLighting();
     syncRobots(villages, dt, t);
+    // Initial framing (and deferred Follow Bot lock) waits for robots so Follow Bot locks onto a live unit.
+    if (first || (state.followPending && state.mode === "follow" && state.robots.size > 0)) {
+      setCameraMode(state.mode, { instant: true });
+    }
     animateBuildings(villages, t, dt);
     updateComms(now, t);
     for (const p of Object.values(fx)) p.update(state.reduced ? 0 : dt);
@@ -4643,6 +4739,8 @@ export function createScene3D(opts) {
     canvas: canvasEl,
     setTheme(theme) {
       state.theme = theme === "night" ? "night" : "day";
+      // No dusk fade on first load: start directly in the requested time of day.
+      if (!state.world) state.night = state.theme === "night" ? 1 : 0;
     },
     setQuality(q) {
       state.quality = q === "low" ? "low" : "high";

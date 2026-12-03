@@ -898,15 +898,23 @@ body[data-fullscreen="true"] .village3d {
   color: var(--v-ink-2);
 }
 
-.agents-graph {
-  display: block;
-  width: 100%;
-  height: auto;
-  min-height: 300px;
+.agents-scroll {
+  overflow: auto;
   max-height: 72vh;
   border: 1px solid var(--v-line);
   border-radius: 6px;
   background: var(--v-bg);
+}
+
+.agents-scroll:focus-visible {
+  outline: 3px solid var(--v-focus);
+  outline-offset: 2px;
+}
+
+.agents-graph {
+  display: block;
+  max-width: none;
+  margin: 0 auto;
 }
 
 .agents-comms {

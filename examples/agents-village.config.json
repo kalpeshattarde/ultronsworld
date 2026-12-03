@@ -100,5 +100,6 @@
     }
   ],
   "coverageDir": "fleet/coverage",
-  "messageLog": "fleet/messages.jsonl"
+  "messageLog": "fleet/messages.jsonl",
+  "growth": "auto"
 }
