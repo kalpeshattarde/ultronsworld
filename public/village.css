@@ -1089,7 +1089,10 @@ body[data-fullscreen="true"] .hud-tr {
   touch-action: none;
 }
 
-@media (max-width: 700px) {
+/* The camera bar and the village switcher need about 820px side by side. On laptops the side
+   panel leaves the map narrower than that up to about 1180px, so use the phone arrangement:
+   the switcher (and the 360° card) under the camera bar, zoom and compass at the bottom right. */
+@media (max-width: 1179px) {
   .hud-tl {
     right: 12px;
   }
@@ -1103,7 +1106,9 @@ body[data-fullscreen="true"] .hud-tr {
     bottom: 12px;
     transform: none;
   }
+}
 
+@media (max-width: 700px) {
   .hud-bl .btn-label {
     display: none;
   }

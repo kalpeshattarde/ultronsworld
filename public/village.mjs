@@ -687,6 +687,7 @@ function renderInspector() {
     model.camera.follow,
     emotes,
   ]);
+  if (els.inspector.hidden) fadeHint(); // the how-to line sits where the card opens
   els.inspector.hidden = false;
   if (sig === inspectorSig) return;
   inspectorSig = sig;

@@ -34,6 +34,7 @@ Key lessons and fixes recorded across **Claude Code (`[claude-code]`)** and **An
 - **CSP `default-src 'self'`:** Blocks inline `style="..."` attributes in HTML. Set sizes from JS through CSSOM (`el.style.width = ...`), which CSP allows.
 - **Zero-Server `examples/village-preview.html`:** Do NOT introduce ES module imports (`<script type="module">`) or external `<script src=...>`; `test/preview.test.ts` parses the inline `<script>` body with `new Function()` so double-clicking via `file://` always works.
 - **Multi-Agent Concurrency:** Running two coding sessions simultaneously against the same working tree can overwrite uncommitted edits in shared files (`public/scene3d.mjs`, `public/agents-view.mjs`, `README.md`). Use one active agent per working copy or isolate branches.
+- **Map Overlays Follow the Stage, Not the Viewport:** On desktop the side panel takes `clamp(300px, 26vw, 380px)`, so up to about 1180px the map is phone-narrow (624px wide at 960). The camera bar and the village switcher need about 820px side by side, so the phone arrangement (switcher and 360° card under the camera bar, zoom and compass at the bottom right) applies up to 1179px. The header's status column is `minmax(max-content, 1fr)`, so it never wraps; the brand title ellipsises instead.
 - **Bot Keys:** 3D and 2D robots are keyed `${villageId}:${villagerId}`, and villager ids already contain `:` (`lead:S`, `agent:<provider>:S`, `sub:S:<agent>`). Checking `key.includes(":")` cannot tell a raw id from a full key; match against the known keys instead.
 
 ---

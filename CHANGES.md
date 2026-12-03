@@ -4,6 +4,13 @@ Chronological record of work across both **Claude Code (`[claude-code]`)** and *
 
 ---
 
+## Map Overlays Fit Laptop Widths (`[claude-code]`)
+- **Map toolbar (`public/village.css`):** With neighbour villages, the camera bar and the village switcher overlapped from about 960 to 1180px wide, where the side panel leaves the map narrow. Up to 1179px the switcher and the 360° card now sit under the camera bar, and zoom and compass move to the bottom right, as on phones.
+- **Inspector (`public/village.mjs`):** Opening a robot's card fades the how-to hint, which used to sit on top of the card for a few seconds.
+- **Tests:** unchanged (24 files, 280 tests).
+
+---
+
 ## Merge: 360° View & UI Branch into `main` with Phase 1 (`[claude-code]`)
 - **What came together:** `claude/gallant-bohr-kysqvk` (360° view, robot animations, app shell UI/UX, Follow Bot fixes) and the Phase 1 control plane (`0d0f02c`).
 - **Header (`public/index.html`, `public/village.css`):** The Phase 1 burn pill sits in the new `.top-status` group, before the connection pill. The status group no longer wraps on desktop: while the burn pill shows, Night mode and Full screen drop their labels on laptop widths. The map help lives only in the help popover.
