@@ -1,5 +1,6 @@
 // Pure view helpers for the village page. No DOM and no network: tests import this directly.
 import { TILES, fanOffset, resolveBuildingId } from "./layout.mjs";
+import { themedToolLabel } from "./project-theme.mjs";
 
 const GATE_VIEW = Object.freeze({
   pass: Object.freeze({ label: "Pass", token: "ok", shape: "circle" }),
@@ -131,6 +132,23 @@ export function topicForVillager(v) {
     return "devops";
   if (/\b(doc|docs|archive|plan|guide|readme|research|write|writing)\b/.test(text)) return "writer";
   return "mechanic";
+}
+
+const TOPIC_TOOL_LABEL = Object.freeze({
+  mechanic: "Torque wrench & arc welder",
+  security: "Hex shield & laser scanner",
+  designer: "Holographic UI slate & stylus",
+  tester: "Oscilloscope & gauge rig",
+  ai: "Neural lattice projector",
+  devops: "Git crane & deploy beacon",
+  writer: "Blueprint codex & quill",
+});
+
+export function toolLabelForTopic(topic, themeId) {
+  if (themeId) return themedToolLabel(topic, themeId);
+  return Object.hasOwn(TOPIC_TOOL_LABEL, topic)
+    ? TOPIC_TOOL_LABEL[topic]
+    : TOPIC_TOOL_LABEL.mechanic;
 }
 
 export function formatAgo(iso, now = Date.now()) {

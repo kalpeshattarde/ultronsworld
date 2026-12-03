@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { compileCommandPattern, DEFAULT_GATES, loadConfigSafe } from "./config.mjs";
+import { findFreePort, findInstanceForProject, probeServer, projectKey } from "./instances.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CLI_PATH = path.resolve(HERE, "..", "bin", "avw.mjs");
@@ -237,10 +238,12 @@ async function main() {
       process.env.CLAUDE_PROJECT_DIR ||
       (typeof input?.cwd === "string" ? input.cwd : process.cwd());
     const cfg = await loadConfigSafe(root);
-    const port =
-      Number(process.env.AVW_PORT) || Number(process.env.RF_VILLAGE_PORT) || cfg.port || 4319;
+    const explicitPort = Number(process.env.AVW_PORT) || Number(process.env.RF_VILLAGE_PORT);
+    const discovered = explicitPort ? null : await findInstanceForProject(root);
+    let port = explicitPort || discovered?.port || cfg.port || 4319;
     const ev = sanitizeHookInput(input, root, cfg.gates);
     if (!ev) process.exit(0);
+    ev.project = projectKey(root);
     if (process.env.AVW_PROVIDER && !ev.provider) {
       ev.provider = process.env.AVW_PROVIDER.toLowerCase()
         .replace(/[^a-z0-9_-]/g, "")
@@ -249,6 +252,9 @@ async function main() {
     const delivered = await post(JSON.stringify(ev), port);
     const autostart = process.argv.includes("--autostart") || process.env.AVW_AUTOSTART === "1";
     if (!delivered && autostart && ev.event === "SessionStart") {
+      if (!explicitPort && (await probeServer(port, 300))) {
+        port = await findFreePort(port + 1);
+      }
       await tryAutostart(root, port);
     }
   } catch {

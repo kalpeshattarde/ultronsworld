@@ -1,11 +1,22 @@
 #!/usr/bin/env node
-// Agent Village CLI (`avw`). One entry point for serving the village, hooks, live emit, auto-start, and message board.
+// Agent Village CLI (`avw`). Supports single-project or combined neighbour-village servers,
+// separate per-project localhost auto-ports, hooks, live emit, instance listing, and message board.
 import { spawn } from "node:child_process";
 import { stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConfigOrThrow } from "../src/config.mjs";
 import { installHooks } from "../src/install-hooks.mjs";
+import {
+  findFreePort,
+  findInstanceForProject,
+  findInstanceForProjects,
+  isPortFree,
+  listLiveInstances,
+  probeServer,
+  projectKey,
+  stateMatchesExactProjects,
+} from "../src/instances.mjs";
 import { run as runMsg } from "../src/msg.mjs";
 import { createVillageServer } from "../src/server.mjs";
 
@@ -15,27 +26,34 @@ const NORMALIZED_SELF = SELF_PATH.split(path.sep).join("/");
 const HELP = `Agent Village (avw) — watch any project's AI builders locally.
 
 Usage:
-  avw serve  [--project <path>] [--demo] [--port <number>] [--background]
-  avw ensure [--project <path>] [--port <number>]
+  avw serve  [--project <path> ...] [--projects <p1,p2>] [--demo] [--port <number|auto>] [--background]
+  avw ensure [--project <path> ...] [--projects <p1,p2>] [--port <number|auto>]
+  avw list
   avw hooks  install|remove [--project <path>] [--autostart]
   avw emit   --project <path> --provider <name> --event <PreToolUse|...> [--tool <tool>] [--path <rel>]
   avw msg    send|inbox|thread [--project <path>] ...
-  avw prompt [--project <path>]
+  avw prompt [--project <path> ...] [--projects <p1,p2>] [--separate] [--npx]
   avw help
 
 Examples:
   avw serve --project ../my-app --demo
-  avw ensure --project ../my-app
+  avw serve --project ../api --project ../web --demo
+  avw ensure --project ../api --port auto
+  avw ensure --project ../api --project ../web
+  avw list
   avw hooks install --project ../my-app --autostart
   avw emit --project ../my-app --provider chatgpt --event PreToolUse --tool Edit --path src/app.ts
-  avw prompt --project ../my-app
+  avw prompt --project ../api --project ../web
 
 Options:
-  --project <path>   Watched project folder (default: current directory)
-  --demo             Loop a scripted demo session (never writes your message log)
-  --port <number>    Override port (default: config port, AVW_PORT, or 4319)
-  --background       Start serve detached in the background and exit
-  --autostart        With hooks install, start Agent Village automatically on SessionStart
+  --project <path>    Watched project folder; pass multiple times to combine neighbour villages
+  --projects <list>   Comma-separated project folders to combine as neighbour villages
+  --demo              Loop a scripted demo session (never writes your message log)
+  --port <num|auto>   Port number or "auto" to pick the next free localhost port (default: 4319)
+  --background        Start serve detached in the background and exit
+  --autostart         With hooks install, start Agent Village automatically on SessionStart
+  --separate          With prompt, generate separate per-project localhost prompts
+  --npx               With prompt, use "npx -y agents-virtual-world" instead of local file path
 `;
 
 function readFlag(argv, name) {
@@ -49,6 +67,22 @@ function readFlag(argv, name) {
     if (a.startsWith(`--${name}=`)) return a.slice(name.length + 3);
   }
   return undefined;
+}
+
+function readFlagAll(argv, name) {
+  const values = [];
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    if (a === `--${name}`) {
+      const val = argv[i + 1];
+      if (val === undefined) throw new Error(`--${name} needs a value.`);
+      values.push(val);
+      i += 1;
+    } else if (a.startsWith(`--${name}=`)) {
+      values.push(a.slice(name.length + 3));
+    }
+  }
+  return values;
 }
 
 async function assertProjectDir(projectArg) {
@@ -65,29 +99,48 @@ async function assertProjectDir(projectArg) {
   return dir;
 }
 
+async function resolveProjectDirs(argv) {
+  const rawList = [];
+  for (const p of readFlagAll(argv, "project")) rawList.push(p);
+  for (const csv of readFlagAll(argv, "projects")) {
+    for (const part of csv.split(",")) {
+      const trimmed = part.trim();
+      if (trimmed) rawList.push(trimmed);
+    }
+  }
+  if (rawList.length === 0) return [await assertProjectDir(undefined)];
+  const dirs = [];
+  const seen = new Set();
+  for (const item of rawList) {
+    const dir = await assertProjectDir(item);
+    const key = projectKey(dir);
+    if (!seen.has(key)) {
+      seen.add(key);
+      dirs.push(dir);
+    }
+  }
+  return dirs;
+}
+
 function parsePortOverride(argv) {
   const rawPort = readFlag(argv, "port") ?? process.env.AVW_PORT ?? process.env.RF_VILLAGE_PORT;
-  if (rawPort === undefined) return undefined;
+  if (rawPort === undefined) return { mode: "unset", port: undefined };
+  if (String(rawPort).toLowerCase() === "auto") return { mode: "auto", port: undefined };
   const p = Number(rawPort);
   if (!Number.isInteger(p) || p < 1 || p > 65535) {
-    throw new Error("--port must be a whole number from 1 to 65535.");
+    throw new Error('--port must be a whole number from 1 to 65535, or "auto".');
   }
-  return p;
+  return { mode: "fixed", port: p };
 }
 
 async function isServerAlive(port) {
-  try {
-    const res = await fetch(`http://127.0.0.1:${port}/state`, {
-      signal: AbortSignal.timeout(800),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
+  return Boolean(await probeServer(port, 800));
 }
 
-async function spawnBackgroundServe(projectRoot, port, demo = false) {
-  const args = [SELF_PATH, "serve", "--project", projectRoot, "--port", String(port)];
+async function spawnBackgroundServe(projectDirs, port, demo = false) {
+  const args = [SELF_PATH, "serve"];
+  for (const dir of projectDirs) args.push("--project", dir);
+  args.push("--port", String(port));
   if (demo) args.push("--demo");
   const child = spawn(process.execPath, args, {
     detached: true,
@@ -95,7 +148,7 @@ async function spawnBackgroundServe(projectRoot, port, demo = false) {
     windowsHide: true,
   });
   child.unref();
-  const deadline = Date.now() + 4000;
+  const deadline = Date.now() + 4500;
   while (Date.now() < deadline) {
     if (await isServerAlive(port)) return true;
     await new Promise((r) => setTimeout(r, 100));
@@ -103,22 +156,44 @@ async function spawnBackgroundServe(projectRoot, port, demo = false) {
   return false;
 }
 
+async function loadPrimaryAndExpand(projectDirs, fixedPort) {
+  const primaryConfig = await loadConfigOrThrow(projectDirs[0], { port: fixedPort });
+  if (projectDirs.length === 1 && primaryConfig.neighbors?.length) {
+    const expanded = [projectDirs[0]];
+    const seen = new Set([projectKey(projectDirs[0])]);
+    for (const n of primaryConfig.neighbors) {
+      const dir = await assertProjectDir(n.root);
+      const k = projectKey(dir);
+      if (!seen.has(k)) {
+        seen.add(k);
+        expanded.push(dir);
+      }
+    }
+    return { primaryConfig, dirs: expanded };
+  }
+  return { primaryConfig, dirs: projectDirs };
+}
+
 async function cmdServe(argv) {
   if (argv.includes("--help") || argv.includes("-h")) {
     console.log(HELP);
     return 0;
   }
-  const projectRoot = await assertProjectDir(readFlag(argv, "project"));
+  const rawDirs = await resolveProjectDirs(argv);
   const demo = argv.includes("--demo");
-  const portOverride = parsePortOverride(argv);
-  const config = await loadConfigOrThrow(projectRoot, { port: portOverride });
-  const targetPort = portOverride ?? config.port;
+  const portSpec = parsePortOverride(argv);
+  const { primaryConfig, dirs } = await loadPrimaryAndExpand(rawDirs, portSpec.port);
+
+  const targetPort =
+    portSpec.mode === "auto"
+      ? await findFreePort(primaryConfig.port || 4319)
+      : (portSpec.port ?? primaryConfig.port);
 
   if (argv.includes("--background")) {
-    const ok = await spawnBackgroundServe(projectRoot, targetPort, demo);
+    const ok = await spawnBackgroundServe(dirs, targetPort, demo);
     console.log(
       ok
-        ? `Agent Village (${config.projectName}) started in background on http://127.0.0.1:${targetPort}`
+        ? `Agent Village (${primaryConfig.projectName}) started in background on http://127.0.0.1:${targetPort}`
         : `Started background process for http://127.0.0.1:${targetPort} (warming up).`,
     );
     return 0;
@@ -126,9 +201,11 @@ async function cmdServe(argv) {
 
   const app = createVillageServer({
     port: targetPort,
-    projectRoot,
+    projectRoot: dirs[0],
+    projects: dirs.length > 1 ? dirs : undefined,
     demo,
-    config,
+    config: dirs.length === 1 ? primaryConfig : undefined,
+    register: true,
   });
 
   let actualPort;
@@ -136,14 +213,23 @@ async function cmdServe(argv) {
     actualPort = await app.listen();
   } catch (err) {
     console.error(
-      `Agent Village could not start on port ${targetPort}: ${err?.code ?? err}. Pass --port <number> or set AVW_PORT.`,
+      `Agent Village could not start on port ${targetPort}: ${err?.code ?? err}. Pass --port <number>, --port auto, or set AVW_PORT.`,
     );
     return 1;
   }
 
+  const label = app.getState().projectName;
   console.log(
-    `Agent Village (${config.projectName}) on http://127.0.0.1:${actualPort} (Ctrl+C to stop)${demo ? " [demo]" : ""}`,
+    `Agent Village (${label}) on http://127.0.0.1:${actualPort} (Ctrl+C to stop)${demo ? " [demo]" : ""}`,
   );
+  if (dirs.length > 1) {
+    console.log(
+      `Combined neighbour villages (${dirs.length}): ${app
+        .getVillages()
+        .map((v) => v.name)
+        .join(", ")}`,
+    );
+  }
 
   await new Promise((resolve) => {
     const shutdown = () => {
@@ -156,23 +242,69 @@ async function cmdServe(argv) {
 }
 
 async function cmdEnsure(argv) {
-  const projectRoot = await assertProjectDir(readFlag(argv, "project"));
-  const portOverride = parsePortOverride(argv);
-  const config = await loadConfigOrThrow(projectRoot, { port: portOverride });
-  const port = portOverride ?? config.port;
+  const rawDirs = await resolveProjectDirs(argv);
+  const portSpec = parsePortOverride(argv);
+  const { primaryConfig, dirs } = await loadPrimaryAndExpand(rawDirs, portSpec.port);
 
-  if (await isServerAlive(port)) {
-    console.log(
-      `Agent Village (${config.projectName}) is already running on http://127.0.0.1:${port}`,
-    );
-    return 0;
+  if (portSpec.mode !== "fixed") {
+    const existing = await findInstanceForProjects(dirs);
+    if (existing) {
+      console.log(
+        `Agent Village (${existing.state.projectName}) is already running on http://127.0.0.1:${existing.port}`,
+      );
+      return 0;
+    }
   }
-  const ok = await spawnBackgroundServe(projectRoot, port, argv.includes("--demo"));
+
+  const preferredPort = portSpec.port ?? primaryConfig.port ?? 4319;
+  const atPreferred = await probeServer(preferredPort, 600);
+  if (atPreferred) {
+    if (stateMatchesExactProjects(atPreferred, dirs)) {
+      console.log(
+        `Agent Village (${atPreferred.projectName}) is already running on http://127.0.0.1:${preferredPort}`,
+      );
+      return 0;
+    }
+    if (portSpec.mode === "fixed") {
+      console.error(
+        `Port ${preferredPort} is already serving a different Agent Village (${atPreferred.projectName ?? "unknown"}). Pass --port auto or another --port.`,
+      );
+      return 1;
+    }
+  }
+
+  let port = preferredPort;
+  if (portSpec.mode === "auto" || atPreferred || !(await isPortFree(preferredPort))) {
+    if (portSpec.mode === "fixed") {
+      console.error(`Port ${preferredPort} is already in use by another process.`);
+      return 1;
+    }
+    port = await findFreePort(preferredPort + 1);
+  }
+
+  const ok = await spawnBackgroundServe(dirs, port, argv.includes("--demo"));
   if (!ok) {
     console.error(`Could not confirm Agent Village started on http://127.0.0.1:${port}.`);
     return 1;
   }
-  console.log(`Agent Village (${config.projectName}) started on http://127.0.0.1:${port}`);
+  const title =
+    dirs.length > 1
+      ? `${primaryConfig.projectName} + ${dirs.length - 1} ${dirs.length === 2 ? "neighbor" : "neighbors"}`
+      : primaryConfig.projectName;
+  console.log(`Agent Village (${title}) started on http://127.0.0.1:${port}`);
+  return 0;
+}
+
+async function cmdList() {
+  const live = await listLiveInstances();
+  if (live.length === 0) {
+    console.log("No running Agent Village servers found.");
+    return 0;
+  }
+  for (const item of live) {
+    const names = (item.projects ?? []).map((p) => p.name).join(", ") || item.state.projectName;
+    console.log(`http://127.0.0.1:${item.port}  [${names}]`);
+  }
   return 0;
 }
 
@@ -215,9 +347,13 @@ async function cmdHooks(argv) {
 
 async function cmdEmit(argv) {
   const projectRoot = await assertProjectDir(readFlag(argv, "project"));
-  const portOverride = parsePortOverride(argv);
-  const config = await loadConfigOrThrow(projectRoot, { port: portOverride });
-  const port = portOverride ?? config.port;
+  const portSpec = parsePortOverride(argv);
+  const config = await loadConfigOrThrow(projectRoot, { port: portSpec.port });
+  let port = portSpec.port;
+  if (!port) {
+    const found = await findInstanceForProject(projectRoot);
+    port = found?.port ?? config.port;
+  }
   const provider = readFlag(argv, "provider") ?? "custom";
   const event = readFlag(argv, "event") ?? "PreToolUse";
   const session = readFlag(argv, "session") ?? `${provider}0001`;
@@ -229,6 +365,7 @@ async function cmdEmit(argv) {
   const payload = {
     v: 1,
     event,
+    project: projectKey(projectRoot),
     session: session.replace(/[^A-Za-z0-9]/g, "").slice(0, 12) || "agent0001",
     provider,
     ...(name ? { name } : {}),
@@ -250,19 +387,63 @@ async function cmdEmit(argv) {
 }
 
 async function cmdPrompt(argv) {
-  const projectRoot = await assertProjectDir(readFlag(argv, "project"));
-  const portOverride = parsePortOverride(argv);
-  const config = await loadConfigOrThrow(projectRoot, { port: portOverride });
-  const port = portOverride ?? config.port;
-  const projPath = projectRoot.split(path.sep).join("/");
-  console.log(`Auto-start prompt (paste into Claude Code, ChatGPT/Codex, Gemini, Cursor, or Antigravity):
+  const rawDirs = await resolveProjectDirs(argv);
+  const portSpec = parsePortOverride(argv);
+  const separate = argv.includes("--separate");
+  const useNpx = argv.includes("--npx");
+  const runner = useNpx ? "npx -y agents-virtual-world" : `node "${NORMALIZED_SELF}"`;
+  const { primaryConfig, dirs } = await loadPrimaryAndExpand(rawDirs, portSpec.port);
+  const basePort = portSpec.port ?? primaryConfig.port ?? 4319;
 
-Before starting work on ${config.projectName}, ensure Agent Village is running locally:
-1. Check http://127.0.0.1:${port}/state; if it is not responding, run in the background:
-   node "${NORMALIZED_SELF}" ensure --project "${projPath}" --port ${port}
+  if (dirs.length === 1) {
+    const projPath = dirs[0].split(path.sep).join("/");
+    console.log(`Auto-start prompt (paste into Claude Code, ChatGPT/Codex, Gemini, Cursor, or Antigravity):
+
+Before starting work on ${primaryConfig.projectName}, ensure Agent Village is running locally:
+1. Check http://127.0.0.1:${basePort}/state; if it is not responding, run in the background:
+   ${runner} ensure --project "${projPath}" --port ${portSpec.mode === "fixed" ? basePort : "auto"}
 2. As you edit files or run checks, send live status pings when helpful:
-   node "${NORMALIZED_SELF}" emit --project "${projPath}" --provider <your-tool-name> --event PreToolUse --tool Edit --path <relative-file>
-3. Keep http://127.0.0.1:${port} open in the browser to watch the live village.`);
+   ${runner} emit --project "${projPath}" --provider <your-tool-name> --event PreToolUse --tool Edit --path <relative-file>
+3. Keep http://127.0.0.1:${basePort} open in the browser to watch the live 3D village.`);
+    return 0;
+  }
+
+  const configs = await Promise.all(dirs.map((d) => loadConfigOrThrow(d)));
+  if (separate) {
+    const lines = [
+      `Multi-project separate localhost auto-start prompt (${dirs.length} independent villages):`,
+      "",
+      "Start a dedicated localhost Agent Village server for each project:",
+    ];
+    dirs.forEach((d, idx) => {
+      const p = d.split(path.sep).join("/");
+      const port = basePort + idx;
+      lines.push(
+        `- ${configs[idx].projectName} (http://127.0.0.1:${port}): ${runner} ensure --project "${p}" --port ${port}`,
+      );
+    });
+    lines.push("", "When editing files in a project, emit events to that project's folder:");
+    dirs.forEach((d, idx) => {
+      const p = d.split(path.sep).join("/");
+      const port = basePort + idx;
+      lines.push(
+        `- ${configs[idx].projectName}: ${runner} emit --project "${p}" --port ${port} --provider <your-tool-name> --event PreToolUse --tool Edit --path <relative-file>`,
+      );
+    });
+    console.log(lines.join("\n"));
+    return 0;
+  }
+
+  const projectFlags = dirs.map((d) => `--project "${d.split(path.sep).join("/")}"`).join(" ");
+  const names = configs.map((c) => c.projectName).join(", ");
+  console.log(`Combined neighbour-villages auto-start prompt (${names}):
+
+Before starting work across [${names}], ensure the combined Agent Village neighborhood is running locally:
+1. Check http://127.0.0.1:${basePort}/state; if down or missing projects, run:
+   ${runner} ensure ${projectFlags} --port ${basePort}
+2. Whenever you edit files or run checks in any project, emit events targeting that project folder:
+   ${runner} emit --project "<project-folder-path>" --port ${basePort} --provider <your-tool-name> --event PreToolUse --tool Edit --path <relative-file>
+3. Open http://127.0.0.1:${basePort} in the browser to watch all neighbour villages live in 3D.`);
   return 0;
 }
 
@@ -274,6 +455,7 @@ export async function main(argv = process.argv.slice(2)) {
   }
   if (cmd === "serve") return cmdServe(argv.slice(1));
   if (cmd === "ensure") return cmdEnsure(argv.slice(1));
+  if (cmd === "list") return cmdList();
   if (cmd === "hooks") return cmdHooks(argv.slice(1));
   if (cmd === "emit") return cmdEmit(argv.slice(1));
   if (cmd === "msg") return runMsg(argv.slice(1));

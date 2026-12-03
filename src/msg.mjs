@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConfigOrThrow } from "./config.mjs";
 import { MESSAGE_KINDS } from "./contract.mjs";
+import { findInstanceForProject, projectKey } from "./instances.mjs";
 import {
   appendToLog,
   filterMessages,
@@ -117,7 +118,7 @@ async function cmdSend(args, ctx) {
   const res = await viaServer(ctx.port, "/fleet/messages", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(checked.message),
+    body: JSON.stringify({ ...checked.message, project: ctx.projectKey }),
   });
   if (res) {
     if (res.status === 201) {
@@ -139,7 +140,8 @@ async function cmdSend(args, ctx) {
 }
 
 async function loadAll(ctx) {
-  const res = await viaServer(ctx.port, "/fleet/messages?limit=500");
+  const q = ctx.projectKey ? `&project=${encodeURIComponent(ctx.projectKey)}` : "";
+  const res = await viaServer(ctx.port, `/fleet/messages?limit=500${q}`);
   if (res?.ok) return await res.json();
   return readLog(ctx.root, { limit: 0, messageLog: ctx.config.messageLog });
 }
@@ -224,14 +226,28 @@ export async function run(argv, io = {}) {
     return 1;
   }
 
-  const rawPort = args.flags.port ?? env.AVW_PORT ?? env.RF_VILLAGE_PORT ?? config.port;
-  const port = Number(rawPort);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    err("port must be a whole number from 1 to 65535.");
-    return 1;
+  const rawPort = args.flags.port ?? env.AVW_PORT ?? env.RF_VILLAGE_PORT;
+  let port;
+  if (rawPort !== undefined && String(rawPort).toLowerCase() !== "auto") {
+    port = Number(rawPort);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      err("port must be a whole number from 1 to 65535.");
+      return 1;
+    }
+  } else {
+    const found = await findInstanceForProject(projectRoot);
+    port = found?.port ?? config.port;
   }
 
-  const ctx = { env, root: projectRoot, port, config, out, err };
+  const ctx = {
+    env,
+    root: projectRoot,
+    projectKey: projectKey(projectRoot),
+    port,
+    config,
+    out,
+    err,
+  };
   if (cmd === "send") return cmdSend(args, ctx);
   if (cmd === "inbox") return cmdInbox(args, ctx);
   if (cmd === "thread") return cmdThread(args, ctx);

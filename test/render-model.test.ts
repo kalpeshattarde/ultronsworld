@@ -2,12 +2,20 @@
 import { describe, expect, it } from "vitest";
 import { BUILDINGS, GATES, SAMPLE_STATE } from "../src/contract.mjs";
 import {
+  GRID_SIZE,
   TILES,
+  WORLD,
+  computeCameraView,
+  cssToWorld,
   fanOffset,
+  layoutNeighborhood,
   layoutTiles,
+  projectPoint,
   resolveBuildingId,
+  rotateGrid,
   routeCells,
   tileFor,
+  worldToCss,
 } from "../public/layout.mjs";
 import { createMotion, STATUS_ALPHA, WALK_MS } from "../public/motion.mjs";
 import {
@@ -21,10 +29,13 @@ import {
   sortLog,
   statusView,
   taskSummary,
+  toolLabelForTopic,
   topicForVillager,
   truncate,
   villagerTargets,
 } from "../public/render-model.mjs";
+import { buildingAt, villagerAt } from "../public/scene.mjs";
+import { renderPanel } from "../public/panel.mjs";
 
 const NOW = Date.parse("2026-12-02T16:40:00.000Z");
 
@@ -202,6 +213,9 @@ describe("formatAgo and small helpers", () => {
     expect(topicForVillager({ agentType: "prompt-engineer", at: "town_square" })).toBe("ai");
     expect(topicForVillager({ at: "gatehouse", activity: "Committing changes" })).toBe("devops");
     expect(topicForVillager({ at: "archive", activity: "Reading guide.md" })).toBe("writer");
+    expect(toolLabelForTopic("mechanic")).toMatch(/wrench/i);
+    expect(toolLabelForTopic("security")).toMatch(/shield/i);
+    expect(toolLabelForTopic("unknown-topic")).toMatch(/wrench/i);
   });
 
   it("sorts the log newest first and drops unreadable entries", () => {
@@ -232,5 +246,153 @@ describe("motion", () => {
 
     m2.update([{ id: "a", col: 5, row: 1 }], new Map([["a", "done"]]), 10, false);
     expect(m2.frame("a", 10 + 1500).alpha).toBeCloseTo(STATUS_ALPHA.done, 6);
+  });
+});
+
+describe("3D rotation, top-down projection, zoom camera, and neighbour layout", () => {
+  it("rotates grid symmetrically across 4 angles and projects top-down & iso", () => {
+    const r0 = rotateGrid(1, 2, 0, GRID_SIZE);
+    const r1 = rotateGrid(1, 2, 1, GRID_SIZE);
+    const r2 = rotateGrid(1, 2, 2, GRID_SIZE);
+    const r3 = rotateGrid(1, 2, 3, GRID_SIZE);
+    const r4 = rotateGrid(1, 2, 4, GRID_SIZE);
+    expect(r0).toEqual({ col: 1, row: 2 });
+    expect(r1).toEqual({ col: GRID_SIZE - 2, row: 1 });
+    expect(r2).toEqual({ col: GRID_SIZE - 1, row: GRID_SIZE - 2 });
+    expect(r3).toEqual({ col: 2, row: GRID_SIZE - 1 });
+    expect(r4).toEqual(r0);
+
+    const pTop = projectPoint(5.5, 5.5, 40, { projection: "top", angle: 0 });
+    expect(pTop.x).toBeCloseTo(0, 6);
+    expect(pTop.y).toBeLessThan(0);
+  });
+
+  it("round-trips worldToCss and cssToWorld with zoom & pan camera view", () => {
+    const view = computeCameraView(900, 650, WORLD, { zoom: 2.2, panX: 45, panY: -20 });
+    const pt = worldToCss(120, -40, view);
+    const back = cssToWorld(pt.x, pt.y, view);
+    expect(back.x).toBeCloseTo(120, 6);
+    expect(back.y).toBeCloseTo(-40, 6);
+  });
+
+  it("lays out neighbour islands without overlap and connects roads", () => {
+    const nh = layoutNeighborhood([{ id: "a" }, { id: "b" }, { id: "c" }]);
+    expect(nh.islands).toHaveLength(3);
+    expect(nh.roads.length).toBeGreaterThanOrEqual(2);
+    const origins = new Set(nh.islands.map((i) => `${i.originCol},${i.originRow}`));
+    expect(origins.size).toBe(3);
+  });
+
+  it("hit-tests buildings and Ultron robots in rotated & top-down coordinates", () => {
+    const opts = { angle: 1, projection: "top", originCol: 0, originRow: 0, span: GRID_SIZE };
+    const ws = projectPoint(TILES.workshop.col + 0.5, TILES.workshop.row + 0.5, 10, opts);
+    expect(buildingAt(ws.x, ws.y, [{ id: "workshop" }], TILES, opts)).toBe("workshop");
+
+    const bot = projectPoint(5.5, 5.5, 10, opts);
+    expect(villagerAt(bot.x, bot.y, [{ id: "bot1", col: 5.5, row: 5.5 }], opts)).toBe("bot1");
+
+    // Picks the closest Ultron robot when two stand close together
+    const bA = projectPoint(5.3, 5.3, 10, opts);
+    const bB = projectPoint(5.6, 5.6, 10, opts);
+    expect(
+      villagerAt(
+        bA.x,
+        bA.y,
+        [
+          { id: "far", col: 5.6, row: 5.6 },
+          { id: "near", col: 5.3, row: 5.3 },
+        ],
+        opts,
+      ),
+    ).toBe("near");
+    expect(
+      villagerAt(
+        bB.x,
+        bB.y,
+        [
+          { id: "near", col: 5.3, row: 5.3 },
+          { id: "far", col: 5.6, row: 5.6 },
+        ],
+        opts,
+      ),
+    ).toBe("far");
+  });
+
+  it("returns domain-adapted tool labels when a project theme is passed", () => {
+    expect(toolLabelForTopic("mechanic")).toContain("Torque");
+    expect(toolLabelForTopic("designer", "video")).toContain("timeline");
+    expect(toolLabelForTopic("mechanic", "email")).not.toBe("");
+  });
+
+  it("renders builder SVG tool icons cleanly without innerHTML", () => {
+    const ids = new Map();
+    const makeNode = (tag, ns) => {
+      const n = {
+        tagName: tag,
+        ns,
+        attrs: {},
+        children: [],
+        className: "",
+        textContent: "",
+        hidden: false,
+        setAttribute(k, v) {
+          this.attrs[k] = String(v);
+        },
+        addEventListener() {},
+        append(...args) {
+          this.children.push(...args);
+        },
+        replaceChildren(...args) {
+          this.children = [...args];
+        },
+      };
+      return n;
+    };
+    const fakeDoc = {
+      createElement: (t) => makeNode(t, "html"),
+      createElementNS: (ns, t) => makeNode(t, ns),
+      getElementById(id) {
+        if (!ids.has(id)) ids.set(id, makeNode("div", "html"));
+        return ids.get(id);
+      },
+    };
+    const prevDoc = globalThis.document;
+    globalThis.document = fakeDoc;
+    try {
+      renderPanel(fakeDoc, {
+        theme: { id: "video" },
+        buildings: [
+          {
+            id: "market_hall",
+            name: "Web App",
+            about: "UI",
+            tasks: { done: 1, review: 0, inProgress: 0, todo: 0 },
+          },
+        ],
+        villagers: [
+          {
+            id: "sub:1:u1",
+            name: "ui-designer",
+            role: "subagent",
+            agentType: "ui-designer",
+            at: "market_hall",
+            status: "working",
+            activity: "Editing timeline.ts",
+            lastSeenAt: new Date(NOW).toISOString(),
+          },
+        ],
+        gates: {},
+        git: { recent: [] },
+        log: [],
+      });
+      const builders = ids.get("builders");
+      const meta = builders.children[0].children[1];
+      const svg = meta.children.find((c) => c?.tagName === "svg");
+      expect(svg).toBeTruthy();
+      expect(svg.ns).toBe("http://www.w3.org/2000/svg");
+      expect(meta.children.some((c) => c?.textContent?.includes("timeline"))).toBe(true);
+    } finally {
+      globalThis.document = prevDoc;
+    }
   });
 });

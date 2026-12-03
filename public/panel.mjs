@@ -16,16 +16,76 @@ import {
   statusView,
   taskSummary,
   taskTotal,
+  toolLabelForTopic,
+  topicForVillager,
   truncate,
 } from "./render-model.mjs";
 
 const LOG_LIMIT = 50;
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+const TOOL_PATHS = Object.freeze({
+  mechanic: [
+    [
+      "path",
+      {
+        d: "M10.5 2.5a3.5 3.5 0 0 0-3.3 4.7L3.1 11.3a1.4 1.4 0 1 0 2 2l4.1-4.1a3.5 3.5 0 0 0 4.6-4.7l-1.9 1.9-1.7-1.7 1.9-1.9c-.5-.2-1-.3-1.6-.3z",
+      },
+    ],
+  ],
+  security: [
+    ["path", { d: "M8 1.5 13 3.6v4c0 3.3-2.1 5.8-5 6.9-2.9-1.1-5-3.6-5-6.9v-4L8 1.5z" }],
+    ["path", { d: "M6 8l1.5 1.5L10.5 6.5" }],
+  ],
+  designer: [
+    ["path", { d: "M11.8 2.2a1.4 1.4 0 0 1 2 2L6 12l-3.2.8.8-3.2z" }],
+    ["line", { x1: "9.8", y1: "4.2", x2: "11.8", y2: "6.2" }],
+  ],
+  tester: [["polyline", { points: "1.5,8.5 4.5,8.5 6.3,4 9.5,12 11.3,8.5 14.5,8.5" }]],
+  ai: [
+    ["circle", { cx: "8", cy: "3", r: "1.5" }],
+    ["circle", { cx: "3.5", cy: "11.5", r: "1.5" }],
+    ["circle", { cx: "12.5", cy: "11.5", r: "1.5" }],
+    ["line", { x1: "8", y1: "4.5", x2: "4.3", y2: "10.2" }],
+    ["line", { x1: "8", y1: "4.5", x2: "11.7", y2: "10.2" }],
+    ["line", { x1: "5", y1: "11.5", x2: "11", y2: "11.5" }],
+  ],
+  devops: [
+    ["circle", { cx: "4", cy: "4", r: "1.5" }],
+    ["circle", { cx: "12", cy: "8", r: "1.5" }],
+    ["circle", { cx: "4", cy: "12", r: "1.5" }],
+    ["path", { d: "M5.5 4H9a2 2 0 0 1 2 2v.5M5.5 12H9a2 2 0 0 0 2-2v-.5" }],
+  ],
+  writer: [
+    ["path", { d: "M3 2.5h7l3 3v8H3z" }],
+    ["line", { x1: "5.5", y1: "7", x2: "10.5", y2: "7" }],
+    ["line", { x1: "5.5", y1: "10", x2: "9", y2: "10" }],
+  ],
+});
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
+}
+
+function toolIcon(doc, topic) {
+  if (typeof doc.createElementNS !== "function") return null;
+  const svg = doc.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("class", "tool-icon");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("width", "14");
+  svg.setAttribute("height", "14");
+  svg.setAttribute("aria-hidden", "true");
+  const shapes = Object.hasOwn(TOOL_PATHS, topic) ? TOOL_PATHS[topic] : TOOL_PATHS.mechanic;
+  for (const [tag, attrs] of shapes) {
+    const node = doc.createElementNS(SVG_NS, tag);
+    for (const [k, val] of Object.entries(attrs)) node.setAttribute(k, val);
+    svg.append(node);
+  }
+  return svg;
 }
 
 function chip(token, text) {
@@ -36,7 +96,7 @@ function byId(root, id) {
   return root.getElementById(id);
 }
 
-function renderBuilders(doc, state, now) {
+function renderBuilders(doc, state, now, onSelectBuilder) {
   const list = byId(doc, "builders");
   const empty = byId(doc, "builders-empty");
   const buildings = new Map((state.buildings ?? []).map((b) => [b.id, b]));
@@ -45,18 +105,40 @@ function renderBuilders(doc, state, now) {
   empty.hidden = villagers.length > 0;
   for (const v of villagers) {
     const status = statusView(v.status);
-    const item = el("li", "row");
+    const item = el("li", onSelectBuilder ? "row row-btn" : "row");
     const head = el("div", "row-head");
     head.append(el("span", "row-name", truncate(v.name, 48)), chip(status.token, status.label));
-    const where = buildings.get(v.at)?.name ?? v.at;
+    const where = v._villageName
+      ? `${v._villageName} / ${v._buildingName ?? buildings.get(v.at)?.name ?? v.at}`
+      : (buildings.get(v.at)?.name ?? v.at);
     const role = providerRoleLabel(v);
-    const meta = el(
-      "p",
-      "row-meta",
-      `${role} · at ${truncate(where, 40)} · seen ${formatAgo(v.lastSeenAt, now)}`,
-    );
+    const topic = topicForVillager(v);
+    const tool = toolLabelForTopic(topic, v._villageTheme ?? state.theme?.id);
+    const meta = el("p", "row-meta row-tool-meta");
+    const icon = toolIcon(doc, topic);
+    const toolSpan = el("span", "row-tool", tool);
+    if (icon)
+      meta.append(
+        el("span", "", `${role} · `),
+        icon,
+        toolSpan,
+        el("span", "", ` · at ${truncate(where, 44)} · seen ${formatAgo(v.lastSeenAt, now)}`),
+      );
+    else
+      meta.textContent = `${role} · ${tool} · at ${truncate(where, 44)} · seen ${formatAgo(v.lastSeenAt, now)}`;
     const activity = el("p", "row-text", truncate(v.activity, 160));
     item.append(head, meta, activity);
+    if (onSelectBuilder) {
+      item.tabIndex = 0;
+      item.setAttribute("role", "button");
+      item.addEventListener("click", () => onSelectBuilder(v._hitId ?? String(v.id)));
+      item.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onSelectBuilder(v._hitId ?? String(v.id));
+        }
+      });
+    }
     list.append(item);
   }
 }
@@ -187,9 +269,9 @@ function renderFleetMessages(doc, state, now, squads) {
 export function renderPanel(
   doc,
   state,
-  { now = Date.now(), names = {}, squads = [], updatedText = "" } = {},
+  { now = Date.now(), names = {}, squads = [], updatedText = "", onSelectBuilder } = {},
 ) {
-  renderBuilders(doc, state, now);
+  renderBuilders(doc, state, now, onSelectBuilder);
   renderGates(doc, state, now, names);
   renderProgress(doc, state);
   renderGit(doc, state);

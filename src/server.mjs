@@ -1,6 +1,7 @@
 // Agent Village local server. Binds to 127.0.0.1 only with Host checks, JSON intake caps, CSP, and SSE.
+// Supports both single-project villages and combined multi-project neighbour villages.
 import http from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -23,10 +24,48 @@ import { DEFAULT_SAMPLE_SQUADS, serializeContractModule } from "./contract.mjs";
 import { startDemo } from "./demo.mjs";
 import { applyEvent, applyRepoScan, createVillage, prune } from "./event-model.mjs";
 import { HOOK_EVENTS } from "./hook.mjs";
+import {
+  projectKey,
+  registerInstance,
+  slugifyProjectId,
+  unregisterInstance,
+} from "./instances.mjs";
+import { applyProfile, configWithFeatures, profileProject } from "./project-profile.mjs";
 import { scanRepo } from "./repo-scan.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(HERE, "..", "public");
+const VENDOR_PREFIX = "/vendor/three/";
+const VENDOR_ALLOWED = ["build/", "examples/jsm/"];
+const VENDOR_SPECIFIER = "/vendor/three/build/three.module.js";
+let threeRootCache;
+
+/**
+ * Locate the installed `three` package root (works for local clones, global installs, and npx).
+ * @returns {string | null}
+ */
+export function resolveThreeRoot() {
+  if (threeRootCache !== undefined) return threeRootCache;
+  try {
+    const entry = fileURLToPath(import.meta.resolve("three"));
+    threeRootCache = path.resolve(path.dirname(entry), "..");
+  } catch {
+    threeRootCache = null;
+  }
+  return threeRootCache;
+}
+
+/**
+ * Rewrite bare `from "three"` imports in three.js addon modules to the local vendor URL so the
+ * browser loads them without an inline import map (which our strict CSP would block).
+ * @param {string} source
+ */
+export function rewriteThreeImports(source) {
+  return source.replace(
+    /(\bfrom\s*|\bimport\s*)(["'])three\2/g,
+    (_m, kw, q) => `${kw}${q}${VENDOR_SPECIFIER}${q}`,
+  );
+}
 const MAX_BODY = 8 * 1024;
 const MAX_SSE_CLIENTS = 10;
 const SSE_MIN_GAP_MS = 250;
@@ -34,6 +73,7 @@ const HEARTBEAT_MS = 15_000;
 const SCAN_EVERY_MS = 10_000;
 const PRUNE_EVERY_MS = 2_000;
 const DEMO_MESSAGE_EVERY_MS = 6_000;
+const PROFILE_EVERY_MS = 30_000;
 
 const BUILTIN_CATEGORIES = ["git_commit", "git_push", "git_other", "npm_other", "other"];
 
@@ -74,6 +114,8 @@ export function validateEvent(body, gates = DEFAULT_GATES) {
   if (!session) return null;
   /** @type {Record<string, any>} */
   const ev = { v: 1, event: body.event, session };
+  const project = clean(body.project, 80, /[^A-Za-z0-9_.:-]/g);
+  if (project) ev.project = project;
   const provider = clean(String(body.provider ?? "").toLowerCase(), 32, /[^a-z0-9_-]/g);
   if (provider) ev.provider = provider;
   const name = clean(body.name, 40, /[^A-Za-z0-9 _.-]/g)?.trim();
@@ -94,47 +136,121 @@ export function validateEvent(body, gates = DEFAULT_GATES) {
   return ev;
 }
 
+function uniqueVillageId(preferredId, usedIds) {
+  const base = slugifyProjectId(preferredId, "project");
+  if (!usedIds.has(base)) {
+    usedIds.add(base);
+    return base;
+  }
+  let n = 2;
+  while (usedIds.has(`${base}-${n}`)) n += 1;
+  const chosen = `${base}-${n}`;
+  usedIds.add(chosen);
+  return chosen;
+}
+
 /**
  * Create the local Agent Village HTTP + SSE server.
- * @param {{ port?: number, projectRoot?: string, repoRoot?: string, demo?: boolean, scan?: boolean, config?: any, now?: () => string, demoMessageMs?: number }} [opts]
+ * Accepts a single `projectRoot` or multiple `projects` for combined neighbour villages.
  */
 export function createVillageServer({
   port,
   projectRoot,
   repoRoot,
+  projects,
   demo = false,
   scan = true,
   config: preloadedConfig,
   now = () => new Date().toISOString(),
   demoMessageMs = DEMO_MESSAGE_EVERY_MS,
+  register = false,
 } = {}) {
-  const root = path.resolve(projectRoot ?? repoRoot ?? process.cwd());
+  const primaryRoot = path.resolve(
+    projectRoot ??
+      repoRoot ??
+      (Array.isArray(projects) && projects[0]
+        ? typeof projects[0] === "string"
+          ? projects[0]
+          : projects[0].root
+        : process.cwd()),
+  );
   let activeConfig = preloadedConfig ?? {
     ...DEFAULT_CONFIG,
-    projectName: path.basename(root) || "Project",
+    projectName: path.basename(primaryRoot) || "Project",
   };
   let requestedPort = port;
   let boundPort = port ?? activeConfig.port ?? 4319;
 
-  /** @type {any[]} */
-  let messages = [];
-  /** @type {Map<string, number>} */
-  const seen = new Map();
-  let squadFacts = {};
-  let state = createVillage({ demo, nowIso: now(), config: activeConfig });
+  const activeSquadsFor = (cfg) =>
+    cfg.squads?.length ? cfg.squads : demo ? DEFAULT_SAMPLE_SQUADS : [];
 
-  const activeSquads = () =>
-    activeConfig.squads?.length ? activeConfig.squads : demo ? DEFAULT_SAMPLE_SQUADS : [];
-
-  const fleetNow = () =>
-    buildFleetState({
-      squads: activeSquads(),
+  function makeEntry({ id, name, root, config }) {
+    const key = projectKey(root);
+    const seen = new Map();
+    const messages = [];
+    const squadFacts = {};
+    const squads = activeSquadsFor(config);
+    const baseState = createVillage({ demo, nowIso: now(), config });
+    const fleet = buildFleetState({
+      squads,
       facts: squadFacts,
       seen,
       messages,
       nowMs: Date.parse(now()),
     });
-  state = { ...state, fleet: fleetNow() };
+    return {
+      id,
+      key,
+      name: name || config.projectName || path.basename(root) || "Project",
+      root,
+      config,
+      baseConfig: config,
+      profiledAt: 0,
+      messages,
+      seen,
+      squadFacts,
+      state: { ...baseState, fleet },
+    };
+  }
+
+  const initialUsed = new Set();
+  let villages = [
+    makeEntry({
+      id: uniqueVillageId(activeConfig.projectName || path.basename(primaryRoot), initialUsed),
+      name: activeConfig.projectName,
+      root: primaryRoot,
+      config: activeConfig,
+    }),
+  ];
+
+  const fleetNowFor = (entry) =>
+    buildFleetState({
+      squads: activeSquadsFor(entry.config),
+      facts: entry.squadFacts,
+      seen: entry.seen,
+      messages: entry.messages,
+      nowMs: Date.parse(now()),
+    });
+
+  function composeState() {
+    const primary = villages[0];
+    const multi = villages.length > 1;
+    const summaryTitle = multi
+      ? `${primary.name} + ${villages.length - 1} ${villages.length === 2 ? "neighbor" : "neighbors"}`
+      : primary.state.projectName;
+    return {
+      ...primary.state,
+      projectId: primary.id,
+      projectKey: primary.key,
+      projectKeys: villages.map((v) => v.key),
+      projectName: summaryTitle,
+      villages: multi
+        ? villages.map((v) => ({ id: v.id, key: v.key, name: v.name, ...v.state }))
+        : [{ id: primary.id, key: primary.key, name: primary.name }],
+    };
+  }
+
+  let state = composeState();
 
   /** @type {Set<http.ServerResponse>} */
   const clients = new Set();
@@ -156,41 +272,67 @@ export function createVillageServer({
     const wait = Math.max(0, SSE_MIN_GAP_MS - (Date.now() - lastSent));
     sendTimer = setTimeout(flush, wait);
   }
-  function setState(next) {
-    next = { ...next, fleet: fleetNow() };
-    if (JSON.stringify({ ...next, updatedAt: 0 }) === JSON.stringify({ ...state, updatedAt: 0 }))
+  function syncState(force = false) {
+    for (const entry of villages) {
+      entry.state = { ...entry.state, fleet: fleetNowFor(entry) };
+    }
+    const next = composeState();
+    if (
+      !force &&
+      JSON.stringify({ ...next, updatedAt: 0 }) === JSON.stringify({ ...state, updatedAt: 0 })
+    ) {
       return;
+    }
     state = next;
     broadcast();
   }
-  const noteSeen = (id) => {
-    if (typeof id === "string" && squadOf(id, activeSquads())) seen.set(id, Date.parse(now()));
+
+  const findVillage = (hint) => {
+    if (typeof hint === "string" && hint.trim()) {
+      const q = hint.trim();
+      const lower = q.toLowerCase();
+      const match = villages.find(
+        (v) => v.key === q || v.id === q || v.id === lower || v.name.toLowerCase() === lower,
+      );
+      if (match) return match;
+    }
+    return villages[0];
   };
-  const noteEvent = (ev) => {
-    if (typeof ev.agentType === "string") noteSeen(ev.agentType);
-  };
-  const ingest = (ev) => {
-    const valid = validateEvent(ev, activeConfig.gates);
-    if (valid) {
-      noteEvent(valid);
-      setState(applyEvent(state, valid, now(), activeConfig));
+
+  const noteSeen = (entry, id) => {
+    if (typeof id === "string" && squadOf(id, activeSquadsFor(entry.config))) {
+      entry.seen.set(id, Date.parse(now()));
     }
   };
-  function remember(msg) {
-    messages.push(msg);
-    if (messages.length > MEMORY_MESSAGES) messages.splice(0, messages.length - MEMORY_MESSAGES);
+  const noteEvent = (entry, ev) => {
+    if (typeof ev.agentType === "string") noteSeen(entry, ev.agentType);
+  };
+  const ingest = (ev) => {
+    const entry = findVillage(ev?.project);
+    const valid = validateEvent(ev, entry.config.gates);
+    if (valid) {
+      noteEvent(entry, valid);
+      entry.state = applyEvent(entry.state, valid, now(), entry.config);
+      syncState();
+    }
+  };
+  function remember(entry, msg) {
+    entry.messages.push(msg);
+    if (entry.messages.length > MEMORY_MESSAGES) {
+      entry.messages.splice(0, entry.messages.length - MEMORY_MESSAGES);
+    }
   }
 
-  async function refreshFleetFacts() {
+  async function refreshFleetFactsFor(entry) {
     try {
-      const squads = activeSquads();
-      if (activeConfig.squads?.length) {
-        squadFacts = await readSquadFacts(root, {
+      const squads = activeSquadsFor(entry.config);
+      if (entry.config.squads?.length) {
+        entry.squadFacts = await readSquadFacts(entry.root, {
           squads,
-          coverageDir: activeConfig.coverageDir,
+          coverageDir: entry.config.coverageDir,
         });
       } else if (demo) {
-        squadFacts = Object.fromEntries(
+        entry.squadFacts = Object.fromEntries(
           squads.map((s, i) => [
             s.id,
             {
@@ -200,7 +342,7 @@ export function createVillageServer({
           ]),
         );
       } else {
-        squadFacts = {};
+        entry.squadFacts = {};
       }
     } catch {
       /* keep previous facts */
@@ -208,19 +350,38 @@ export function createVillageServer({
   }
 
   async function rescan() {
-    await refreshFleetFacts();
-    try {
-      const result = await scanRepo(root, activeConfig);
-      setState(applyRepoScan(state, result, now(), activeConfig));
-    } catch {
-      /* keep previous scan */
-    }
+    await Promise.all(
+      villages.map(async (entry) => {
+        await refreshFleetFactsFor(entry);
+        const nowMs = Date.parse(now());
+        if (!entry.profiledAt || nowMs - entry.profiledAt >= PROFILE_EVERY_MS) {
+          try {
+            const profile = await profileProject(entry.root, entry.baseConfig);
+            entry.profiledAt = nowMs;
+            entry.config = configWithFeatures(entry.baseConfig, profile);
+            entry.state = applyProfile(entry.state, profile, now());
+          } catch {
+            /* keep previous profile */
+          }
+        }
+        try {
+          const result = await scanRepo(entry.root, entry.config);
+          entry.state = applyRepoScan(entry.state, result, now(), entry.config);
+        } catch {
+          /* keep previous scan */
+        }
+      }),
+    );
+    syncState();
   }
 
   const tick = () => {
     const cutoff = Date.parse(now()) - ACTIVE_WINDOW_MS;
-    for (const [id, t] of seen) if (t < cutoff) seen.delete(id);
-    setState(prune(state, now()));
+    for (const entry of villages) {
+      for (const [id, t] of entry.seen) if (t < cutoff) entry.seen.delete(id);
+      entry.state = prune(entry.state, now());
+    }
+    syncState();
   };
 
   const hostOk = (host) => host === `127.0.0.1:${boundPort}` || host === `localhost:${boundPort}`;
@@ -276,22 +437,26 @@ export function createVillageServer({
   function handleEvents(req, res) {
     if (req.method !== "POST") return send(res, 405, "", { allow: "POST" });
     return readJson(req, res, (parsed) => {
-      const ev = validateEvent(parsed, activeConfig.gates);
+      const entry = findVillage(parsed?.project);
+      const ev = validateEvent(parsed, entry.config.gates);
       if (!ev) return send(res, 400);
-      noteEvent(ev);
-      setState(applyEvent(state, ev, now(), activeConfig));
+      noteEvent(entry, ev);
+      entry.state = applyEvent(entry.state, ev, now(), entry.config);
+      syncState();
       send(res, 204);
     });
   }
 
   function handleFleetMessages(req, res, url) {
+    const queryProject = url.searchParams.get("project");
     if (req.method === "POST") {
       return readJson(req, res, async (parsed) => {
+        const entry = findVillage(parsed?.project ?? queryProject);
         const checked = validateMessage(parsed);
         if (!checked.ok) return send(res, 400, JSON.stringify(checked), JSON_HEADERS);
         const msg = { id: makeMessageId(), at: now(), ...checked.message };
         try {
-          await appendToLog(root, msg, activeConfig.messageLog);
+          await appendToLog(entry.root, msg, entry.config.messageLog);
         } catch {
           return send(
             res,
@@ -303,13 +468,14 @@ export function createVillageServer({
             JSON_HEADERS,
           );
         }
-        remember(msg);
-        noteSeen(msg.from);
-        setState(state);
+        remember(entry, msg);
+        noteSeen(entry, msg.from);
+        syncState(true);
         send(res, 201, JSON.stringify(msg), JSON_HEADERS);
       });
     }
     if (req.method !== "GET") return send(res, 405, "", { allow: "GET, POST" });
+    const entry = findVillage(queryProject);
     const q = url.searchParams;
     const to = q.get("to");
     if (to !== null && !ID_RE.test(to))
@@ -338,13 +504,13 @@ export function createVillageServer({
       rawLimit === null ? 50 : Math.min(MEMORY_MESSAGES, Math.max(1, Number(rawLimit) || 50));
     const thread = q.get("thread");
     const list = thread
-      ? threadOf(messages, thread)
-      : filterMessages(messages, {
+      ? threadOf(entry.messages, thread)
+      : filterMessages(entry.messages, {
           to: to ?? undefined,
           since: since ?? undefined,
           limit,
           members: q.get("members") === "1",
-          squads: activeSquads(),
+          squads: activeSquadsFor(entry.config),
         });
     send(res, 200, JSON.stringify(list), JSON_HEADERS);
   }
@@ -375,16 +541,43 @@ export function createVillageServer({
         demo && !activeConfig.squads?.length
           ? { ...activeConfig, squads: DEFAULT_SAMPLE_SQUADS }
           : activeConfig;
-      return send(res, 200, serializeContractModule(contractConfig), {
-        "content-type": "text/javascript; charset=utf-8",
-        "cache-control": "no-store",
-      });
+      return send(
+        res,
+        200,
+        serializeContractModule(contractConfig, {
+          villages: villages.map((v) => ({ id: v.id, key: v.key, name: v.name })),
+        }),
+        {
+          "content-type": "text/javascript; charset=utf-8",
+          "cache-control": "no-store",
+        },
+      );
     }
+    if (rel.startsWith(VENDOR_PREFIX)) return serveVendor(rel.slice(VENDOR_PREFIX.length), res);
     if (rel === "/") rel = "/index.html";
     if (rel.startsWith("/public/")) rel = rel.slice("/public".length);
     const full = path.resolve(PUBLIC_DIR, "." + rel);
     if (full !== PUBLIC_DIR && !full.startsWith(PUBLIC_DIR + path.sep)) return send(res, 403);
     return serve(full, res);
+  }
+
+  async function serveVendor(sub, res) {
+    const root = resolveThreeRoot();
+    if (!root) return send(res, 404);
+    if (!VENDOR_ALLOWED.some((prefix) => sub.startsWith(prefix))) return send(res, 404);
+    if (path.extname(sub).toLowerCase() !== ".js") return send(res, 404);
+    const full = path.resolve(root, sub);
+    if (!full.startsWith(root + path.sep)) return send(res, 403);
+    try {
+      let body = await readFile(full, "utf8");
+      if (sub.startsWith("examples/jsm/")) body = rewriteThreeImports(body);
+      send(res, 200, body, {
+        "content-type": "text/javascript; charset=utf-8",
+        "cache-control": "public, max-age=86400",
+      });
+    } catch {
+      send(res, 404);
+    }
   }
 
   async function serve(full, res) {
@@ -397,6 +590,54 @@ export function createVillageServer({
     }
   }
 
+  async function resolveProjectSpecs() {
+    const specs = [];
+    const seenKeys = new Set();
+    const usedIds = new Set();
+
+    const addSpec = async (dir, preferredId, preferredName, preCfg) => {
+      const abs = path.resolve(dir);
+      const key = projectKey(abs);
+      if (seenKeys.has(key)) return;
+      let st;
+      try {
+        st = await stat(abs);
+      } catch {
+        throw new Error(`Project folder does not exist: ${abs}`);
+      }
+      if (!st.isDirectory()) throw new Error(`Project path is not a folder: ${abs}`);
+      seenKeys.add(key);
+      const cfg =
+        preCfg ?? (await loadConfigOrThrow(abs, specs.length === 0 ? { port: requestedPort } : {}));
+      const id = uniqueVillageId(preferredId || cfg.projectName || path.basename(abs), usedIds);
+      const name = preferredName || cfg.projectName || path.basename(abs) || id;
+      specs.push({ id, name, root: abs, config: cfg });
+    };
+
+    if (Array.isArray(projects) && projects.length > 0) {
+      for (let i = 0; i < projects.length; i += 1) {
+        const item = projects[i];
+        if (typeof item === "string") {
+          await addSpec(item, undefined, undefined, i === 0 ? preloadedConfig : undefined);
+        } else if (item && typeof item === "object") {
+          await addSpec(
+            item.root,
+            item.id,
+            item.name,
+            item.config ?? (i === 0 ? preloadedConfig : undefined),
+          );
+        }
+      }
+    } else {
+      await addSpec(primaryRoot, undefined, undefined, preloadedConfig);
+      const primaryCfg = specs[0].config;
+      for (const n of primaryCfg.neighbors ?? []) {
+        await addSpec(n.root, n.id, n.name);
+      }
+    }
+    return specs;
+  }
+
   const server = http.createServer((req, res) => {
     if (!hostOk(req.headers.host)) return send(res, 421);
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
@@ -405,6 +646,22 @@ export function createVillageServer({
     if (pathname === "/fleet/messages") return handleFleetMessages(req, res, url);
     if (req.method !== "GET") return send(res, 405, "", { allow: "GET" });
     if (pathname === "/state") return send(res, 200, JSON.stringify(state), JSON_HEADERS);
+    if (pathname === "/projects") {
+      return send(
+        res,
+        200,
+        JSON.stringify({
+          projects: villages.map((v) => ({
+            id: v.id,
+            key: v.key,
+            name: v.name,
+            branch: v.state.git?.branch ?? null,
+            activeCount: v.state.villagers.filter((x) => x.status === "working").length,
+          })),
+        }),
+        JSON_HEADERS,
+      );
+    }
     if (pathname === "/stream") return handleStream(req, res);
     handleStatic(pathname, res).catch(() => send(res, 500));
   });
@@ -412,66 +669,98 @@ export function createVillageServer({
   return {
     server,
     getState: () => state,
-    getMessages: () => messages,
+    getMessages: () => villages[0].messages,
     getConfig: () => activeConfig,
+    getVillages: () => villages.map((v) => ({ id: v.id, key: v.key, name: v.name })),
     ingest,
     /** @returns {Promise<number>} bound port */
     async listen() {
-      if (!preloadedConfig) {
-        activeConfig = await loadConfigOrThrow(root, { port: requestedPort });
-        state = createVillage({ demo, nowIso: now(), config: activeConfig });
-        state = { ...state, fleet: fleetNow() };
-      }
+      const specs = await resolveProjectSpecs();
+      activeConfig = specs[0].config;
+      villages = specs.map((spec) => makeEntry(spec));
+      await Promise.all(
+        villages.map(async (entry) => {
+          entry.messages = await readLog(entry.root, {
+            limit: MEMORY_MESSAGES,
+            messageLog: entry.config.messageLog,
+          });
+        }),
+      );
+      state = composeState();
       const listenPort = requestedPort !== undefined ? requestedPort : activeConfig.port;
-      messages = await readLog(root, {
-        limit: MEMORY_MESSAGES,
-        messageLog: activeConfig.messageLog,
-      });
+
       return new Promise((resolve, reject) => {
         server.once("error", reject);
-        server.listen(listenPort, "127.0.0.1", () => {
+        server.listen(listenPort, "127.0.0.1", async () => {
+          server.off("error", reject);
           boundPort = /** @type {any} */ (server.address()).port;
+          const regTask =
+            register || process.env.AVW_REGISTER === "1"
+              ? registerInstance({ port: boundPort, projects: villages })
+              : Promise.resolve();
           timers.push(
             setInterval(() => clients.forEach((c) => c.write(": ping\n\n")), HEARTBEAT_MS),
           );
           timers.push(setInterval(tick, PRUNE_EVERY_MS));
           if (scan) {
             timers.push(setInterval(rescan, SCAN_EVERY_MS));
-            rescan();
+            await Promise.all([regTask, rescan()]);
           } else {
-            refreshFleetFacts().then(() => setState(state));
+            await Promise.all([
+              regTask,
+              Promise.all(villages.map((entry) => refreshFleetFactsFor(entry))),
+            ]);
+            syncState(true);
           }
           for (const t of timers) t.unref();
           if (demo) {
-            const stopVillage = startDemo(ingest, { config: activeConfig, immediate: true });
-            let n = 0;
-            let lastQuestion;
-            const emitDemoMessage = () => {
-              const m = demoMessage(n, now(), lastQuestion, activeSquads());
-              if (n % 3 === 0) lastQuestion = m.id;
-              n += 1;
-              remember(m);
-              noteSeen(m.from);
-              setState(state);
-            };
-            emitDemoMessage();
-            const demoTimer = setInterval(emitDemoMessage, demoMessageMs);
-            demoTimer.unref();
+            const demoStoppers = [];
+            villages.forEach((entry, idx) => {
+              const stopVillage = startDemo(
+                (ev) => {
+                  const valid = validateEvent(ev, entry.config.gates);
+                  if (valid) {
+                    noteEvent(entry, valid);
+                    entry.state = applyEvent(entry.state, valid, now(), entry.config);
+                    syncState();
+                  }
+                },
+                { config: entry.config, immediate: idx === 0, intervalMs: 1500 + idx * 250 },
+              );
+              demoStoppers.push(stopVillage);
+              let n = idx * 2;
+              let lastQuestion;
+              const emitDemoMessage = () => {
+                const squads = activeSquadsFor(entry.config);
+                const m = demoMessage(n, now(), lastQuestion, squads);
+                if (n % 3 === 0) lastQuestion = m.id;
+                n += 1;
+                remember(entry, m);
+                noteSeen(entry, m.from);
+                syncState(true);
+              };
+              emitDemoMessage();
+              const demoTimer = setInterval(emitDemoMessage, demoMessageMs);
+              demoTimer.unref();
+              demoStoppers.push(() => clearInterval(demoTimer));
+            });
             stopDemo = () => {
-              stopVillage();
-              clearInterval(demoTimer);
+              for (const fn of demoStoppers) fn();
             };
           }
           resolve(boundPort);
         });
       });
     },
-    close() {
+    async close() {
       stopDemo();
       timers.forEach(clearInterval);
       if (sendTimer) clearTimeout(sendTimer);
       for (const c of clients) c.end();
       clients.clear();
+      if (register || process.env.AVW_REGISTER === "1") {
+        await unregisterInstance(boundPort);
+      }
       return new Promise((resolve) => {
         server.close(() => resolve(undefined));
         server.closeAllConnections?.();

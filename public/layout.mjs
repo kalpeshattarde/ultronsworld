@@ -1,8 +1,9 @@
-// Bigger 11x11 village grid and isometric projection. Pure: no DOM, so tests import it directly.
+// 11x11 village grid, 4-angle isometric & top-down projections, camera zoom/pan, and multi-village neighborhood layout.
 export const GRID_SIZE = 11;
 export const STREAM_ROW = 6;
 export const TILE_W = 60;
 export const TILE_H = 30;
+export const TOP_TILE = 44;
 export const WORLD = Object.freeze({ minX: -360, minY: -165, width: 720, height: 525 });
 
 /** Canonical tile positions on the 11x11 village for well-known building ids. */
@@ -129,6 +130,157 @@ export function isoPoint(col, row) {
   return { x: ((col - row) * TILE_W) / 2, y: ((col + row) * TILE_H) / 2 };
 }
 
+/** Normalize camera angle step into 0..3 (0°, 90°, 180°, 270°). */
+export function normalizeAngle(angle = 0) {
+  const n = Math.trunc(Number(angle) || 0);
+  return ((n % 4) + 4) % 4;
+}
+
+/** Rotate grid coordinates around the center of a `size x size` board by `angle * 90°`. */
+export function rotateGrid(col, row, angle = 0, size = GRID_SIZE) {
+  const a = normalizeAngle(angle);
+  if (a === 1) return { col: size - row, row: col };
+  if (a === 2) return { col: size - col, row: size - row };
+  if (a === 3) return { col: row, row: size - col };
+  return { col, row };
+}
+
+/** Rotate local building `(u, v)` coordinates to match camera rotation `angle`. */
+export function rotateLocal(u, v, angle = 0) {
+  const a = normalizeAngle(angle);
+  if (a === 1) return [-v, u];
+  if (a === 2) return [-u, -v];
+  if (a === 3) return [v, -u];
+  return [u, v];
+}
+
+/**
+ * Project grid `(col, row, z)` into 2D canvas-world coordinates for `"iso"` or `"top"` views,
+ * supporting camera rotation (`angle`) and island grid offsets (`originCol`, `originRow`).
+ */
+export function projectPoint(
+  col,
+  row,
+  z = 0,
+  { angle = 0, projection = "iso", originCol = 0, originRow = 0, span = GRID_SIZE } = {},
+) {
+  const gc = col + originCol;
+  const gr = row + originRow;
+  const r = rotateGrid(gc, gr, angle, span);
+  if (projection === "top") {
+    return {
+      x: (r.col - span / 2) * TOP_TILE,
+      y: (r.row - span / 2) * TOP_TILE - z * 0.22,
+    };
+  }
+  const iso = isoPoint(r.col, r.row);
+  return { x: iso.x, y: iso.y - z };
+}
+
+/**
+ * Compute island origins and overall world bounding box for 1..N neighbour villages.
+ * Islands sit on an aligned `13`-tile pitch so rivers and border roads connect cleanly.
+ */
+export function layoutNeighborhood(villages = [], { angle = 0, projection = "iso" } = {}) {
+  const count = Math.max(1, Array.isArray(villages) ? villages.length : 1);
+  if (count === 1) {
+    const id = villages?.[0]?.id ?? "main";
+    const islands = [{ id, index: 0, gridCol: 0, gridRow: 0, originCol: 0, originRow: 0 }];
+    const world = computeNeighborhoodWorld(islands, GRID_SIZE, angle, projection);
+    return { islands, roads: [], world, span: GRID_SIZE };
+  }
+
+  const cols = count <= 2 ? 2 : count <= 4 ? 2 : 3;
+  const rows = Math.ceil(count / cols);
+  const pitch = GRID_SIZE + 2; // 2-tile greenbelt + connecting bridge/road gap
+  const span = Math.max(cols, rows) * pitch - 2;
+  const islands = [];
+  for (let i = 0; i < count; i += 1) {
+    const gc = i % cols;
+    const gr = Math.floor(i / cols);
+    islands.push({
+      id: villages[i]?.id ?? `v-${i}`,
+      index: i,
+      gridCol: gc,
+      gridRow: gr,
+      originCol: gc * pitch,
+      originRow: gr * pitch,
+    });
+  }
+
+  // Connecting cobblestone corridors between horizontally/vertically adjacent neighbour islands
+  const roads = [];
+  for (const a of islands) {
+    for (const b of islands) {
+      if (b.gridCol === a.gridCol + 1 && b.gridRow === a.gridRow) {
+        roads.push({
+          from: a.id,
+          to: b.id,
+          axis: "col",
+          cells: [
+            { col: a.originCol + GRID_SIZE, row: a.originRow + 5 },
+            { col: a.originCol + GRID_SIZE + 1, row: a.originRow + 5 },
+          ],
+        });
+      }
+      if (b.gridRow === a.gridRow + 1 && b.gridCol === a.gridCol) {
+        roads.push({
+          from: a.id,
+          to: b.id,
+          axis: "row",
+          cells: [
+            { col: a.originCol + 5, row: a.originRow + GRID_SIZE },
+            { col: a.originCol + 5, row: a.originRow + GRID_SIZE + 1 },
+          ],
+        });
+      }
+    }
+  }
+
+  const world = computeNeighborhoodWorld(islands, span, angle, projection);
+  return { islands, roads, world, span };
+}
+
+function computeNeighborhoodWorld(islands, span, angle, projection) {
+  if (islands.length === 1 && normalizeAngle(angle) === 0 && projection === "iso") {
+    return WORLD;
+  }
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const isl of islands) {
+    for (const [dc, dr, z] of [
+      [0, 0, 170],
+      [GRID_SIZE, 0, 170],
+      [0, GRID_SIZE, 170],
+      [GRID_SIZE, GRID_SIZE, 0],
+      [0, 0, -40],
+      [GRID_SIZE, GRID_SIZE, -40],
+    ]) {
+      const pt = projectPoint(dc, dr, z, {
+        angle,
+        projection,
+        originCol: isl.originCol,
+        originRow: isl.originRow,
+        span,
+      });
+      if (pt.x < minX) minX = pt.x;
+      if (pt.x > maxX) maxX = pt.x;
+      if (pt.y < minY) minY = pt.y;
+      if (pt.y > maxY) maxY = pt.y;
+    }
+  }
+  const padX = projection === "top" ? 56 : 55;
+  const padY = projection === "top" ? 64 : 45;
+  return Object.freeze({
+    minX: Math.floor(minX - padX),
+    minY: Math.floor(minY - padY),
+    width: Math.ceil(maxX - minX + padX * 2),
+    height: Math.ceil(maxY - minY + padY * 2),
+  });
+}
+
 export function fanOffset(index, count) {
   const n = Math.max(1, count);
   const step = Math.PI / 2 / Math.max(1, n - 1);
@@ -156,10 +308,48 @@ export function routeCells(from, to) {
   return cells;
 }
 
-export function worldToCss(x, y, scale) {
-  return { x: (x - WORLD.minX) * scale, y: (y - WORLD.minY) * scale };
+/** Convert world coordinates to CSS pixels. Accepts either numeric `scale` or a camera view object. */
+export function worldToCss(x, y, scaleOrView) {
+  if (typeof scaleOrView === "number") {
+    return { x: (x - WORLD.minX) * scaleOrView, y: (y - WORLD.minY) * scaleOrView };
+  }
+  const { effScale, viewCenterX, viewCenterY, cssWidth, cssHeight } = scaleOrView;
+  return {
+    x: (x - viewCenterX) * effScale + cssWidth / 2,
+    y: (y - viewCenterY) * effScale + cssHeight / 2,
+  };
 }
 
-export function cssToWorld(px, py, scale) {
-  return { x: px / scale + WORLD.minX, y: py / scale + WORLD.minY };
+/** Convert CSS pixels to world coordinates. Accepts either numeric `scale` or a camera view object. */
+export function cssToWorld(px, py, scaleOrView) {
+  if (typeof scaleOrView === "number") {
+    return { x: px / scaleOrView + WORLD.minX, y: py / scaleOrView + WORLD.minY };
+  }
+  const { effScale, viewCenterX, viewCenterY, cssWidth, cssHeight } = scaleOrView;
+  return {
+    x: (px - cssWidth / 2) / effScale + viewCenterX,
+    y: (py - cssHeight / 2) / effScale + viewCenterY,
+  };
+}
+
+/** Compute effective scale & camera center for a canvas given `world` and `{ zoom, panX, panY }`. */
+export function computeCameraView(cssWidth, cssHeight, world = WORLD, camera = {}) {
+  const w = Math.max(1, cssWidth || 720);
+  const h = Math.max(1, cssHeight || 525);
+  const fitScale = Math.min(w / world.width, h / world.height);
+  const zoom = Math.min(6, Math.max(0.45, Number(camera.zoom) || 1));
+  const effScale = fitScale * zoom;
+  const worldCenterX = world.minX + world.width / 2;
+  const worldCenterY = world.minY + world.height / 2;
+  const panX = Number(camera.panX) || 0;
+  const panY = Number(camera.panY) || 0;
+  return {
+    cssWidth: w,
+    cssHeight: h,
+    fitScale,
+    zoom,
+    effScale,
+    viewCenterX: worldCenterX + panX,
+    viewCenterY: worldCenterY + panY,
+  };
 }

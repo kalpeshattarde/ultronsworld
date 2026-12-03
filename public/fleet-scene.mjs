@@ -38,6 +38,9 @@ export function readFleetPalette(root = document.documentElement) {
     warn: get("--v-warn"),
     stop: get("--v-stop"),
     run: get("--v-run"),
+    metalHi: get("--v-metal-hi"),
+    metal: get("--v-metal"),
+    metalDark: get("--v-metal-dark"),
     ag: get("--v-ag"),
     sq: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => get(`--v-sq-${n}`)),
   };
@@ -239,20 +242,44 @@ function drawTownHall(ctx, x, y, p) {
 }
 
 function drawActiveMember(ctx, x, y, color, p) {
-  disc(ctx, x, y + 1, 4, p.ink);
+  // Miniature Ultron squad sentinel
+  ctx.save();
+  ctx.globalAlpha = 0.22;
+  disc(ctx, x + 1, y + 1, 4.5, p.dark);
+  ctx.restore();
+  line(ctx, [x - 1.5, y - 4], [x - 1.8, y + 0.5], p.metalDark, 1.5);
+  line(ctx, [x + 1.5, y - 4], [x + 1.8, y + 0.5], p.metalDark, 1.5);
   poly(
     ctx,
     [
-      [x - 3, y - 9],
-      [x + 3, y - 9],
-      [x + 3, y - 1],
-      [x - 3, y - 1],
+      [x - 4, y - 10],
+      [x + 4, y - 10],
+      [x + 2.8, y - 4],
+      [x - 2.8, y - 4],
     ],
-    color,
+    p.metal,
     p.ink,
     0.8,
   );
-  disc(ctx, x, y - 12, 3, p.skin, p.ink, 0.8);
+  disc(ctx, x, y - 7.5, 1.4, color);
+  // Ultron helmet & ear horns
+  poly(
+    ctx,
+    [
+      [x - 2.6, y - 14.5],
+      [x - 4.2, y - 16.5],
+      [x, y - 15.8],
+      [x + 4.2, y - 16.5],
+      [x + 2.6, y - 14.5],
+      [x + 2.4, y - 10.6],
+      [x - 2.4, y - 10.6],
+    ],
+    p.metalHi,
+    p.ink,
+    0.7,
+  );
+  line(ctx, [x - 1.5, y - 13.2], [x - 0.5, y - 12.9], color, 1.2);
+  line(ctx, [x + 1.5, y - 13.2], [x + 0.5, y - 12.9], color, 1.2);
 }
 
 function drawRunner(ctx, r, p, scale) {
@@ -260,23 +287,45 @@ function drawRunner(ctx, r, p, scale) {
   const color = p[st.token] ?? p.muted;
   const x = r.x;
   const y = r.y;
-  disc(ctx, x, y + 1, 4.5, p.ink);
+  ctx.save();
+  ctx.globalAlpha = 0.24;
+  disc(ctx, x + 1, y + 1, 5, p.dark);
+  ctx.restore();
+  line(ctx, [x - 1.8, y - 4.5], [x - 2.2, y + 0.5], p.metalDark, 1.7);
+  line(ctx, [x + 1.8, y - 4.5], [x + 2.2, y + 0.5], p.metalDark, 1.7);
   poly(
     ctx,
     [
-      [x - 3.5, y - 10],
-      [x + 3.5, y - 10],
-      [x + 3.5, y - 1],
-      [x - 3.5, y - 1],
+      [x - 4.8, y - 11.5],
+      [x + 4.8, y - 11.5],
+      [x + 3.2, y - 4.5],
+      [x - 3.2, y - 4.5],
     ],
-    color,
+    p.metal,
     p.ink,
-    0.9,
+    0.85,
   );
-  disc(ctx, x, y - 13.5, 3.2, p.skin, p.ink, 0.8);
+  disc(ctx, x, y - 8.2, 1.7, color);
+  poly(
+    ctx,
+    [
+      [x - 3, y - 16],
+      [x - 4.8, y - 18.2],
+      [x, y - 17.2],
+      [x + 4.8, y - 18.2],
+      [x + 3, y - 16],
+      [x + 2.6, y - 12],
+      [x - 2.6, y - 12],
+    ],
+    p.metalHi,
+    p.ink,
+    0.8,
+  );
+  line(ctx, [x - 1.8, y - 14.5], [x - 0.5, y - 14.1], color, 1.3);
+  line(ctx, [x + 1.8, y - 14.5], [x + 0.5, y - 14.1], color, 1.3);
 
   // Packet shape above messenger (colour is never the only signal)
-  const py = y - 23;
+  const py = y - 25;
   const sz = Math.max(4, 4.5 / Math.max(scale, 0.6));
   if (st.shape === "triangle") {
     poly(
@@ -385,7 +434,7 @@ export function drawFleetScene(ctx, frame) {
 
   ctx.save();
   ctx.fillStyle = p.grass;
-  ctx.fillRect(world.minX, world.minY, world.width, world.height);
+  ctx.fillRect(world.minX - 600, world.minY - 600, world.width + 1200, world.height + 1200);
 
   const hall = tiles[HALL_ID] ?? { x: 0, y: 0 };
 

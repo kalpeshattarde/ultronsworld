@@ -1,14 +1,42 @@
 # Agent Village (`agents-virtual-world`)
 
-A local developer tool that watches any project's AI builders (Claude Code, ChatGPT/Codex, Gemini, Antigravity, Cursor, Copilot, Aider, or local LLMs like Ollama) as an original isometric village and fleet view. Each building represents an area of your repository with a wall plaque icon, its level comes from finished tasks in your tracker, checks light up at the Proving Ground, and builders show topic-wise engineering animations (mechanics with wrenches and sparks, security scanners, UI drafting boards, test gauges, and neural nodes).
+A local developer tool that watches any project's AI builders (Claude Code, ChatGPT/Codex, Gemini, Antigravity, Cursor, Copilot, Aider, or local LLMs like Ollama) inside an interactive **Realistic 3D Three.js village** (plus **Classic 2D** fallback), an **Agents org chart & live communication graph**, and a **Fleet view**. Features **Ultron-style articulated chrome robot agents**, domain-adapted tools & landmarks, living village growth as your codebase expands, zoom & pan, five 3D camera views, and **multi-project neighbour villages**. Each building represents an area of your repository, its level tracks finished tasks, folder size grows machinery and floors, and checks light up at the Proving Ground.
 
-Built with Node 22+ built-ins, plain HTML/CSS/Canvas 2D, and **zero runtime dependencies**. It runs strictly on your own computer (`127.0.0.1`) and is never shipped to customers.
+Built with Node 22+ built-ins, locally vendored **Three.js** (served offline from `/vendor/three/`), plain HTML/CSS, and a Canvas 2D fallback. It runs strictly on your own computer (`127.0.0.1`) with no external network requests and is never shipped to customers.
 
 ---
 
-## Clone and run
+## Preview & Standalone Dummy Demo
 
-Requires **Node.js 22+** (no `npm install` is needed just to run the CLI; `npm install` is only for running tests and Prettier).
+Want to see Agent Village immediately with **zero Node server or installation**? Open the self-contained standalone HTML preview directly in any browser:
+
+- **Local file:** Open [examples/village-preview.html](examples/village-preview.html) (`file://` works directly — dummy Ultron AI agents walk, weld sparks, scan lasers, draft UI, grow new feature machinery, adapt context themes across **Software / Video / Email / AI / Game**, and switch between single/3-neighbour villages, **3D Iso / Top-Down / Street / Follow Bot / Cinematic** views, **Agents** hierarchy org chart, rotation, zoom, Full screen, and Day/Night mode).
+- **Online GitHub preview:** [Launch standalone HTML preview](https://htmlpreview.github.io/?https://github.com/kalpeshattarde/agents-virtual-world/blob/main/examples/village-preview.html)
+
+| 3D Isometric Village (Day Mode) | Combined Neighbour Villages (Night Mode) |
+| :---: | :---: |
+| ![Agent Village 3D Isometric Preview](examples/village-preview.svg) | ![Combined Neighbour Villages Night Preview](examples/village-neighbors-night.svg) |
+
+---
+
+## Run via npm / npx or clone
+
+Requires **Node.js 22+**. Runs strictly locally on `127.0.0.1` (`npm install` installs `three` automatically; no external CDN scripts).
+
+### Option A — Directly from npm (once published)
+
+```bash
+# Run immediately without cloning
+npx -y agents-virtual-world serve --project . --demo
+
+# Or install globally for persistent `avw` commands & Claude Code hooks
+npm install -g agents-virtual-world
+avw serve --project ../my-project
+```
+
+### Option B — Clone from GitHub
+
+Repository: https://github.com/kalpeshattarde/agents-virtual-world
 
 ```bash
 git clone https://github.com/kalpeshattarde/agents-virtual-world.git
@@ -23,20 +51,35 @@ node bin/avw.mjs serve --project examples --demo
 
 Open `http://127.0.0.1:4319` in your browser. A scripted multi-agent session loops through buildings, runs checks (showing pass/fail states), and sends sample fleet messages while reading real task counts and git commits from the watched folder.
 
-Watch any real project on your machine:
+Watch any real project on your machine, or combine multiple projects as **connected neighbour villages**:
 
 ```bash
+# Single project (default port 4319)
 node bin/avw.mjs serve --project ../my-project
+
+# Separate project-wise localhost servers with automatic free ports
+node bin/avw.mjs ensure --project ../project-a --port auto
+node bin/avw.mjs ensure --project ../project-b --port auto
+node bin/avw.mjs list
+
+# Combine multiple projects as connected neighbour villages on one 3D map
+node bin/avw.mjs serve --project ../frontend --project ../backend --project ../worker --demo
 ```
 
-Pass `--port <number>` (or set `AVW_PORT`) to use a different port.
+Pass `--port <number>` or `--port auto` (or set `AVW_PORT`).
 
 ---
 
-## Day/Night & Full-Screen Modes
+## Multiple Views, Living Growth, Zoom/Pan & Controls
 
-- **Day / Night mode:** Click **Night mode** / **Day mode** in the header (or add `?theme=night` to the URL). Buildings switch on warm lit windows and village street lanterns glow across the 11×11 grounds.
-- **Full-screen Village mode:** Click **Full screen** (or press `F`) to hide the header and side panel and view **only** the Village or Fleet map across the full screen. Press `F`, `Esc`, or click **Exit full screen** to return.
+- **Realistic 3D & Classic 2D:** Runs on Three.js WebGL by default (**Realistic 3D** with shadows, bloom, waterfalls, welding sparks, sky/stars, and articulated robots) and falls back cleanly or toggles anytime to **Classic 2D** (`?render=2d`).
+- **Camera Views:** Switch between **Orbit**, **Top-Down**, **Street**, **Follow Bot** (smoothly frames any active robot from an unobstructed 3/4 angle), and **Cinematic** auto-tour (`V` cycles views, `C` toggles Cinematic).
+- **Agents Hierarchy & Live Comms Tab:** Click **Agents** (`?view=agents`) to inspect the company org chart (**You · Founder & CEO** -> Project Teams -> Lead Agents -> Subagents) and real-time handoff, question, answer, blocker, done, and pairing communication arcs (also drawn live in 3D via **Agent links** / `?links=0`).
+- **Living Growth & Project-Domain Adaptation:** Automatically detects project context (`video`, `audio`, `game`, `ai`, `email`, `commerce`, `data`, `mobile`, `web`, `software`) to adapt tool rigs, holographic screens, and domain landmarks, while automatically growing building tiers, yard machinery, and new `feat_*` modules as repository folders expand (`"growth": "auto"`).
+- **Zoom, Pan, Rotate & Quality:** Scroll wheel zooms toward your cursor, drag orbits/pans smoothly, double-click flies closer, `+` / `-` / `100%` adjusts zoom (`+`, `-`, `0` keys), **Rotate 90°** (`R`) turns all 4 angles, and **Quality: High / Low** (`?quality=low`) toggles bloom & shadow detail.
+- **Neighbour Village Switcher:** When multiple projects are combined, click **All** or any project pill to glide straight to that neighbour island and inspect its Builders, Gates, Git, and Log.
+- **Day / Night mode:** Click **Night mode** / **Day mode** in the header (or add `?theme=night` to the URL). Buildings switch on warm lit windows, street lanterns cast pools of light, and stars twinkle overhead.
+- **Full-screen Village mode:** Click **Full screen** (or press `F`) to hide the header and side panel and view **only** the 3D map with a compact floating HUD. Press `F`, `Esc`, or click **Exit full screen** to return.
 
 ---
 
@@ -67,8 +110,12 @@ Because browsers cannot launch local OS processes directly, you have two easy wa
    node bin/avw.mjs hooks install --project ../my-project --autostart
    ```
    When Claude Code starts a session and the village server is down, the hook starts it in the background automatically.
-3. **Universal AI auto-start prompt:** Run `node bin/avw.mjs prompt --project ../my-project` (or click **Copy AI auto-start prompt** in the browser panel) and paste into Claude Code, ChatGPT, Gemini, Cursor, or Antigravity:
-   > Before starting work, ensure Agent Village is running locally: check `http://127.0.0.1:4319/state`, and if it is not responding, run `node /path/to/agents-virtual-world/bin/avw.mjs ensure --project .` in the background. Ping `avw emit` as you edit files so I can watch you live.
+3. **Universal & Multi-Project Auto-Start Prompts:** See [PROMPTS.md](PROMPTS.md) for copy-paste prompts covering **single projects**, **separate project-wise localhost servers**, and **combined neighbour villages** — or generate one directly:
+   ```bash
+   node bin/avw.mjs prompt --project ../my-project
+   node bin/avw.mjs prompt --project ../frontend --project ../backend
+   node bin/avw.mjs prompt --project ../frontend --project ../backend --separate
+   ```
 
 ---
 
@@ -90,6 +137,8 @@ See [examples/agents-village.config.json](examples/agents-village.config.json) f
 | `squads` | Optional array of `{ id, name, focus, homes?, shape?, tone? }` for the Fleet view | `[]` |
 | `coverageDir` | Optional folder containing `<squad-id>.json` coverage arrays | `fleet/coverage` |
 | `messageLog` | Relative path to the JSON Lines message log | `fleet/messages.jsonl` |
+| `neighbors` | Optional list of sibling project paths or `{ id?, name?, path }` objects to combine as neighbour villages | `[]` |
+| `growth` | Automatically promote discovered feature folders into new buildings/machinery (`"auto"` or `"off"`) | `"auto"` |
 
 ---
 
@@ -151,6 +200,37 @@ Switch to the **Fleet** tab to view squad districts, member counts, coverage bar
 - **Headless screenshots:** Pages with a live EventSource (`/stream`) stay open forever under `--virtual-time-budget`. Use `--timeout` or drive headless Chrome over `--remote-debugging-port` with Node's built-in `WebSocket`.
 - **Narrow phone viewports:** Headless Chrome on Windows clamps `--window-size` around 500 px; use Chrome DevTools `Emulation.setDeviceMetricsOverride` (`width: 375`) to test phone layouts cleanly.
 - **Temp paths:** Node on Windows resolves `"/tmp"` to `C:\tmp`; use `os.tmpdir()` in scripts and tests.
+
+---
+
+## Publishing to npm
+
+`package.json` is configured with both `avw` and `agents-virtual-world` binaries plus a strict `files` allowlist (`bin/`, `src/`, `public/`, `examples/`, `README.md`, `PROMPTS.md`, `LICENSE`).
+
+1. Preview the exact tarball contents:
+   ```bash
+   npm pack --dry-run
+   ```
+2. Check package name availability on npm and sign in:
+   ```bash
+   npm view agents-virtual-world || echo "Name is available"
+   npm login
+   ```
+3. Verify tests & formatting, then publish publicly:
+   ```bash
+   npm test
+   npm run format:check
+   npm publish --access public
+   ```
+4. Once published, anyone can run it immediately with:
+   ```bash
+   npx -y agents-virtual-world serve --project . --demo
+   # or:
+   npm install -g agents-virtual-world
+   avw ensure --project . --port auto
+   ```
+
+> **Note on persistent Claude Code hooks:** `avw hooks install` stores the absolute path to `src/hook.mjs`. For permanent hooks across sessions, install globally (`npm install -g agents-virtual-world`) or clone from GitHub rather than relying on a temporary `npx` cache folder.
 
 ---
 

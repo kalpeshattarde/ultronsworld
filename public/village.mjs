@@ -1,6 +1,20 @@
-// Agent Village browser controller: Day/Night theme, Full-Screen Village mode, Village & Fleet canvases, SSE.
-import { TILES, WORLD, cssToWorld, layoutTiles, resolveBuildingId } from "./layout.mjs";
-import { buildingAt, buildingCentre, drawScene, readPalette, worldToCss } from "./scene.mjs";
+// Agent Village browser controller: realistic WebGL 3D village (Orbit / Top-Down / Street / Follow /
+// Cinematic cameras) with a classic 2D canvas fallback, neighbour villages, android inspection,
+// the Agents org chart and communication graph, Fleet view, Day/Night, Full-Screen, and SSE.
+import {
+  GRID_SIZE,
+  TILES,
+  WORLD,
+  computeCameraView,
+  cssToWorld,
+  layoutNeighborhood,
+  layoutTiles,
+  normalizeAngle,
+  projectPoint,
+  resolveBuildingId,
+  worldToCss,
+} from "./layout.mjs";
+import { buildingAt, buildingCentre, drawScene, readPalette, villagerAt } from "./scene.mjs";
 import {
   coverageSentence,
   createFleetMotion,
@@ -12,6 +26,8 @@ import {
 } from "./fleet-model.mjs";
 import { drawFleetScene, readFleetPalette } from "./fleet-scene.mjs";
 import { createMotion } from "./motion.mjs";
+import { buildOrg, commLinks as deriveLinks, orgTitle } from "./agents-model.mjs";
+import { animateAgentsGraph, renderAgentsGraph } from "./agents-view.mjs";
 import { renderPanel } from "./panel.mjs";
 import { nextSampleState } from "./sample.mjs";
 import {
@@ -19,9 +35,12 @@ import {
   formatAgo,
   gateView,
   labelForConnection,
+  providerRoleLabel,
   statusView,
   taskSummary,
+  toolLabelForTopic,
   topicForVillager,
+  truncate,
   villagerTargets,
 } from "./render-model.mjs";
 
@@ -29,13 +48,30 @@ const SAMPLE_EVERY_MS = 4000;
 const STATE_RETRY_MS = 5000;
 const CLOCK_EVERY_MS = 10000;
 const MAX_BACKOFF_MS = 10000;
-const AMBIENT_FPS_MS = 80;
+const AMBIENT_FPS_MS = 60;
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const forcedSample = params.get("sample") === "1";
-const initialView =
-  params.get("view") === "fleet" || location.hash === "#fleet" ? "fleet" : "village";
+const VIEWS = ["village", "agents", "fleet"];
+const initialView = VIEWS.includes(params.get("view"))
+  ? params.get("view")
+  : location.hash === "#fleet"
+    ? "fleet"
+    : location.hash === "#agents"
+      ? "agents"
+      : "village";
+const CAM_MODES = ["orbit", "top", "street", "follow", "cinematic"];
+
+function readStored(key, allowed, fallback) {
+  try {
+    const v = localStorage.getItem(key);
+    if (allowed.includes(v)) return v;
+  } catch {
+    /* ignore storage block */
+  }
+  return fallback;
+}
 const initialFullscreen = params.get("fullscreen") === "1";
 const reducedQuery = matchMedia("(prefers-reduced-motion: reduce)");
 const reduced = () => reducedQuery.matches;
@@ -56,12 +92,38 @@ const els = {
   title: $("project-title"),
   tabVillage: $("tab-village"),
   tabFleet: $("tab-fleet"),
+  tabAgents: $("tab-agents"),
+  render3d: $("render-3d"),
+  render2d: $("render-2d"),
+  cam3dGroup: $("cam3d-group"),
+  view2dGroup: $("view2d-group"),
+  btnQuality: $("btn-quality"),
+  btnLinks: $("btn-links"),
+  stage3d: $("village3d"),
+  mapHelp: $("map-help"),
+  agentsStage: $("agents-stage"),
+  agentsGraph: $("agents-graph"),
+  agentsComms: $("agents-comms"),
   btnTheme: $("btn-theme"),
   btnFullscreen: $("btn-fullscreen"),
   fsHud: $("fs-hud"),
   fsView: $("fs-view"),
+  fsProj: $("fs-proj"),
+  fsRotate: $("fs-rotate"),
+  fsZoomIn: $("fs-zoom-in"),
+  fsZoomOut: $("fs-zoom-out"),
+  fsZoomReset: $("fs-zoom-reset"),
   fsTheme: $("fs-theme"),
   btnExitFs: $("btn-exit-fs"),
+  viewIso: $("view-iso"),
+  viewTop: $("view-top"),
+  viewFollow: $("view-follow"),
+  btnRotate: $("btn-rotate"),
+  btnZoomOut: $("btn-zoom-out"),
+  btnZoomReset: $("btn-zoom-reset"),
+  btnZoomIn: $("btn-zoom-in"),
+  villageBar: $("village-bar"),
+  btnSampleNeighbors: $("btn-sample-neighbors"),
   stage: $("stage"),
   canvas: $("village"),
   tip: $("tip"),
@@ -72,6 +134,9 @@ const els = {
   tipActivity: $("tip-activity"),
   fleetStage: $("fleet-stage"),
   fleetCanvas: $("fleet-canvas"),
+  fleetZoomOut: $("fleet-zoom-out"),
+  fleetZoomReset: $("fleet-zoom-reset"),
+  fleetZoomIn: $("fleet-zoom-in"),
   fleetTip: $("fleet-tip"),
   fleetTipName: $("fleet-tip-name"),
   fleetTipFocus: $("fleet-tip-focus"),
@@ -81,6 +146,7 @@ const els = {
   autostartBox: $("autostart-box"),
   copyCmd: $("copy-cmd"),
   copyPrompt: $("copy-prompt"),
+  copyMultiPrompt: $("copy-multi-prompt"),
   copyStatus: $("copy-status"),
   secBuilders: $("sec-builders"),
   secGates: $("sec-gates"),
@@ -100,17 +166,43 @@ const model = {
   view: initialView,
   theme: readInitialTheme(),
   fullscreen: initialFullscreen,
+  previewNeighbors: params.get("neighbors") === "1",
+  renderer:
+    params.get("render") === "2d" || params.get("view") === "classic"
+      ? "2d"
+      : params.get("render") === "3d"
+        ? "3d"
+        : readStored("avw-renderer", ["3d", "2d"], "3d"),
+  cam3d: CAM_MODES.includes(params.get("cam")) ? params.get("cam") : "orbit",
+  quality: ["high", "low"].includes(params.get("quality"))
+    ? params.get("quality")
+    : readStored("avw-quality", ["high", "low"], "high"),
+  showLinks: params.get("links") !== "0",
+  zoom3d: 100,
   state: null,
   mode: "connecting",
   names: {},
   squads: [],
   tiles: TILES,
+  villageTiles: new Map(),
+  neighborhood: layoutNeighborhood([{ id: "main" }]),
+  selectedVillageId: "all",
   focusIndex: -1,
   pinnedId: null,
   hoverId: null,
+  selectedBotKey: null,
   palette: null,
   scale: 1,
   dpr: 1,
+  camera: {
+    projection: params.get("proj") === "top" ? "top" : "iso",
+    angle: normalizeAngle(params.get("angle") ?? 0),
+    zoom: 1,
+    panX: 0,
+    panY: 0,
+    follow: false,
+  },
+  cameraView: computeCameraView(720, 525, WORLD, {}),
   fleetFocusIndex: -1,
   fleetPinnedId: null,
   fleetHoverId: null,
@@ -118,9 +210,11 @@ const model = {
   fleetLayout: null,
   fleetScale: 1,
   fleetDpr: 1,
+  fleetCamera: { zoom: 1, panX: 0, panY: 0 },
+  fleetView: computeCameraView(720, 480, WORLD, {}),
 };
 
-const motion = createMotion();
+const villageMotions = new Map();
 const fleetMotion = createFleetMotion();
 
 let contract = null;
@@ -133,6 +227,21 @@ let stateRetry = 0;
 let sampleTimer = 0;
 let sampleTick = 0;
 let forcedMode = false;
+let lastDragAt = 0;
+let scene3d = null;
+let scene3dLoading = null;
+let lastFrameVillages = [];
+
+const is3d = () => model.renderer === "3d" && Boolean(scene3d);
+
+function motionFor(id) {
+  let m = villageMotions.get(id);
+  if (!m) {
+    m = createMotion();
+    villageMotions.set(id, m);
+  }
+  return m;
+}
 
 async function loadContract() {
   for (const url of ["/contract.mjs", "../src/contract.mjs"]) {
@@ -156,7 +265,43 @@ function isVillageState(value) {
   );
 }
 
+function activeVillages(state = model.state) {
+  if (!state) return [];
+  if (
+    Array.isArray(state.villages) &&
+    state.villages.length > 1 &&
+    Array.isArray(state.villages[0]?.buildings)
+  ) {
+    return state.villages;
+  }
+  return [
+    {
+      id: state.projectId ?? "main",
+      key: state.projectKey ?? "main",
+      name: state.projectName ?? "Project",
+      buildings: state.buildings ?? [],
+      villagers: state.villagers ?? [],
+      gates: state.gates ?? {},
+      gateMeta: state.gateMeta ?? [],
+      commitLabels: state.commitLabels ?? {},
+      git: state.git ?? { branch: null, ahead: 0, behind: 0, recent: [] },
+      log: state.log ?? [],
+      fleet: state.fleet ?? { squads: [], messages: [] },
+    },
+  ];
+}
+
+function selectedVillageEntry(state = model.state) {
+  const list = activeVillages(state);
+  if (list.length <= 1 || model.selectedVillageId === "all") return list[0];
+  return list.find((v) => v.id === model.selectedVillageId) ?? list[0];
+}
+
 function activeSquadList(state = model.state) {
+  const v = selectedVillageEntry(state);
+  if (v?.fleet?.squads?.length) return v.fleet.squads;
+  const anyWithSquads = activeVillages(state).find((item) => item?.fleet?.squads?.length);
+  if (anyWithSquads) return anyWithSquads.fleet.squads;
   if (state?.fleet?.squads?.length) return state.fleet.squads;
   if (contract?.SQUADS?.length) return contract.SQUADS;
   return model.squads;
@@ -176,11 +321,355 @@ function applyTheme(nextTheme) {
   els.fsTheme.textContent = label;
   model.palette = null;
   model.fleetPalette = null;
+  scene3d?.setTheme(model.theme);
   try {
     localStorage.setItem("avw-theme", model.theme);
   } catch {
     /* ignore */
   }
+  requestDraw();
+}
+
+const CAM_LABEL = {
+  orbit: "Orbit",
+  top: "Top-Down",
+  street: "Street",
+  follow: "Follow Bot",
+  cinematic: "Cinematic",
+};
+
+function syncCameraUi() {
+  const { projection, angle, zoom, follow } = model.camera;
+  const three = model.renderer === "3d";
+  els.render3d.setAttribute("aria-pressed", String(three));
+  els.render2d.setAttribute("aria-pressed", String(!three));
+  els.cam3dGroup.hidden = !three;
+  els.view2dGroup.hidden = three;
+  els.btnQuality.hidden = !three;
+  els.btnLinks.hidden = !three;
+  els.btnQuality.textContent = `Quality: ${model.quality === "high" ? "High" : "Low"}`;
+  els.btnLinks.setAttribute("aria-pressed", String(model.showLinks));
+  for (const btn of els.cam3dGroup.querySelectorAll("[data-cam]")) {
+    btn.setAttribute("aria-pressed", String(btn.dataset.cam === model.cam3d));
+  }
+  els.viewIso.setAttribute("aria-pressed", String(projection === "iso" && !follow));
+  els.viewTop.setAttribute("aria-pressed", String(projection === "top" && !follow));
+  els.viewFollow.setAttribute("aria-pressed", String(follow));
+  if (three) {
+    els.btnRotate.textContent = "Rotate 90°";
+    els.fsRotate.textContent = "Rotate 90°";
+    els.fsProj.textContent = `Camera: ${CAM_LABEL[model.cam3d]}`;
+    els.btnZoomReset.textContent = `${model.zoom3d}%`;
+  } else {
+    els.btnRotate.textContent = `Rotate ${angle * 90}°`;
+    els.fsRotate.textContent = `Rotate ${angle * 90}°`;
+    els.fsProj.textContent = projection === "top" ? "3D Iso" : "Top-Down";
+    els.btnZoomReset.textContent = `${Math.round(zoom * 100)}%`;
+  }
+  els.mapHelp.textContent = three
+    ? "Drag to orbit, right-drag to pan, scroll or pinch to zoom toward the cursor, double-click to fly in, click any robot or building to inspect. Keys: V camera view, C cinematic, R rotate, + / - zoom, 0 fit, F full screen."
+    : "Scroll to zoom, drag to pan, click any robot or building to inspect. Keys: V view, R rotate, + / - zoom, 0 fit, F full screen.";
+  els.fleetZoomReset.textContent = `${Math.round(model.fleetCamera.zoom * 100)}%`;
+}
+
+// ------------------------------------------------------------------------------ realistic 3D
+
+function setCam3d(mode) {
+  model.cam3d = CAM_MODES.includes(mode) ? mode : "orbit";
+  if (scene3d) scene3d.setCameraMode(model.cam3d);
+  syncCameraUi();
+}
+
+function on3dCamera(info) {
+  model.zoom3d = info.zoom;
+  if (info.mode !== model.cam3d) model.cam3d = info.mode;
+  syncCameraUi();
+}
+
+function on3dHover(hit) {
+  if (model.pinnedId || model.selectedBotKey) return;
+  model.hoverId = hit?.kind === "building" ? hit.key : null;
+  if (hit?.kind === "building") showTip(hit.key);
+  else if (hit?.kind === "bot") showBotTip(hit.key);
+  else hideTip();
+}
+
+function on3dSelect(hit) {
+  if (!hit) {
+    model.pinnedId = null;
+    model.selectedBotKey = null;
+    scene3d?.setPinned(null);
+    scene3d?.setSelectedBot(null);
+    hideTip();
+    return;
+  }
+  if (hit.kind === "bot") {
+    model.pinnedId = null;
+    scene3d.setPinned(null);
+    if (model.selectedBotKey === hit.key) {
+      model.selectedBotKey = null;
+      scene3d.setSelectedBot(null);
+      hideTip();
+    } else {
+      model.selectedBotKey = hit.key;
+      scene3d.focusBot(hit.key);
+      showBotTip(hit.key);
+    }
+    return;
+  }
+  model.selectedBotKey = null;
+  scene3d.setSelectedBot(null);
+  model.pinnedId = model.pinnedId === hit.key ? null : hit.key;
+  scene3d.setPinned(model.pinnedId);
+  model.focusIndex = buildingIdsInOrder().indexOf(hit.key);
+  if (model.pinnedId) {
+    showTip(hit.key);
+    scene3d.focusBuilding(hit.key);
+  } else hideTip();
+}
+
+function after3dFrame() {
+  if (model.view !== "village") return;
+  if (model.pinnedId) showTip(model.pinnedId);
+  else if (model.selectedBotKey) showBotTip(model.selectedBotKey, lastFrameVillages);
+  else if (model.hoverId) showTip(model.hoverId);
+}
+
+async function ensureScene3d() {
+  if (scene3d) return scene3d;
+  if (scene3dLoading) return scene3dLoading;
+  scene3dLoading = (async () => {
+    try {
+      const mod = await import("./scene3d.mjs");
+      if (!mod.webglAvailable()) throw new Error("WebGL2 is not available in this browser");
+      scene3d = mod.createScene3D({
+        container: els.stage3d,
+        getFrame: (now) => {
+          lastFrameVillages = buildFrameVillages(now);
+          return lastFrameVillages;
+        },
+        getLinks: links3d,
+        onHover: on3dHover,
+        onSelect: on3dSelect,
+        onCamera: on3dCamera,
+        onAfterFrame: after3dFrame,
+      });
+      scene3d.setTheme(model.theme);
+      scene3d.setQuality(model.quality);
+      scene3d.setReduced(reduced());
+      scene3d.setCameraMode(model.cam3d, { instant: true });
+      scene3d.setActive(model.view === "village" && model.renderer === "3d");
+      return scene3d;
+    } catch (err) {
+      console.warn("Agent Village 3D unavailable, using classic 2D:", err);
+      const note = document.getElementById("boot-note");
+      if (note) {
+        note.textContent = `Realistic 3D could not start (${err?.message ?? err}). Showing the classic 2D village instead.`;
+        note.hidden = false;
+      }
+      model.renderer = "2d";
+      applyRendererVisibility();
+      return null;
+    } finally {
+      scene3dLoading = null;
+    }
+  })();
+  return scene3dLoading;
+}
+
+function applyRendererVisibility() {
+  const three = model.renderer === "3d";
+  els.canvas.hidden = three;
+  els.stage3d.hidden = !three;
+  scene3d?.setActive(three && model.view === "village");
+  syncCameraUi();
+  hideTip();
+  if (!three) {
+    resize();
+    requestDraw();
+  }
+}
+
+function setRenderer(next) {
+  model.renderer = next === "2d" ? "2d" : "3d";
+  try {
+    localStorage.setItem("avw-renderer", model.renderer);
+  } catch {
+    /* ignore */
+  }
+  applyRendererVisibility();
+  if (model.renderer === "3d") ensureScene3d();
+}
+
+function setQuality(next) {
+  model.quality = next === "low" ? "low" : "high";
+  try {
+    localStorage.setItem("avw-quality", model.quality);
+  } catch {
+    /* ignore */
+  }
+  scene3d?.setQuality(model.quality);
+  syncCameraUi();
+}
+
+function setProjection(proj) {
+  model.camera.projection = proj === "top" ? "top" : "iso";
+  model.camera.follow = false;
+  syncCameraUi();
+  resize();
+  requestDraw();
+}
+
+function setFollowMode(next) {
+  if (is3d()) return setCam3d(next ? "follow" : "orbit");
+  model.camera.follow = Boolean(next);
+  if (model.camera.follow && model.camera.zoom < 1.8) {
+    model.camera.zoom = 2.0;
+  }
+  syncCameraUi();
+  requestDraw();
+}
+
+function rotateCamera() {
+  if (is3d()) return scene3d.rotate90();
+  model.camera.angle = normalizeAngle(model.camera.angle + 1);
+  syncCameraUi();
+  resize();
+  requestDraw();
+}
+
+function zoomVillageBy(factor, anchorCss = null) {
+  if (is3d()) return scene3d.zoomBy(factor);
+  const prevView = model.cameraView;
+  const nextZoom = Math.min(6, Math.max(0.45, model.camera.zoom * factor));
+  if (anchorCss && prevView) {
+    const worldPt = cssToWorld(anchorCss.x, anchorCss.y, prevView);
+    model.camera.zoom = nextZoom;
+    const nextView = computeCameraView(
+      els.canvas.clientWidth || 720,
+      els.canvas.clientHeight || 525,
+      model.neighborhood.world,
+      model.camera,
+    );
+    const nhWorld = model.neighborhood.world;
+    const worldCenterX = nhWorld.minX + nhWorld.width / 2;
+    const worldCenterY = nhWorld.minY + nhWorld.height / 2;
+    const desiredCenterX = worldPt.x - (anchorCss.x - nextView.cssWidth / 2) / nextView.effScale;
+    const desiredCenterY = worldPt.y - (anchorCss.y - nextView.cssHeight / 2) / nextView.effScale;
+    model.camera.panX = desiredCenterX - worldCenterX;
+    model.camera.panY = desiredCenterY - worldCenterY;
+  } else {
+    model.camera.zoom = nextZoom;
+  }
+  updateCameraView();
+  syncCameraUi();
+  refreshOpenTip();
+  requestDraw();
+}
+
+function resetCamera() {
+  if (is3d()) {
+    model.selectedBotKey = null;
+    model.pinnedId = null;
+    scene3d.setSelectedBot(null);
+    scene3d.setPinned(null);
+    hideTip();
+    model.selectedVillageId =
+      activeVillages().length > 1 ? "all" : (activeVillages()[0]?.id ?? "main");
+    renderVillageBar();
+    scene3d.fit();
+    return;
+  }
+  model.camera.zoom = 1;
+  model.camera.panX = 0;
+  model.camera.panY = 0;
+  model.camera.follow = false;
+  model.selectedVillageId =
+    activeVillages().length > 1 ? "all" : (activeVillages()[0]?.id ?? "main");
+  renderVillageBar();
+  updateCameraView();
+  syncCameraUi();
+  refreshOpenTip();
+  requestDraw();
+}
+
+function frameIsland(villageId) {
+  const list = activeVillages();
+  if (is3d()) {
+    model.selectedVillageId = villageId === "all" || list.length <= 1 ? "all" : villageId;
+    scene3d.focusVillage(model.selectedVillageId);
+    renderVillageBar();
+    renderAll();
+    return;
+  }
+  if (villageId === "all" || list.length <= 1) {
+    model.selectedVillageId = list.length > 1 ? "all" : (list[0]?.id ?? "main");
+    model.camera.zoom = 1;
+    model.camera.panX = 0;
+    model.camera.panY = 0;
+    model.camera.follow = false;
+  } else {
+    const idx = list.findIndex((v) => v.id === villageId);
+    if (idx >= 0) {
+      model.selectedVillageId = villageId;
+      model.camera.follow = false;
+      const isl = model.neighborhood.islands[idx];
+      const world = model.neighborhood.world;
+      const worldCenterX = world.minX + world.width / 2;
+      const worldCenterY = world.minY + world.height / 2;
+      const center = projectPoint(GRID_SIZE / 2, GRID_SIZE / 2, 20, {
+        angle: model.camera.angle,
+        projection: model.camera.projection,
+        originCol: isl.originCol,
+        originRow: isl.originRow,
+        span: model.neighborhood.span,
+      });
+      model.camera.panX = center.x - worldCenterX;
+      model.camera.panY = center.y - worldCenterY;
+      model.camera.zoom = Math.min(3.5, Math.max(1.4, Math.sqrt(list.length) * 1.15));
+    }
+  }
+  renderVillageBar();
+  renderAll();
+  updateCameraView();
+  syncCameraUi();
+  requestDraw();
+}
+
+function zoomFleetBy(factor, anchorCss = null) {
+  if (!model.fleetLayout) return;
+  const prevView = model.fleetView;
+  const nextZoom = Math.min(5, Math.max(0.55, model.fleetCamera.zoom * factor));
+  const w = model.fleetLayout.world;
+  if (anchorCss && prevView) {
+    const worldPt = cssToWorld(anchorCss.x, anchorCss.y, prevView);
+    model.fleetCamera.zoom = nextZoom;
+    const nextView = computeCameraView(
+      els.fleetCanvas.clientWidth || 720,
+      els.fleetCanvas.clientHeight || 480,
+      w,
+      model.fleetCamera,
+    );
+    const worldCenterX = w.minX + w.width / 2;
+    const worldCenterY = w.minY + w.height / 2;
+    model.fleetCamera.panX =
+      worldPt.x - (anchorCss.x - nextView.cssWidth / 2) / nextView.effScale - worldCenterX;
+    model.fleetCamera.panY =
+      worldPt.y - (anchorCss.y - nextView.cssHeight / 2) / nextView.effScale - worldCenterY;
+  } else {
+    model.fleetCamera.zoom = nextZoom;
+  }
+  updateFleetView();
+  syncCameraUi();
+  requestDraw();
+}
+
+function resetFleetCamera() {
+  model.fleetCamera.zoom = 1;
+  model.fleetCamera.panX = 0;
+  model.fleetCamera.panY = 0;
+  updateFleetView();
+  syncCameraUi();
   requestDraw();
 }
 
@@ -198,23 +687,33 @@ function setFullscreen(next) {
   requestDraw();
 }
 
+function setVillageViewVisibility() {
+  scene3d?.setActive(model.view === "village" && model.renderer === "3d");
+}
+
 function setView(nextView) {
-  model.view = nextView === "fleet" ? "fleet" : "village";
+  model.view = VIEWS.includes(nextView) ? nextView : "village";
   const isFleet = model.view === "fleet";
-  els.tabVillage.setAttribute("aria-selected", String(!isFleet));
+  const isAgents = model.view === "agents";
+  const isVillage = model.view === "village";
+  els.tabVillage.setAttribute("aria-selected", String(isVillage));
+  els.tabAgents.setAttribute("aria-selected", String(isAgents));
   els.tabFleet.setAttribute("aria-selected", String(isFleet));
   els.fsView.textContent = isFleet ? "Village" : "Fleet";
-  els.stage.hidden = isFleet;
+  els.stage.hidden = !isVillage;
+  els.agentsStage.hidden = !isAgents;
   els.fleetStage.hidden = !isFleet;
   els.secBuilders.hidden = isFleet;
-  els.secGates.hidden = isFleet;
-  els.secProgress.hidden = isFleet;
+  els.secGates.hidden = !isVillage;
+  els.secProgress.hidden = !isVillage;
   els.secLog.hidden = isFleet;
   els.secSquads.hidden = !isFleet;
-  els.secMessages.hidden = !isFleet;
+  els.secMessages.hidden = !isFleet && !isAgents;
   hideTip();
   hideFleetTip();
-  resize();
+  setVillageViewVisibility();
+  if (isAgents) renderAgentsView();
+  if (model.view !== "agents") resize();
   requestDraw();
 }
 
@@ -225,6 +724,10 @@ function setMode(mode) {
   els.conn.dataset.mode = mode;
   els.sampleNote.hidden = !(mode === "sample" || demo);
   els.autostartBox.hidden = !(mode === "sample" || demo || mode === "unavailable");
+  els.btnSampleNeighbors.hidden = mode !== "sample";
+  els.btnSampleNeighbors.textContent = model.previewNeighbors
+    ? "Single sample village"
+    : "Preview neighbors";
   els.sampleNote.textContent =
     mode === "sample"
       ? "Sample data. The village server is not running, so this is a made-up snapshot that walks."
@@ -232,10 +735,32 @@ function setMode(mode) {
   renderAll();
 }
 
-function statusMap(state) {
+function statusMap(villagers) {
   const map = new Map();
-  for (const v of state.villagers ?? []) map.set(String(v.id), v.status);
+  for (const v of villagers ?? []) map.set(String(v.id), v.status);
   return map;
+}
+
+function renderVillageBar() {
+  const list = activeVillages();
+  if (list.length <= 1) {
+    els.villageBar.hidden = true;
+    els.villageBar.replaceChildren();
+    return;
+  }
+  els.villageBar.hidden = false;
+  els.villageBar.replaceChildren();
+  const makeBtn = (id, label) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-sm";
+    btn.textContent = truncate(label, 22);
+    btn.setAttribute("aria-pressed", String(model.selectedVillageId === id));
+    btn.addEventListener("click", () => frameIsland(id));
+    return btn;
+  };
+  els.villageBar.append(makeBtn("all", `All (${list.length})`));
+  list.forEach((v) => els.villageBar.append(makeBtn(v.id, v.name)));
 }
 
 function applyState(next) {
@@ -244,48 +769,137 @@ function applyState(next) {
     els.title.textContent = `${next.projectName} — Agent Village`;
     document.title = `${next.projectName} — Agent Village`;
   }
-  if (Array.isArray(next.gateMeta)) {
+  const vList = activeVillages(next);
+  if (vList.length <= 1) model.selectedVillageId = vList[0]?.id ?? "main";
+  else if (
+    model.selectedVillageId !== "all" &&
+    !vList.some((v) => v.id === model.selectedVillageId)
+  ) {
+    model.selectedVillageId = "all";
+  }
+
+  const sel = selectedVillageEntry(next);
+  if (Array.isArray(sel?.gateMeta)) {
+    model.names = Object.fromEntries(sel.gateMeta.map((g) => [g.id, g.name]));
+  } else if (Array.isArray(next.gateMeta)) {
     model.names = Object.fromEntries(next.gateMeta.map((g) => [g.id, g.name]));
   }
-  model.tiles = layoutTiles(next.buildings ?? []);
+
+  model.villageTiles.clear();
+  for (const v of vList) {
+    const vt = layoutTiles(v.buildings ?? []);
+    model.villageTiles.set(v.id, vt);
+    motionFor(v.id).update(
+      villagerTargets(v, vt),
+      statusMap(v.villagers),
+      performance.now(),
+      reduced(),
+    );
+  }
+  model.tiles = model.villageTiles.get(vList[0]?.id) ?? TILES;
+  model.neighborhood = layoutNeighborhood(vList, {
+    angle: model.camera.angle,
+    projection: model.camera.projection,
+  });
+
   model.squads = activeSquadList(next);
   model.fleetLayout = layoutForWidth(els.fleetCanvas.clientWidth || 600, model.squads);
-
-  motion.update(villagerTargets(next, model.tiles), statusMap(next), performance.now(), reduced());
   fleetMotion.update(
-    next.fleet?.messages ?? [],
+    sel?.fleet?.messages ?? next.fleet?.messages ?? [],
     Date.now(),
     reduced(),
     model.fleetLayout.tiles,
     model.squads,
   );
+  renderVillageBar();
   renderAll();
   resize();
+  requestDraw();
+}
+
+function panelStateFor(state) {
+  const vList = activeVillages(state);
+  if (vList.length <= 1) return state;
+  if (model.selectedVillageId !== "all") {
+    const v = vList.find((x) => x.id === model.selectedVillageId);
+    if (v) return v;
+  }
+  // Combined summary across all neighbour villages
+  const mergedBuilders = [];
+  const mergedLogs = [];
+  for (const v of vList) {
+    const bNames = new Map((v.buildings ?? []).map((b) => [b.id, b.name]));
+    for (const bot of v.villagers ?? []) {
+      mergedBuilders.push({
+        ...bot,
+        _villageName: v.name,
+        _villageTheme: v.theme?.id ?? null,
+        _buildingName: bNames.get(bot.at) ?? bot.at,
+        _hitId: `${v.id}:${bot.id}`,
+      });
+    }
+    for (const entry of v.log ?? []) {
+      mergedLogs.push({
+        ...entry,
+        who: `[${v.name}] ${entry.who}`,
+      });
+    }
+  }
+  return {
+    ...vList[0],
+    villagers: mergedBuilders,
+    log: mergedLogs,
+  };
+}
+
+function selectBuilderByKey(rawKey) {
+  const vList = activeVillages();
+  let key = String(rawKey);
+  if (!key.includes(":")) {
+    key = `${selectedVillageEntry().id}:${key}`;
+  }
+  model.selectedBotKey = key;
+  model.pinnedId = null;
+  if (model.view !== "village") setView("village");
+  if (is3d()) {
+    scene3d.setPinned(null);
+    scene3d.focusBot(key);
+    showBotTip(key);
+    return;
+  }
+  model.camera.follow = true;
+  if (model.camera.zoom < 1.9) model.camera.zoom = 2.1;
+  syncCameraUi();
+  showBotTip(key);
   requestDraw();
 }
 
 function renderAll() {
   const state = model.state;
   if (state) {
+    const pState = panelStateFor(state);
+    const names = Array.isArray(pState.gateMeta)
+      ? Object.fromEntries(pState.gateMeta.map((g) => [g.id, g.name]))
+      : model.names;
     const updated = `Updated ${formatAgo(state.updatedAt, Date.now())}`;
-    renderPanel(document, state, {
+    renderPanel(document, pState, {
       now: Date.now(),
-      names: model.names,
+      names,
       squads: model.squads,
       updatedText: updated,
+      onSelectBuilder: selectBuilderByKey,
     });
   }
-  if (model.view === "village" && (model.pinnedId || model.focusIndex >= 0)) {
-    showTip(model.pinnedId ?? focusedId());
-  }
+  refreshOpenTip();
+  if (model.view === "agents") renderAgentsView();
   if (model.view === "fleet" && (model.fleetPinnedId || model.fleetFocusIndex >= 0)) {
     showFleetTip(model.fleetPinnedId ?? focusedFleetId());
   }
 }
 
 function focusedId() {
-  const list = model.state?.buildings ?? [];
-  return model.focusIndex >= 0 && list[model.focusIndex] ? list[model.focusIndex].id : null;
+  const ids = buildingIdsInOrder();
+  return model.focusIndex >= 0 && ids[model.focusIndex] ? ids[model.focusIndex] : null;
 }
 
 function focusedFleetId() {
@@ -355,6 +969,13 @@ function closeStream() {
   }
 }
 
+function buildInitialSample() {
+  if (model.previewNeighbors && contract?.SAMPLE_NEIGHBORHOOD) {
+    return structuredClone(contract.SAMPLE_NEIGHBORHOOD);
+  }
+  return structuredClone(contract.SAMPLE_STATE);
+}
+
 function enterSample() {
   closeStream();
   model.mode = "sample";
@@ -363,10 +984,22 @@ function enterSample() {
     return;
   }
   if (!sampleTimer) {
-    applyState(structuredClone(contract.SAMPLE_STATE));
+    applyState(buildInitialSample());
     sampleTimer = setInterval(() => {
       sampleTick += 1;
-      applyState(nextSampleState(model.state, Math.random, new Date(), sampleTick));
+      const cur = model.state;
+      if (cur?.villages?.length > 1 && Array.isArray(cur.villages[0]?.buildings)) {
+        const nextVillages = cur.villages.map((v, idx) =>
+          nextSampleState(v, Math.random, new Date(), sampleTick + idx),
+        );
+        applyState({
+          ...nextVillages[0],
+          projectName: cur.projectName,
+          villages: nextVillages,
+        });
+      } else {
+        applyState(nextSampleState(cur, Math.random, new Date(), sampleTick));
+      }
     }, SAMPLE_EVERY_MS);
   }
   setMode("sample");
@@ -383,22 +1016,34 @@ function requestDraw() {
 
 function needsAmbientLoop() {
   if (reduced()) return false;
+  if (model.view === "agents") return !reduced();
   if (model.view === "village") {
-    const hasWorking = (model.state?.villagers ?? []).some((v) => v.status === "working");
-    const hasActive = (model.state?.buildings ?? []).some((b) => b.active);
+    if (model.renderer === "3d") return false;
+    if (model.camera.follow) return true;
+    const vList = activeVillages();
+    const hasWorking = vList.some((v) => (v.villagers ?? []).some((b) => b.status === "working"));
+    const hasActive = vList.some((v) => (v.buildings ?? []).some((b) => b.active));
     return hasWorking || hasActive || model.theme === "night";
   }
   return fleetMotion.busy(Date.now());
 }
 
+function anyVillageMotionBusy(now) {
+  for (const m of villageMotions.values()) {
+    if (m.busy(now)) return true;
+  }
+  return false;
+}
+
 function onFrame(now) {
   drawHandle = 0;
   if (model.view === "fleet") drawFleet(now);
+  else if (model.view === "agents") animateAgentsView(now);
   else draw(now);
   lastAmbientDraw = now;
-  if (motion.busy(now) || fleetMotion.busy(Date.now()) || needsAmbientLoop()) {
+  if (anyVillageMotionBusy(now) || fleetMotion.busy(Date.now()) || needsAmbientLoop()) {
     drawHandle = requestAnimationFrame((nextNow) => {
-      if (motion.busy(nextNow) || fleetMotion.busy(Date.now())) {
+      if (anyVillageMotionBusy(nextNow) || fleetMotion.busy(Date.now())) {
         onFrame(nextNow);
       } else if (nextNow - lastAmbientDraw >= AMBIENT_FPS_MS) {
         onFrame(nextNow);
@@ -409,87 +1054,219 @@ function onFrame(now) {
   }
 }
 
+function updateCameraView() {
+  const cssWidth = els.canvas.clientWidth || 720;
+  const cssHeight = els.canvas.clientHeight || 525;
+  const world = model.neighborhood?.world ?? WORLD;
+  model.cameraView = computeCameraView(cssWidth, cssHeight, world, model.camera);
+  model.scale = model.cameraView.effScale;
+}
+
+function updateFleetView() {
+  if (!model.fleetLayout) return;
+  const cssWidth = els.fleetCanvas.clientWidth || 600;
+  const cssHeight = els.fleetCanvas.clientHeight || 420;
+  model.fleetView = computeCameraView(
+    cssWidth,
+    cssHeight,
+    model.fleetLayout.world,
+    model.fleetCamera,
+  );
+  model.fleetScale = model.fleetView.effScale;
+}
+
 function resize() {
+  if (model.view === "agents") return;
   if (model.view === "village") {
+    if (model.renderer === "3d") return;
+    const vList = activeVillages();
+    model.neighborhood = layoutNeighborhood(vList, {
+      angle: model.camera.angle,
+      projection: model.camera.projection,
+    });
+    const w = model.neighborhood.world;
+    const ratio = Math.min(1.85, Math.max(1.15, w.width / Math.max(1, w.height)));
+    els.canvas.style.aspectRatio = String(ratio);
     const cssWidth = els.canvas.clientWidth;
-    if (!cssWidth) return;
+    const cssHeight = els.canvas.clientHeight;
+    if (!cssWidth || !cssHeight) return;
     model.dpr = window.devicePixelRatio || 1;
-    model.scale = cssWidth / WORLD.width;
     els.canvas.width = Math.round(cssWidth * model.dpr);
-    els.canvas.height = Math.round(WORLD.height * model.scale * model.dpr);
-    hideTip();
+    els.canvas.height = Math.round(cssHeight * model.dpr);
+    updateCameraView();
+    refreshOpenTip();
   } else {
     const cssWidth = els.fleetCanvas.clientWidth;
     if (!cssWidth) return;
     model.fleetLayout = layoutForWidth(cssWidth, model.squads);
     const w = model.fleetLayout.world;
     els.fleetCanvas.style.aspectRatio = `${w.width} / ${w.height}`;
+    const cssHeight = els.fleetCanvas.clientHeight || Math.round(cssWidth * (w.height / w.width));
     model.fleetDpr = window.devicePixelRatio || 1;
-    model.fleetScale = cssWidth / w.width;
     els.fleetCanvas.width = Math.round(cssWidth * model.fleetDpr);
-    els.fleetCanvas.height = Math.round(w.height * model.fleetScale * model.fleetDpr);
+    els.fleetCanvas.height = Math.round(cssHeight * model.fleetDpr);
+    updateFleetView();
     hideFleetTip();
   }
   requestDraw();
 }
 
+function buildFrameVillages(now) {
+  const vList = activeVillages();
+  const focus = focusedId();
+  return vList.map((v, idx) => {
+    const vt = model.villageTiles.get(v.id) ?? layoutTiles(v.buildings ?? []);
+    const isl = model.neighborhood.islands[idx] ?? model.neighborhood.islands[0];
+    const islOpts = {
+      angle: model.camera.angle,
+      projection: model.camera.projection,
+      originCol: isl.originCol,
+      originRow: isl.originRow,
+      span: model.neighborhood.span,
+    };
+    const gates = Object.values(v.gates ?? {}).map((g) => gateView(g));
+    const buildings = (v.buildings ?? []).map((b) => ({
+      id: b.id,
+      _hitKey: vList.length > 1 ? `${v.id}:${b.id}` : b.id,
+      _tiles: vt,
+      _islOpts: islOpts,
+      name: b.name,
+      about: b.about,
+      shape: b.shape,
+      files: b.files ?? 0,
+      growth: b.growth ?? 0,
+      feature: Boolean(b.feature),
+      level: buildingLevel(b.tasks),
+      active: Boolean(b.active),
+      scaffold: (b.tasks?.review ?? 0) + (b.tasks?.inProgress ?? 0) > 0,
+      focused: (vList.length > 1 ? `${v.id}:${b.id}` : b.id) === focus,
+      ...(b.id === "proving_ground" ? { gates } : {}),
+    }));
+    const m = motionFor(v.id);
+    const villagers = [];
+    for (const bot of v.villagers ?? []) {
+      const pos = m.frame(String(bot.id), now, reduced());
+      if (!pos) continue;
+      const botKey = `${v.id}:${bot.id}`;
+      villagers.push({
+        id: String(bot.id),
+        _botKey: botKey,
+        _villageId: v.id,
+        _villageName: v.name,
+        _islOpts: islOpts,
+        name: bot.name,
+        role: bot.role,
+        provider: bot.provider,
+        agentType: bot.agentType,
+        topic: topicForVillager(bot),
+        theme: v.theme?.id ?? model.state?.theme?.id ?? "software",
+        title: orgTitle(bot),
+        activity: bot.activity,
+        status: statusView(bot.status).status,
+        at: bot.at,
+        col: pos.col,
+        row: pos.row,
+        walking: pos.walking,
+        alpha: pos.alpha,
+        selected: model.selectedBotKey === botKey,
+      });
+    }
+    return {
+      id: v.id,
+      name: v.name,
+      theme: v.theme ?? model.state?.theme ?? null,
+      tiles: vt,
+      islOpts,
+      buildings,
+      villagers,
+    };
+  });
+}
+
+// ------------------------------------------------------------------------------ agents graph
+
+function commLinks() {
+  return deriveLinks(activeVillages(), { nowMs: Date.now() });
+}
+
+/** Links for the 3D village: live comms plus manager -> report lines. */
+function links3d() {
+  if (!model.showLinks) return null;
+  const vList = activeVillages();
+  const org = buildOrg(vList);
+  const reports = org.edges.filter((e) => !e.from.startsWith("team:") && e.from !== "founder");
+  return { comms: deriveLinks(vList, { nowMs: Date.now() }), reports };
+}
+
+function renderAgentsView() {
+  if (!model.state) return;
+  const vList = activeVillages();
+  renderAgentsGraph(els.agentsGraph, els.agentsComms, buildOrg(vList), commLinks(), {
+    onSelect: selectBuilderByKey,
+    now: Date.now(),
+  });
+}
+
+function animateAgentsView(now) {
+  animateAgentsGraph(els.agentsGraph, now, reduced());
+}
+
+function updateFollowCamera(frameVillages) {
+  if (!model.camera.follow) return;
+  const allBots = frameVillages.flatMap((v) => v.villagers);
+  if (allBots.length === 0) return;
+  let target = allBots.find((b) => b._botKey === model.selectedBotKey);
+  if (!target) {
+    target = allBots.find((b) => b.status === "working") ?? allBots[0];
+    model.selectedBotKey = target._botKey;
+  }
+  const pt = projectPoint(target.col, target.row, 18, target._islOpts);
+  const world = model.neighborhood.world;
+  const worldCenterX = world.minX + world.width / 2;
+  const worldCenterY = world.minY + world.height / 2;
+  const goalPanX = pt.x - worldCenterX;
+  const goalPanY = pt.y - worldCenterY;
+  if (reduced()) {
+    model.camera.panX = goalPanX;
+    model.camera.panY = goalPanY;
+  } else {
+    model.camera.panX += (goalPanX - model.camera.panX) * 0.22;
+    model.camera.panY += (goalPanY - model.camera.panY) * 0.22;
+  }
+  updateCameraView();
+}
+
 function draw(now) {
+  if (model.renderer === "3d") return;
   if (!model.palette) model.palette = readPalette();
-  const { scale, dpr } = model;
   if (!els.canvas.width || !els.canvas.height) return;
+  const frameVillages = buildFrameVillages(now);
+  updateFollowCamera(frameVillages);
+  if (model.selectedBotKey && !model.pinnedId) {
+    showBotTip(model.selectedBotKey, frameVillages);
+  }
+  const { dpr, cameraView: view } = model;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, els.canvas.width, els.canvas.height);
   ctx.setTransform(
-    dpr * scale,
+    dpr * view.effScale,
     0,
     0,
-    dpr * scale,
-    -WORLD.minX * dpr * scale,
-    -WORLD.minY * dpr * scale,
+    dpr * view.effScale,
+    (view.cssWidth / 2 - view.viewCenterX * view.effScale) * dpr,
+    (view.cssHeight / 2 - view.viewCenterY * view.effScale) * dpr,
   );
-  const state = model.state;
-  const focus = focusedId();
-  const buildings = (state?.buildings ?? []).map((b) => ({
-    id: b.id,
-    name: b.name,
-    about: b.about,
-    shape: b.shape,
-    level: buildingLevel(b.tasks),
-    active: Boolean(b.active),
-    scaffold: (b.tasks?.review ?? 0) + (b.tasks?.inProgress ?? 0) > 0,
-    focused: b.id === focus,
-  }));
-  const gates = Object.values(state?.gates ?? {}).map((g) => gateView(g));
-  const villagers = [];
-  for (const v of state?.villagers ?? []) {
-    const pos = motion.frame(String(v.id), now, reduced());
-    if (!pos) continue;
-    villagers.push({
-      id: String(v.id),
-      name: v.name,
-      role: v.role,
-      provider: v.provider,
-      agentType: v.agentType,
-      topic: topicForVillager(v),
-      activity: v.activity,
-      status: statusView(v.status).status,
-      col: pos.col,
-      row: pos.row,
-      walking: pos.walking,
-      alpha: pos.alpha,
-    });
-  }
-  for (const b of buildings) {
-    if (b.id === "proving_ground") b.gates = gates;
-  }
   drawScene(ctx, {
     palette: model.palette,
-    scale,
+    scale: view.effScale,
     now,
     reduced: reduced(),
+    camera: model.camera,
+    neighborhood: model.neighborhood,
+    villages: frameVillages,
     tiles: model.tiles,
-    buildings,
-    villagers,
+    buildings: frameVillages[0]?.buildings ?? [],
+    villagers: frameVillages[0]?.villagers ?? [],
   });
 }
 
@@ -498,26 +1275,27 @@ function drawFleet() {
   if (!model.fleetLayout)
     model.fleetLayout = layoutForWidth(els.fleetCanvas.clientWidth || 600, model.squads);
   if (!els.fleetCanvas.width || !els.fleetCanvas.height) return;
-  const { fleetScale: scale, fleetDpr: dpr, fleetLayout: layout } = model;
-  const w = layout.world;
+  updateFleetView();
+  const { fleetDpr: dpr, fleetLayout: layout, fleetView: view } = model;
   fleetCtx.setTransform(1, 0, 0, 1, 0, 0);
   fleetCtx.clearRect(0, 0, els.fleetCanvas.width, els.fleetCanvas.height);
   fleetCtx.setTransform(
-    dpr * scale,
+    dpr * view.effScale,
     0,
     0,
-    dpr * scale,
-    -w.minX * dpr * scale,
-    -w.minY * dpr * scale,
+    dpr * view.effScale,
+    (view.cssWidth / 2 - view.viewCenterX * view.effScale) * dpr,
+    (view.cssHeight / 2 - view.viewCenterY * view.effScale) * dpr,
   );
   const nowMs = Date.now();
-  const views = squadViews(model.state?.fleet, model.squads);
+  const sel = selectedVillageEntry();
+  const views = squadViews(sel?.fleet ?? model.state?.fleet, model.squads);
   const runners = fleetMotion.frame(nowMs, layout.tiles);
   const highlightedIds = fleetMotion.highlighted(nowMs);
   drawFleetScene(fleetCtx, {
     layout,
     palette: model.fleetPalette,
-    scale,
+    scale: view.effScale,
     squads: views,
     runners,
     focusedId: focusedFleetId(),
@@ -538,11 +1316,24 @@ function positionTip(tipEl, canvasEl, anchorCss) {
   tipEl.style.top = `${y0 + top}px`;
 }
 
-function showTip(id) {
-  if (!id || !model.state) return hideTip();
-  const b = (model.state.buildings ?? []).find((item) => item.id === id);
+function resolveHitKey(hitKey) {
+  const vList = activeVillages();
+  if (typeof hitKey === "string" && hitKey.includes(":")) {
+    const [vid, bid] = hitKey.split(":");
+    const idx = vList.findIndex((v) => v.id === vid);
+    if (idx >= 0) return { v: vList[idx], idx, bid };
+  }
+  const v = selectedVillageEntry();
+  const idx = Math.max(0, vList.indexOf(v));
+  return { v, idx, bid: hitKey };
+}
+
+function showTip(hitKey) {
+  if (!hitKey || !model.state) return hideTip();
+  const { v, idx, bid } = resolveHitKey(hitKey);
+  const b = (v?.buildings ?? []).find((item) => item.id === bid);
   if (!b) return hideTip();
-  els.tipName.textContent = b.name;
+  els.tipName.textContent = activeVillages().length > 1 ? `${b.name} (${v.name})` : b.name;
   els.tipAbout.textContent = b.about;
   els.tipLevel.textContent = `Level ${buildingLevel(b.tasks)}`;
   els.tipTasks.textContent = taskSummary(b.tasks);
@@ -550,8 +1341,59 @@ function showTip(id) {
     ? "Active now"
     : `Last activity ${formatAgo(b.lastActivityAt, Date.now())}`;
   els.tip.hidden = false;
-  const centre = buildingCentre(resolveBuildingId(id, model.tiles), model.tiles);
-  positionTip(els.tip, els.canvas, worldToCss(centre.x, centre.y - 60, model.scale));
+  if (model.renderer === "3d" && scene3d) {
+    const anchor = scene3d.anchorFor("building", hitKey);
+    if (anchor) positionTip(els.tip, els.stage3d, anchor);
+    else els.tip.hidden = true;
+    return;
+  }
+  const vt = model.villageTiles.get(v.id) ?? model.tiles;
+  const isl = model.neighborhood.islands[idx] ?? model.neighborhood.islands[0];
+  const centre = buildingCentre(resolveBuildingId(bid, vt), vt, {
+    angle: model.camera.angle,
+    projection: model.camera.projection,
+    originCol: isl.originCol,
+    originRow: isl.originRow,
+    span: model.neighborhood.span,
+  });
+  positionTip(els.tip, els.canvas, worldToCss(centre.x, centre.y - 54, model.cameraView));
+}
+
+function showBotTip(botKey, frameVillages = null) {
+  if (!botKey || !model.state) return hideTip();
+  const fv = frameVillages ?? buildFrameVillages(performance.now());
+  const allBots = fv.flatMap((v) => v.villagers);
+  const bot = allBots.find((b) => b._botKey === botKey);
+  if (!bot) {
+    model.selectedBotKey = null;
+    return hideTip();
+  }
+  const status = statusView(bot.status);
+  const topic = bot.topic ?? topicForVillager(bot);
+  els.tipName.textContent = `${bot.name} (${status.label})`;
+  els.tipAbout.textContent = `${providerRoleLabel(bot)} · ${orgTitle(bot)}`;
+  els.tipLevel.textContent = `Tool rig: ${toolLabelForTopic(topic, bot.theme ?? model.state?.theme?.id)}`;
+  els.tipTasks.textContent =
+    activeVillages().length > 1
+      ? `Location: ${bot._villageName} / ${bot.at}`
+      : `Location: ${bot.at}`;
+  els.tipActivity.textContent = bot.activity || "Standing by";
+  els.tip.hidden = false;
+  if (model.renderer === "3d" && scene3d) {
+    const anchor = scene3d.anchorFor("bot", botKey);
+    if (anchor) positionTip(els.tip, els.stage3d, anchor);
+    else els.tip.hidden = true;
+    return;
+  }
+  const pt = projectPoint(bot.col, bot.row, 48, bot._islOpts);
+  positionTip(els.tip, els.canvas, worldToCss(pt.x, pt.y, model.cameraView));
+}
+
+function refreshOpenTip() {
+  if (model.view !== "village") return;
+  if (model.pinnedId) showTip(model.pinnedId);
+  else if (model.selectedBotKey) showBotTip(model.selectedBotKey);
+  else if (model.focusIndex >= 0) showTip(focusedId());
 }
 
 function hideTip() {
@@ -560,7 +1402,8 @@ function hideTip() {
 
 function showFleetTip(id) {
   if (!id || !model.state || !model.fleetLayout) return hideFleetTip();
-  const view = squadViews(model.state.fleet, model.squads).find((s) => s.id === id);
+  const sel = selectedVillageEntry();
+  const view = squadViews(sel?.fleet ?? model.state.fleet, model.squads).find((s) => s.id === id);
   const pos = model.fleetLayout.tiles[id];
   if (!view || !pos) return hideFleetTip();
   els.fleetTipName.textContent = view.name;
@@ -571,11 +1414,7 @@ function showFleetTip(id) {
     ? `Active: ${view.active.join(", ")}`
     : "No active members right now";
   els.fleetTip.hidden = false;
-  positionTip(
-    els.fleetTip,
-    els.fleetCanvas,
-    fleetToCss(pos.x, pos.y - 36, model.fleetLayout.world, model.fleetScale),
-  );
+  positionTip(els.fleetTip, els.fleetCanvas, worldToCss(pos.x, pos.y - 36, model.fleetView));
 }
 
 function hideFleetTip() {
@@ -583,25 +1422,41 @@ function hideFleetTip() {
 }
 
 function buildingIdsInOrder() {
-  return (model.state?.buildings ?? []).map((b) => b.id);
+  const list = activeVillages();
+  if (list.length <= 1)
+    return (list[0]?.buildings ?? model.state?.buildings ?? []).map((b) => b.id);
+  if (model.selectedVillageId !== "all") {
+    const v = list.find((item) => item.id === model.selectedVillageId);
+    if (v) return (v.buildings ?? []).map((b) => `${v.id}:${b.id}`);
+  }
+  return list.flatMap((v) => (v.buildings ?? []).map((b) => `${v.id}:${b.id}`));
 }
 
-function pointToBuilding(event) {
+function pointToSceneTarget(event) {
   const rect = els.canvas.getBoundingClientRect();
-  const world = cssToWorld(event.clientX - rect.left, event.clientY - rect.top, model.scale);
-  return buildingAt(world.x, world.y, model.state?.buildings ?? [], model.tiles);
+  const world = cssToWorld(event.clientX - rect.left, event.clientY - rect.top, model.cameraView);
+  const fv = buildFrameVillages(performance.now());
+  const allBots = fv.flatMap((v) => v.villagers);
+  const hitBot = villagerAt(world.x, world.y, allBots);
+  if (hitBot) {
+    const found = allBots.find((b) => b.id === hitBot || b._botKey === hitBot);
+    if (found) return { kind: "bot", id: found._botKey };
+  }
+  const allBuildings = fv.flatMap((v) => v.buildings);
+  const hitB = buildingAt(world.x, world.y, allBuildings, model.tiles);
+  return hitB ? { kind: "building", id: hitB } : null;
 }
 
 function pointToDistrict(event) {
   if (!model.fleetLayout) return null;
   const rect = els.fleetCanvas.getBoundingClientRect();
-  const pt = cssToFleet(
-    event.clientX - rect.left,
-    event.clientY - rect.top,
-    model.fleetLayout.world,
-    model.fleetScale,
-  );
+  const pt = worldToFleetPoint(event.clientX - rect.left, event.clientY - rect.top);
   return districtAt(pt.x, pt.y, model.fleetLayout.tiles);
+}
+
+function worldToFleetPoint(px, py) {
+  if (model.fleetView) return cssToWorld(px, py, model.fleetView);
+  return cssToFleet(px, py, model.fleetLayout.world, model.fleetScale);
 }
 
 async function copyText(text, label) {
@@ -613,10 +1468,94 @@ async function copyText(text, label) {
   }
 }
 
+function wirePanAndWheel(canvasEl, onWheel, onPan) {
+  let dragging = false;
+  let moved = false;
+  let lastX = 0;
+  let lastY = 0;
+  let startX = 0;
+  let startY = 0;
+
+  canvasEl.addEventListener(
+    "wheel",
+    (e) => {
+      e.preventDefault();
+      const rect = canvasEl.getBoundingClientRect();
+      const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
+      onWheel(factor, { x: e.clientX - rect.left, y: e.clientY - rect.top });
+    },
+    { passive: false },
+  );
+
+  canvasEl.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    dragging = true;
+    moved = false;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    startX = e.clientX;
+    startY = e.clientY;
+  });
+
+  canvasEl.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    if (!moved && Math.hypot(e.clientX - startX, e.clientY - startY) > 4) {
+      moved = true;
+      canvasEl.setPointerCapture?.(e.pointerId);
+    }
+    if (moved) onPan(dx, dy);
+  });
+
+  const endDrag = () => {
+    if (dragging && moved) lastDragAt = performance.now();
+    dragging = false;
+  };
+  canvasEl.addEventListener("pointerup", endDrag);
+  canvasEl.addEventListener("pointercancel", endDrag);
+}
+
 function setupCanvases() {
+  wirePanAndWheel(
+    els.canvas,
+    (factor, anchor) => zoomVillageBy(factor, anchor),
+    (dx, dy) => {
+      model.camera.follow = false;
+      model.camera.panX -= dx / model.cameraView.effScale;
+      model.camera.panY -= dy / model.cameraView.effScale;
+      updateCameraView();
+      syncCameraUi();
+      refreshOpenTip();
+      requestDraw();
+    },
+  );
+
+  wirePanAndWheel(
+    els.fleetCanvas,
+    (factor, anchor) => zoomFleetBy(factor, anchor),
+    (dx, dy) => {
+      if (!model.fleetView) return;
+      model.fleetCamera.panX -= dx / model.fleetView.effScale;
+      model.fleetCamera.panY -= dy / model.fleetView.effScale;
+      updateFleetView();
+      requestDraw();
+    },
+  );
+
   els.canvas.addEventListener("pointermove", (event) => {
-    if (event.pointerType !== "mouse" || model.pinnedId) return;
-    const id = pointToBuilding(event);
+    if (event.pointerType !== "mouse" || model.pinnedId || model.selectedBotKey) return;
+    const rect = els.canvas.getBoundingClientRect();
+    const world = cssToWorld(event.clientX - rect.left, event.clientY - rect.top, model.cameraView);
+    const fv = buildFrameVillages(performance.now());
+    const id = buildingAt(
+      world.x,
+      world.y,
+      fv.flatMap((v) => v.buildings),
+      model.tiles,
+    );
     if (id === model.hoverId) return;
     model.hoverId = id;
     if (id) showTip(id);
@@ -625,26 +1564,43 @@ function setupCanvases() {
   });
   els.canvas.addEventListener("pointerleave", () => {
     model.hoverId = null;
-    if (!model.pinnedId) hideTip();
+    if (!model.pinnedId && !model.selectedBotKey) hideTip();
   });
   els.canvas.addEventListener("click", (event) => {
-    const id = pointToBuilding(event);
-    if (!id) {
+    if (performance.now() - lastDragAt < 80) return;
+    const target = pointToSceneTarget(event);
+    if (!target) {
       model.pinnedId = null;
+      model.selectedBotKey = null;
       hideTip();
       return requestDraw();
     }
-    model.pinnedId = model.pinnedId === id ? null : id;
-    model.focusIndex = buildingIdsInOrder().indexOf(id);
-    if (model.pinnedId) showTip(id);
+    if (target.kind === "bot") {
+      model.pinnedId = null;
+      model.selectedBotKey = model.selectedBotKey === target.id ? null : target.id;
+      if (model.selectedBotKey) showBotTip(model.selectedBotKey);
+      else hideTip();
+      return requestDraw();
+    }
+    model.camera.follow = false;
+    syncCameraUi();
+    model.selectedBotKey = null;
+    model.pinnedId = model.pinnedId === target.id ? null : target.id;
+    model.focusIndex = buildingIdsInOrder().indexOf(target.id);
+    if (model.pinnedId) showTip(target.id);
     else hideTip();
     requestDraw();
+  });
+  els.canvas.addEventListener("dblclick", (event) => {
+    const rect = els.canvas.getBoundingClientRect();
+    zoomVillageBy(1.45, { x: event.clientX - rect.left, y: event.clientY - rect.top });
   });
   els.canvas.addEventListener("keydown", (event) => {
     const ids = buildingIdsInOrder();
     if (ids.length === 0) return;
     const move = (next) => {
       event.preventDefault();
+      model.selectedBotKey = null;
       model.focusIndex = (next + ids.length) % ids.length;
       showTip(ids[model.focusIndex]);
       requestDraw();
@@ -662,6 +1618,7 @@ function setupCanvases() {
       requestDraw();
     } else if (event.key === "Escape") {
       model.pinnedId = null;
+      model.selectedBotKey = null;
       hideTip();
       requestDraw();
     }
@@ -672,7 +1629,7 @@ function setupCanvases() {
     requestDraw();
   });
   els.canvas.addEventListener("blur", () => {
-    if (!model.pinnedId) hideTip();
+    if (!model.pinnedId && !model.selectedBotKey) hideTip();
     requestDraw();
   });
 
@@ -690,6 +1647,7 @@ function setupCanvases() {
     if (!model.fleetPinnedId) hideFleetTip();
   });
   els.fleetCanvas.addEventListener("click", (event) => {
+    if (performance.now() - lastDragAt < 80) return;
     const id = pointToDistrict(event);
     if (!id) {
       model.fleetPinnedId = null;
@@ -738,6 +1696,55 @@ async function main() {
   }
   els.tabVillage.addEventListener("click", () => setView("village"));
   els.tabFleet.addEventListener("click", () => setView("fleet"));
+  els.tabAgents.addEventListener("click", () => setView("agents"));
+  els.render3d.addEventListener("click", () => setRenderer("3d"));
+  els.render2d.addEventListener("click", () => setRenderer("2d"));
+  for (const btn of els.cam3dGroup.querySelectorAll("[data-cam]")) {
+    btn.addEventListener("click", () => setCam3d(btn.dataset.cam));
+  }
+  els.btnQuality.addEventListener("click", () =>
+    setQuality(model.quality === "high" ? "low" : "high"),
+  );
+  els.btnLinks.addEventListener("click", () => {
+    model.showLinks = !model.showLinks;
+    syncCameraUi();
+  });
+  els.viewIso.addEventListener("click", () => setProjection("iso"));
+  els.viewTop.addEventListener("click", () => setProjection("top"));
+  els.viewFollow.addEventListener("click", () => setFollowMode(!model.camera.follow));
+  els.btnRotate.addEventListener("click", rotateCamera);
+  els.btnZoomIn.addEventListener("click", () => zoomVillageBy(1.25));
+  els.btnZoomOut.addEventListener("click", () => zoomVillageBy(1 / 1.25));
+  els.btnZoomReset.addEventListener("click", resetCamera);
+
+  els.fsProj.addEventListener("click", () => {
+    if (is3d()) setCam3d(CAM_MODES[(CAM_MODES.indexOf(model.cam3d) + 1) % CAM_MODES.length]);
+    else setProjection(model.camera.projection === "top" ? "iso" : "top");
+  });
+  els.fsRotate.addEventListener("click", rotateCamera);
+  els.fsZoomIn.addEventListener("click", () => zoomVillageBy(1.25));
+  els.fsZoomOut.addEventListener("click", () => zoomVillageBy(1 / 1.25));
+  els.fsZoomReset.addEventListener("click", resetCamera);
+
+  els.fleetZoomIn.addEventListener("click", () => zoomFleetBy(1.25));
+  els.fleetZoomOut.addEventListener("click", () => zoomFleetBy(1 / 1.25));
+  els.fleetZoomReset.addEventListener("click", resetFleetCamera);
+
+  els.btnSampleNeighbors.addEventListener("click", () => {
+    model.previewNeighbors = !model.previewNeighbors;
+    els.btnSampleNeighbors.textContent = model.previewNeighbors
+      ? "Single sample village"
+      : "Preview neighbors";
+    model.camera.zoom = 1;
+    model.camera.panX = 0;
+    model.camera.panY = 0;
+    model.camera.follow = false;
+    model.selectedBotKey = null;
+    model.pinnedId = null;
+    applyState(buildInitialSample());
+    syncCameraUi();
+  });
+
   els.btnTheme.addEventListener("click", () =>
     applyTheme(model.theme === "night" ? "day" : "night"),
   );
@@ -747,26 +1754,68 @@ async function main() {
   els.btnFullscreen.addEventListener("click", () => setFullscreen(!model.fullscreen));
   els.btnExitFs.addEventListener("click", () => setFullscreen(false));
   els.fsView.addEventListener("click", () => setView(model.view === "fleet" ? "village" : "fleet"));
+
   document.addEventListener("keydown", (e) => {
     if (e.target && ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) return;
     if (e.key === "f" || e.key === "F") {
       setFullscreen(!model.fullscreen);
     } else if (e.key === "Escape" && model.fullscreen) {
       setFullscreen(false);
+    } else if (model.view === "village") {
+      if (e.key === "r" || e.key === "R") rotateCamera();
+      else if (is3d() && (e.key === "v" || e.key === "V")) {
+        setCam3d(CAM_MODES[(CAM_MODES.indexOf(model.cam3d) + 1) % CAM_MODES.length]);
+      } else if (is3d() && (e.key === "c" || e.key === "C")) {
+        setCam3d(model.cam3d === "cinematic" ? "orbit" : "cinematic");
+      } else if (
+        is3d() &&
+        ["ArrowRight", "ArrowLeft"].includes(e.key) &&
+        e.target === scene3d.canvas
+      ) {
+        const ids = buildingIdsInOrder();
+        if (ids.length === 0) return;
+        e.preventDefault();
+        const step = e.key === "ArrowRight" ? 1 : -1;
+        model.focusIndex = (model.focusIndex + step + ids.length) % ids.length;
+        model.pinnedId = ids[model.focusIndex];
+        scene3d.setPinned(model.pinnedId);
+        scene3d.focusBuilding(model.pinnedId);
+        showTip(model.pinnedId);
+      } else if (e.key === "v" || e.key === "V") {
+        if (model.camera.follow) setProjection("iso");
+        else if (model.camera.projection === "iso") setProjection("top");
+        else setFollowMode(true);
+      } else if (e.key === "+" || e.key === "=") zoomVillageBy(1.2);
+      else if (e.key === "-") zoomVillageBy(1 / 1.2);
+      else if (e.key === "0") resetCamera();
     }
   });
+
   els.copyCmd.addEventListener("click", () =>
-    copyText("node ../agents-virtual-world/bin/avw.mjs ensure --project .", "Start command"),
+    copyText(
+      "node ../agents-virtual-world/bin/avw.mjs ensure --project . --port auto",
+      "Start command",
+    ),
   );
   els.copyPrompt.addEventListener("click", () =>
     copyText(
-      "Ensure Agent Village is running locally (check http://127.0.0.1:4319/state; if down run `node ../agents-virtual-world/bin/avw.mjs ensure --project .`) and ping `avw emit` as you work.",
-      "AI auto-start prompt",
+      "Before starting work, ensure Agent Village is running locally: check http://127.0.0.1:4319/state (or run `node ../agents-virtual-world/bin/avw.mjs ensure --project . --port auto`) and ping `avw emit --project .` as you edit files or run checks.",
+      "Single-project prompt",
+    ),
+  );
+  els.copyMultiPrompt.addEventListener("click", () =>
+    copyText(
+      "Ensure the combined Agent Village neighbor world is running locally via `node ../agents-virtual-world/bin/avw.mjs ensure --project ../project-a --project ../project-b --port 4319` and emit events with `--project <project-path>` from whichever project you edit.",
+      "Multi-project prompt",
     ),
   );
 
+  reducedQuery.addEventListener("change", () => scene3d?.setReduced(reduced()));
+  syncCameraUi();
   setupCanvases();
   setView(initialView);
+  applyRendererVisibility();
+  if (model.renderer === "3d") ensureScene3d();
   setFullscreen(initialFullscreen);
   els.reconnect.addEventListener("click", () => {
     forcedMode = false;

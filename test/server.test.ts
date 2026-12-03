@@ -158,6 +158,28 @@ describe("static files and contract", () => {
     expect((await req("GET", "/server.mjs")).status).toBe(404);
     expect((await req("POST", "/contract.mjs", { headers: json, body: "{}" })).status).toBe(405);
   });
+
+  it("serves allowed vendored three.js modules with rewritten bare imports and blocks traversal", async () => {
+    const core = await req("GET", "/vendor/three/build/three.module.js");
+    expect(core.status).toBe(200);
+    expect(core.headers["content-type"]).toContain("javascript");
+    expect(core.text.length).toBeGreaterThan(1000);
+
+    const orbit = await req("GET", "/vendor/three/examples/jsm/controls/OrbitControls.js");
+    expect(orbit.status).toBe(200);
+    expect(orbit.text).toContain("/vendor/three/build/three.module.js");
+    expect(orbit.text).not.toMatch(/\bfrom\s*["']three["']/);
+
+    for (const bad of [
+      "/vendor/three/package.json",
+      "/vendor/three/build/../package.json",
+      "/vendor/three/build/../../src/server.mjs",
+      "/vendor/three/examples/jsm/../../../package.json",
+    ]) {
+      const res = await req("GET", bad);
+      expect([403, 404]).toContain(res.status);
+    }
+  });
 });
 
 describe("GET /stream", () => {

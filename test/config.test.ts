@@ -166,4 +166,23 @@ describe("config loader", () => {
     const cfg = await loadConfigOrThrow(dir, { port: 4555 });
     expect(cfg.port).toBe(4555);
   });
+
+  it("validates the growth option cleanly", async () => {
+    const okDir = await makeTempProject("growth-ok-");
+    await writeFile(
+      path.join(okDir, "agents-village.config.json"),
+      JSON.stringify({ growth: "off" }),
+    );
+    const ok = await loadConfigOrThrow(okDir);
+    expect(ok.growth).toBe("off");
+
+    const badDir = await makeTempProject("growth-bad-");
+    await writeFile(
+      path.join(badDir, "agents-village.config.json"),
+      JSON.stringify({ growth: "fast" }),
+    );
+    const bad = await loadConfig(badDir);
+    expect(bad.ok).toBe(false);
+    expect(bad.errors.join("\n")).toMatch(/growth must be "auto"/);
+  });
 });

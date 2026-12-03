@@ -51,6 +51,8 @@ const ALLOWED_KEYS = new Set([
   "squads",
   "coverageDir",
   "messageLog",
+  "neighbors",
+  "growth",
 ]);
 
 export const DEFAULT_BUILDINGS = Object.freeze([
@@ -184,6 +186,8 @@ export const DEFAULT_CONFIG = Object.freeze({
   squads: [],
   coverageDir: "fleet/coverage",
   messageLog: "fleet/messages.jsonl",
+  neighbors: [],
+  growth: "auto",
 });
 
 const SPECIAL_SYSTEM_DEFAULTS = new Map(
@@ -519,6 +523,61 @@ function validateSquads(raw, errors) {
   return out;
 }
 
+function validateNeighbors(raw, projectRoot, errors) {
+  if (!Array.isArray(raw)) {
+    errors.push("neighbors must be a list of folder paths or { path, id?, name? } objects.");
+    return [];
+  }
+  const seen = new Set();
+  const out = [];
+  raw.forEach((item, i) => {
+    const label = `neighbors[${i}]`;
+    let rawPath;
+    let rawId;
+    let rawName;
+    if (typeof item === "string") {
+      rawPath = item.trim();
+    } else if (isPlainObject(item)) {
+      rawPath = typeof item.path === "string" ? item.path.trim() : "";
+      rawId = item.id;
+      rawName = item.name;
+    } else {
+      errors.push(`${label} must be a folder path string or { path, id?, name? }.`);
+      return;
+    }
+    if (!rawPath) {
+      errors.push(`${label}.path must be a non-empty folder path.`);
+      return;
+    }
+    const resolved = path.resolve(projectRoot, rawPath);
+    let id;
+    if (rawId !== undefined) {
+      if (!isValidId(rawId)) {
+        errors.push(`${label}.id must be lowercase letters, digits, "-" or "_".`);
+        return;
+      }
+      id = rawId;
+    } else {
+      id = slugFromPattern(path.basename(resolved) || `neighbor-${i + 1}`);
+    }
+    if (seen.has(id)) {
+      errors.push(`Duplicate neighbor id "${id}" in neighbors.`);
+      return;
+    }
+    seen.add(id);
+    if (rawName !== undefined && (typeof rawName !== "string" || !rawName.trim())) {
+      errors.push(`${label}.name must be a non-empty string.`);
+      return;
+    }
+    const name =
+      typeof rawName === "string" && rawName.trim()
+        ? rawName.trim().slice(0, 80)
+        : path.basename(resolved) || id;
+    out.push({ id, name, path: rawPath, root: resolved });
+  });
+  return out;
+}
+
 function defaultProjectName(projectRoot) {
   const base = path.basename(path.resolve(projectRoot || "."));
   return base || "Project";
@@ -551,6 +610,7 @@ export async function loadConfig(projectRoot = ".", overrides = {}) {
     gates: DEFAULT_GATES.map((g) => ({ ...g, commandPatterns: [...g.commandPatterns] })),
     commitSignatures: DEFAULT_COMMIT_SIGNATURES.map((s) => ({ ...s })),
     squads: [],
+    neighbors: [],
   };
 
   let rawText;
@@ -666,6 +726,15 @@ export async function loadConfig(projectRoot = ".", overrides = {}) {
     if (ml) config.messageLog = ml;
   }
 
+  if (parsed.neighbors !== undefined) {
+    config.neighbors = validateNeighbors(parsed.neighbors, root, errors);
+  }
+
+  if (parsed.growth !== undefined) {
+    if (parsed.growth === "auto" || parsed.growth === "off") config.growth = parsed.growth;
+    else errors.push('growth must be "auto" (new feature folders become buildings) or "off".');
+  }
+
   return {
     ok: errors.length === 0,
     found: true,
@@ -701,6 +770,7 @@ export async function loadConfigSafe(projectRoot = ".") {
       gates: DEFAULT_GATES.map((g) => ({ ...g, commandPatterns: [...g.commandPatterns] })),
       commitSignatures: DEFAULT_COMMIT_SIGNATURES.map((s) => ({ ...s })),
       squads: [],
+      neighbors: [],
     };
   }
 }

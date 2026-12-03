@@ -348,3 +348,57 @@ describe("applyRepoScan with commit signatures", () => {
     expect(s.villagers.find((v) => v.id === "sig:cursor").status).toBe("idle");
   });
 });
+
+describe("agent org managerOf & communication links", () => {
+  it("records handoff, question, done, and co-location sync links and prunes expired ones", () => {
+    let s = createVillage({ nowIso: T(0), config: CUSTOM_CONFIG });
+    s = applyEvent(s, ev({ event: "SessionStart", session: "s1" }), T(1), CUSTOM_CONFIG);
+    expect(
+      s.links.some((l) => l.from === "founder" && l.to === "lead:s1" && l.kind === "handoff"),
+    ).toBe(true);
+
+    s = applyEvent(
+      s,
+      ev({ event: "SubagentStart", session: "s1", agentId: "sub1", agentType: "backend-mechanic" }),
+      T(2),
+      CUSTOM_CONFIG,
+    );
+    expect(
+      s.links.some(
+        (l) =>
+          l.from === "lead:s1" && l.to === "sub:s1:sub1" && l.subject.includes("backend-mechanic"),
+      ),
+    ).toBe(true);
+
+    s = applyEvent(
+      s,
+      ev({ event: "PreToolUse", session: "s1", tool: "Edit", path: "docs/a.md" }),
+      T(3),
+      CUSTOM_CONFIG,
+    );
+    s = applyEvent(
+      s,
+      ev({ event: "PreToolUse", session: "s1", agentId: "sub1", tool: "Edit", path: "docs/b.md" }),
+      T(5),
+      CUSTOM_CONFIG,
+    );
+    expect(
+      s.links.some((l) => l.from === "sub:s1:sub1" && l.to === "lead:s1" && l.kind === "note"),
+    ).toBe(true);
+
+    s = applyEvent(
+      s,
+      ev({ event: "SubagentStop", session: "s1", agentId: "sub1" }),
+      T(6),
+      CUSTOM_CONFIG,
+    );
+    expect(
+      s.links.some((l) => l.from === "sub:s1:sub1" && l.to === "lead:s1" && l.kind === "done"),
+    ).toBe(true);
+
+    s = applyEvent(s, ev({ event: "Stop", session: "s1" }), T(7), CUSTOM_CONFIG);
+    expect(
+      s.links.some((l) => l.from === "lead:s1" && l.to === "founder" && l.kind === "question"),
+    ).toBe(true);
+  });
+});

@@ -5,6 +5,11 @@ import { STATE_VERSION } from "./contract.mjs";
 
 export const MAX_LOG = 40;
 export const MAX_VILLAGERS = 30;
+export const MAX_LINKS = 24;
+export const LINK_TTL_MS = 120_000;
+const SYNC_WINDOW_MS = 45_000;
+/** The human who owns the project: top of the agent org chart. */
+export const FOUNDER_ID = "founder";
 export const MAX_NAME = 40;
 export const BUILDING_IDLE_MS = 20_000;
 export const DONE_REMOVE_MS = 60_000;
@@ -89,7 +94,51 @@ export function createVillage({
     commitLabels: Object.fromEntries(commitSigs.map((s) => [s.id, s.name])),
     git: { branch: null, ahead: 0, behind: 0, recent: [] },
     log: [],
+    links: [],
   };
+}
+
+/** Record an agent-to-agent (or agent-to-founder) interaction for the Agents graph. */
+function addLink(state, at, from, to, kind, subject) {
+  if (!from || !to || from === to) return;
+  if (!Array.isArray(state.links)) state.links = [];
+  const atMs = Date.parse(at) || 0;
+  const dup = state.links.find(
+    (l) => l.from === from && l.to === to && l.kind === kind && atMs - Date.parse(l.at) < 15_000,
+  );
+  if (dup) {
+    dup.at = at;
+    dup.subject = String(subject ?? "").slice(0, 80);
+    return;
+  }
+  state.links.unshift({
+    id: `${atMs.toString(36)}-${from}-${to}`.slice(0, 140),
+    at,
+    from,
+    to,
+    kind,
+    subject: String(subject ?? "").slice(0, 80),
+  });
+  if (state.links.length > MAX_LINKS) state.links.length = MAX_LINKS;
+}
+
+/** Session of a villager id: lead:S, agent:prov:S, sub:S:agent. */
+export function sessionOf(id) {
+  const parts = String(id ?? "").split(":");
+  if (parts[0] === "lead") return parts.slice(1).join(":");
+  if (parts[0] === "agent") return parts.slice(2).join(":");
+  if (parts[0] === "sub") return parts[1] ?? "";
+  return "";
+}
+
+/** Manager of a villager: subagents report to their session's main agent, everyone else to you. */
+export function managerOf(state, v) {
+  if (v?.role !== "subagent") return FOUNDER_ID;
+  const session = sessionOf(v.id);
+  const boss = state.villagers.find(
+    (x) => x.role !== "subagent" && x.id !== v.id && sessionOf(x.id) === session,
+  );
+  return boss ? boss.id : FOUNDER_ID;
 }
 
 const baseName = (p) => String(p).split("/").pop() || String(p);
@@ -202,28 +251,33 @@ export function applyEvent(prev, ev, nowIso, config = DEFAULT_CONFIG) {
       v.status = "working";
       v.activity = "Getting started";
       addLog(state, nowIso, v.name, `${v.name} arrived in the village`);
+      if (!isSub) addLink(state, nowIso, FOUNDER_ID, v.id, "handoff", "Joined the team");
       break;
     case "SubagentStart":
       v.status = "working";
       v.at = fallbackBuildingId(state);
       v.activity = "Just arrived";
       addLog(state, nowIso, v.name, `${v.name} joined to help`);
+      addLink(state, nowIso, managerOf(state, v), v.id, "handoff", `Assigned: ${v.name}`);
       break;
     case "SubagentStop":
       v.status = "done";
       v.activity = "Finished";
       addLog(state, nowIso, v.name, `${v.name} finished`);
+      addLink(state, nowIso, v.id, managerOf(state, v), "done", "Finished and reported back");
       break;
     case "UserPromptSubmit":
       if (!isSub) {
         v.status = "working";
         v.activity = "Thinking about your request";
+        addLink(state, nowIso, FOUNDER_ID, v.id, "handoff", "New request from you");
       }
       break;
     case "Stop":
       if (!isSub) {
         v.status = "waiting";
         v.activity = "Waiting for you";
+        addLink(state, nowIso, v.id, FOUNDER_ID, "question", "Waiting for your input");
       }
       break;
     case "PreCompact":
@@ -240,6 +294,10 @@ export function applyEvent(prev, ev, nowIso, config = DEFAULT_CONFIG) {
         state.gates[cat] = { status: ok ? "pass" : "fail", at: nowIso };
         const gateLabel = names.get(cat) ?? cat;
         addLog(state, nowIso, v.name, `${gateLabel} ${ok ? "passed" : "failed"}`);
+        if (!ok)
+          addLink(state, nowIso, v.id, managerOf(state, v), "blocker", `${gateLabel} failed`);
+        else if (isSub)
+          addLink(state, nowIso, v.id, managerOf(state, v), "done", `${gateLabel} passed`);
         touchBuilding(state, "proving_ground", nowIso);
       }
       break;
@@ -261,7 +319,15 @@ function onPreTool(state, v, ev, nowIso, config, names) {
     const file = outside ? "a file outside the repo" : baseName(rel);
     v.at = at;
     v.activity = `${reading ? "Reading" : "Editing"} ${file}`;
+    const b = state.buildings.find((x) => x.id === at);
+    if (b?.lastBy && b.lastBy !== v.id && b.lastActivityAt) {
+      const other = state.villagers.find((x) => x.id === b.lastBy && x.status !== "done");
+      if (other && Date.parse(nowIso) - Date.parse(b.lastActivityAt) <= SYNC_WINDOW_MS) {
+        addLink(state, nowIso, v.id, other.id, "note", `Syncing on ${b.name}`);
+      }
+    }
     touchBuilding(state, at, nowIso);
+    if (b) b.lastBy = v.id;
     addLog(state, nowIso, v.name, `${v.name} is ${lower(v.activity)}`);
     return;
   }
@@ -316,6 +382,9 @@ export function prune(prev, nowIso) {
       now - Date.parse(v.lastSeenAt) > STALE_IDLE_MS
     )
       v.status = "idle";
+  }
+  if (Array.isArray(state.links)) {
+    state.links = state.links.filter((l) => now - Date.parse(l.at) <= LINK_TTL_MS);
   }
   return state;
 }

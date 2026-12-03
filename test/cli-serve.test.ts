@@ -19,9 +19,20 @@ const procs: Array<ReturnType<typeof spawn>> = [];
 afterEach(async () => {
   while (procs.length) {
     const p = procs.pop()!;
-    if (!p.killed) p.kill("SIGINT");
+    if (p.exitCode === null && !p.killed) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 600);
+        p.once("close", () => {
+          clearTimeout(timer);
+          resolve();
+        });
+        p.kill("SIGINT");
+      });
+    }
   }
-  while (dirs.length) await rm(dirs.pop()!, { recursive: true, force: true });
+  while (dirs.length) {
+    await rm(dirs.pop()!, { recursive: true, force: true, maxRetries: 6, retryDelay: 50 });
+  }
 });
 
 async function freePort(): Promise<number> {

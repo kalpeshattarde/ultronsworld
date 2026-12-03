@@ -228,9 +228,111 @@ export function buildSampleState(config = DEFAULT_CONFIG) {
 
 export const SAMPLE_STATE = buildSampleState();
 
+/** Build a generic multi-project neighborhood sample for offline preview. */
+export function buildSampleNeighborhood(config = DEFAULT_CONFIG) {
+  const base = buildSampleState(config);
+  const apiBuildings = DEFAULT_BUILDINGS.map((b, i) => ({
+    id: b.id,
+    name: b.name,
+    about: b.about,
+    shape: b.shape ?? b.id,
+    active: i === 1 || i === 5,
+    lastActivityAt: "2026-12-02T16:39:40.000Z",
+    tasks: { done: (i + 2) % 6, review: (i + 1) % 2, inProgress: i % 3, todo: (i * 2 + 1) % 4 },
+  }));
+  const mlBuildings = DEFAULT_BUILDINGS.map((b, i) => ({
+    id: b.id,
+    name: b.name,
+    about: b.about,
+    shape: b.shape ?? b.id,
+    active: i === 0 || i === 3,
+    lastActivityAt: "2026-12-02T16:39:25.000Z",
+    tasks: { done: (i * 3 + 1) % 7, review: i % 2, inProgress: (i + 1) % 2, todo: (i + 2) % 5 },
+  }));
+
+  const apiVillage = {
+    id: "billing-api",
+    key: "sample-api01",
+    name: "Billing API",
+    ...buildSampleState({ ...DEFAULT_CONFIG, projectName: "Billing API" }),
+    buildings: apiBuildings,
+    villagers: [
+      {
+        id: "agent:chatgpt:api1",
+        name: "ChatGPT / Codex",
+        role: "chatgpt",
+        provider: "chatgpt",
+        agentType: "backend-mechanic",
+        at: "engine_house",
+        activity: "Editing ledger.ts",
+        status: "working",
+        lastSeenAt: "2026-12-02T16:39:52.000Z",
+      },
+      {
+        id: "sub:sec1",
+        name: "security-auditor",
+        role: "subagent",
+        provider: "subagent",
+        agentType: "security-auditor",
+        at: "vault",
+        activity: "Auditing migration 004",
+        status: "working",
+        lastSeenAt: "2026-12-02T16:39:48.000Z",
+      },
+    ],
+  };
+
+  const mlVillage = {
+    id: "ml-pipeline",
+    key: "sample-ml002",
+    name: "ML Pipeline",
+    ...buildSampleState({ ...DEFAULT_CONFIG, projectName: "ML Pipeline" }),
+    buildings: mlBuildings,
+    villagers: [
+      {
+        id: "agent:gemini:ml1",
+        name: "Gemini",
+        role: "gemini",
+        provider: "gemini",
+        agentType: "ai-engineer",
+        at: "engine_house",
+        activity: "Tuning embeddings.py",
+        status: "working",
+        lastSeenAt: "2026-12-02T16:39:50.000Z",
+      },
+      {
+        id: "agent:local:ml2",
+        name: "Local LLM",
+        role: "local",
+        provider: "local",
+        agentType: "qa-tester",
+        at: "proving_ground",
+        activity: "Running pytest",
+        status: "working",
+        lastSeenAt: "2026-12-02T16:39:44.000Z",
+      },
+    ],
+  };
+
+  return {
+    ...base,
+    projectId: "web-portal",
+    projectName: `${base.projectName} + 2 neighbors`,
+    villages: [
+      { id: "web-portal", key: "sample-web00", name: base.projectName, ...base },
+      apiVillage,
+      mlVillage,
+    ],
+  };
+}
+
+export const SAMPLE_NEIGHBORHOOD = buildSampleNeighborhood();
+
 /** Render an ES module string served at `/contract.mjs` for the watched project's config. */
-export function serializeContractModule(config = DEFAULT_CONFIG) {
+export function serializeContractModule(config = DEFAULT_CONFIG, extra = {}) {
   const sample = buildSampleState(config);
+  const sampleNeighborhood = buildSampleNeighborhood(config);
+  const villages = Array.isArray(extra.villages) ? extra.villages : [];
   return [
     `export const STATE_VERSION = ${STATE_VERSION};`,
     `export const PROJECT_NAME = ${JSON.stringify(config.projectName)};`,
@@ -238,7 +340,9 @@ export function serializeContractModule(config = DEFAULT_CONFIG) {
     `export const GATES = ${JSON.stringify(config.gates.map((g) => ({ id: g.id, name: g.name })))};`,
     `export const SQUADS = ${JSON.stringify(config.squads)};`,
     `export const COMMIT_SIGNATURES = ${JSON.stringify(config.commitSignatures)};`,
+    `export const VILLAGES = ${JSON.stringify(villages)};`,
     `export const SAMPLE_STATE = ${JSON.stringify(sample)};`,
+    `export const SAMPLE_NEIGHBORHOOD = ${JSON.stringify(sampleNeighborhood)};`,
     "",
   ].join("\n");
 }

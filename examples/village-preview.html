@@ -1,0 +1,4656 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Agent Village — Independent 3D Dummy Preview</title>
+    <style>
+/* Agent Village. Local developer tool, never shipped. Colours are hsl() custom properties only.
+   No gradients, no emoji, no external fonts. Supports Day/Night mode and Full-Screen Village-only mode. */
+
+:root {
+  --v-bg: hsl(40 20% 96%);
+  --v-surface: hsl(0 0% 100%);
+  --v-ink: hsl(220 12% 10%);
+  --v-ink-2: hsl(220 10% 24%);
+  --v-muted: hsl(220 6% 36%);
+  --v-line: hsl(40 12% 80%);
+  --v-focus: hsl(215 90% 40%);
+
+  --tone-ok: hsl(150 80% 26%);
+  --tone-ok-soft: hsl(150 50% 90%);
+  --tone-stop: hsl(352 70% 40%);
+  --tone-stop-soft: hsl(352 80% 94%);
+  --tone-warn: hsl(36 90% 40%);
+  --tone-warn-soft: hsl(42 95% 88%);
+  --tone-run: hsl(215 75% 38%);
+  --tone-run-soft: hsl(215 80% 94%);
+  --tone-ag: hsl(300 40% 42%);
+  --tone-ag-soft: hsl(300 50% 94%);
+  --tone-muted: hsl(220 6% 40%);
+  --tone-muted-soft: hsl(220 10% 93%);
+
+  /* Canvas world (Day) */
+  --v-grass: hsl(96 38% 74%);
+  --v-grass-alt: hsl(96 34% 69%);
+  --v-grid: hsl(100 20% 45%);
+  --v-path: hsl(38 40% 80%);
+  --v-water: hsl(197 60% 72%);
+  --v-water-dark: hsl(200 55% 48%);
+  --v-water-hi: hsl(195 85% 88%);
+  --v-wall: hsl(36 30% 86%);
+  --v-wall-dark: hsl(36 22% 74%);
+  --v-wall-top: hsl(40 35% 93%);
+  --v-roof: hsl(12 55% 46%);
+  --v-roof-dark: hsl(12 50% 36%);
+  --v-stone: hsl(220 8% 80%);
+  --v-stone-dark: hsl(220 8% 62%);
+  --v-wood: hsl(28 45% 36%);
+  --v-sand: hsl(44 55% 80%);
+  --v-earth: hsl(30 28% 58%);
+  --v-earth-dark: hsl(28 26% 42%);
+  --v-metal-hi: hsl(215 16% 84%);
+  --v-metal: hsl(218 14% 62%);
+  --v-metal-dark: hsl(220 16% 36%);
+  --v-tree: hsl(120 35% 52%);
+  --v-awning-a: hsl(4 70% 55%);
+  --v-awning-b: hsl(40 20% 97%);
+  --v-dark: hsl(220 15% 22%);
+  --v-glow: hsl(46 100% 52%);
+  --v-win-lit: hsl(44 96% 64%);
+  --v-skin: hsl(28 50% 82%);
+  --v-ok: hsl(150 70% 34%);
+  --v-warn: hsl(38 95% 50%);
+  --v-stop: hsl(352 75% 42%);
+  --v-run: hsl(215 75% 38%);
+
+  /* AI Provider tokens */
+  --v-lead: hsl(215 75% 38%);
+  --v-sub: hsl(165 60% 30%);
+  --v-ag: hsl(300 40% 42%);
+  --v-openai: hsl(160 72% 36%);
+  --v-gemini: hsl(205 85% 48%);
+  --v-cursor: hsl(245 55% 50%);
+  --v-local: hsl(28 75% 44%);
+  --v-copilot: hsl(220 65% 46%);
+  --v-aider: hsl(335 65% 46%);
+
+  /* Squad district accent tokens */
+  --v-sq-1: hsl(210 65% 46%);
+  --v-sq-2: hsl(28 75% 48%);
+  --v-sq-3: hsl(165 55% 38%);
+  --v-sq-4: hsl(265 48% 52%);
+  --v-sq-5: hsl(38 82% 46%);
+  --v-sq-6: hsl(190 65% 40%);
+  --v-sq-7: hsl(352 65% 46%);
+  --v-sq-8: hsl(130 48% 40%);
+
+  color-scheme: light;
+  font-family: system-ui, "Segoe UI", Arial, sans-serif;
+  color: var(--v-ink);
+  background: var(--v-bg);
+}
+
+:root[data-theme="night"] {
+  --v-bg: hsl(224 24% 11%);
+  --v-surface: hsl(224 22% 16%);
+  --v-ink: hsl(216 25% 94%);
+  --v-ink-2: hsl(216 18% 82%);
+  --v-muted: hsl(218 14% 66%);
+  --v-line: hsl(224 18% 28%);
+  --v-focus: hsl(200 92% 62%);
+
+  --tone-ok: hsl(150 65% 52%);
+  --tone-ok-soft: hsl(150 40% 20%);
+  --tone-stop: hsl(352 75% 62%);
+  --tone-stop-soft: hsl(352 45% 22%);
+  --tone-warn: hsl(40 90% 56%);
+  --tone-warn-soft: hsl(38 45% 22%);
+  --tone-run: hsl(210 85% 62%);
+  --tone-run-soft: hsl(215 45% 22%);
+  --tone-ag: hsl(295 62% 68%);
+  --tone-ag-soft: hsl(295 36% 24%);
+  --tone-muted: hsl(220 12% 64%);
+  --tone-muted-soft: hsl(224 18% 22%);
+
+  /* Canvas world (Night) */
+  --v-grass: hsl(145 22% 20%);
+  --v-grass-alt: hsl(145 20% 17%);
+  --v-grid: hsl(155 18% 28%);
+  --v-path: hsl(222 16% 28%);
+  --v-water: hsl(208 48% 28%);
+  --v-water-dark: hsl(210 50% 42%);
+  --v-water-hi: hsl(196 72% 66%);
+  --v-wall: hsl(224 16% 36%);
+  --v-wall-dark: hsl(224 18% 26%);
+  --v-wall-top: hsl(224 16% 42%);
+  --v-roof: hsl(14 48% 36%);
+  --v-roof-dark: hsl(14 45% 26%);
+  --v-stone: hsl(222 14% 40%);
+  --v-stone-dark: hsl(222 16% 28%);
+  --v-wood: hsl(28 32% 26%);
+  --v-sand: hsl(38 22% 30%);
+  --v-earth: hsl(224 20% 24%);
+  --v-earth-dark: hsl(224 22% 17%);
+  --v-metal-hi: hsl(216 20% 72%);
+  --v-metal: hsl(220 18% 46%);
+  --v-metal-dark: hsl(224 20% 24%);
+  --v-tree: hsl(136 30% 30%);
+  --v-awning-a: hsl(4 55% 42%);
+  --v-awning-b: hsl(220 16% 48%);
+  --v-dark: hsl(222 25% 14%);
+  --v-glow: hsl(46 98% 60%);
+  --v-win-lit: hsl(44 98% 66%);
+
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  min-width: 0;
+  overflow-x: hidden;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+h1,
+h2,
+p,
+ul,
+ol,
+dl,
+dd {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-size: 1.4rem;
+  line-height: 1.2;
+}
+
+h2 {
+  font-size: 0.95rem;
+}
+
+:focus-visible {
+  outline: 3px solid var(--v-focus);
+  outline-offset: 2px;
+}
+
+/* Header */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: var(--v-surface);
+  border-bottom: 1px solid var(--v-line);
+}
+
+.top-main {
+  min-width: 0;
+}
+
+.note,
+.muted,
+.row-meta,
+.map-help {
+  color: var(--v-muted);
+  font-size: 0.85rem;
+}
+
+.top-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  align-items: center;
+  min-width: 0;
+}
+
+.tab-bar {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--v-line);
+  border-radius: 6px;
+  background: var(--v-bg);
+}
+
+.tab {
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--v-ink-2);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tab[aria-selected="true"] {
+  background: var(--v-surface);
+  color: var(--v-ink);
+  border-color: var(--v-line);
+}
+
+.pill {
+  display: inline-block;
+  padding: 3px 10px;
+  border: 1px solid var(--v-ink);
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 0.9rem;
+  background: var(--v-surface);
+}
+
+.pill[data-mode="live"] {
+  border-color: var(--tone-ok);
+  background: var(--tone-ok-soft);
+}
+
+.pill[data-mode="reconnecting"],
+.pill[data-mode="connecting"] {
+  border-color: var(--tone-warn);
+  background: var(--tone-warn-soft);
+}
+
+.pill[data-mode="sample"],
+.pill[data-mode="unavailable"] {
+  border-color: var(--tone-muted);
+  background: var(--tone-muted-soft);
+}
+
+.btn {
+  min-height: 34px;
+  padding: 5px 11px;
+  border: 1px solid var(--v-ink);
+  border-radius: 6px;
+  background: var(--v-surface);
+  color: var(--v-ink);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.btn:hover {
+  background: var(--tone-muted-soft);
+}
+
+.btn-sm {
+  min-height: 28px;
+  padding: 3px 9px;
+  font-size: 0.82rem;
+}
+
+/* Layout */
+.app {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  padding: 12px;
+  max-width: 1440px;
+  margin: 0 auto;
+}
+
+@media (min-width: 960px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+    padding: 16px;
+  }
+}
+
+/* Fullscreen village-only mode */
+body[data-fullscreen="true"] .top,
+body[data-fullscreen="true"] .panel,
+body[data-fullscreen="true"] .map-help,
+body[data-fullscreen="true"] .fleet-legend {
+  display: none;
+}
+
+body[data-fullscreen="true"] .app {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: none;
+  padding: 8px;
+  min-height: 100vh;
+  align-items: center;
+}
+
+body[data-fullscreen="true"] .stage {
+  border-color: transparent;
+  background: transparent;
+  padding: 0;
+}
+
+body[data-fullscreen="true"] .village {
+  height: calc(100vh - 16px);
+  max-height: calc(100vh - 16px);
+  width: 100%;
+  aspect-ratio: auto !important;
+  margin: 0 auto;
+}
+
+.fs-hud {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--v-line);
+  border-radius: 8px;
+  background: var(--v-surface);
+}
+
+/* Map stage */
+.stage {
+  position: relative;
+  min-width: 0;
+  padding: 8px;
+  background: var(--v-surface);
+  border: 1px solid var(--v-line);
+  border-radius: 6px;
+}
+
+.village {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 720 / 525;
+  border-radius: 4px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.village:active {
+  cursor: grabbing;
+}
+
+.stage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.seg-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 2px;
+  border: 1px solid var(--v-line);
+  border-radius: 6px;
+  background: var(--v-bg);
+}
+
+.seg-group .btn[aria-pressed="true"] {
+  background: var(--tone-run-soft);
+  border-color: var(--tone-run);
+  font-weight: 700;
+}
+
+.zoom-readout {
+  min-width: 52px;
+  font-variant-numeric: tabular-nums;
+}
+
+.row-btn {
+  cursor: pointer;
+}
+
+.row-btn:hover {
+  background: var(--tone-muted-soft);
+}
+
+.village:focus-visible {
+  outline-offset: 0;
+}
+
+.map-help {
+  margin-top: 6px;
+}
+
+.fleet-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 8px;
+  font-size: 0.82rem;
+  color: var(--v-ink-2);
+}
+
+.tip {
+  position: absolute;
+  z-index: 2;
+  width: 240px;
+  max-width: calc(100% - 16px);
+  padding: 10px 12px;
+  background: var(--v-surface);
+  border: 1px solid var(--v-ink);
+  border-radius: 6px;
+  font-size: 0.88rem;
+  pointer-events: none;
+}
+
+.tip-name {
+  font-weight: 700;
+}
+
+.tip p + p {
+  margin-top: 3px;
+}
+
+.tip-about {
+  color: var(--v-ink-2);
+}
+
+/* Side panel */
+.panel {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.panel details {
+  min-width: 0;
+  background: var(--v-surface);
+  border: 1px solid var(--v-line);
+  border-radius: 6px;
+  padding: 0 12px 12px;
+}
+
+.panel summary {
+  cursor: pointer;
+  padding: 10px 0;
+  list-style-position: inside;
+}
+
+.panel summary:focus-visible {
+  outline: 3px solid var(--v-focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.sec-title {
+  display: inline;
+  font-size: 0.95rem;
+}
+
+.list {
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+
+.row {
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--v-line);
+}
+
+.row:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.row-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.row-name {
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.row-text {
+  margin-top: 2px;
+  color: var(--v-ink-2);
+  font-size: 0.9rem;
+}
+
+.mono {
+  font-family: ui-monospace, Consolas, "Courier New", monospace;
+  font-size: 0.88rem;
+}
+
+.level {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.by {
+  font-size: 0.8rem;
+  color: var(--v-ink-2);
+  border: 1px solid var(--v-line);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+.chip {
+  display: inline-block;
+  padding: 1px 8px;
+  border: 1px solid var(--tone-muted);
+  border-radius: 4px;
+  background: var(--tone-muted-soft);
+  color: var(--v-ink);
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tone-ok {
+  --tone: var(--tone-ok);
+  --tone-bg: var(--tone-ok-soft);
+}
+
+.tone-stop {
+  --tone: var(--tone-stop);
+  --tone-bg: var(--tone-stop-soft);
+}
+
+.tone-warn {
+  --tone: var(--tone-warn);
+  --tone-bg: var(--tone-warn-soft);
+}
+
+.tone-run {
+  --tone: var(--tone-run);
+  --tone-bg: var(--tone-run-soft);
+}
+
+.tone-ag {
+  --tone: var(--tone-ag);
+  --tone-bg: var(--tone-ag-soft);
+}
+
+.tone-muted {
+  --tone: var(--tone-muted);
+  --tone-bg: var(--tone-muted-soft);
+}
+
+.chip[class*="tone-"] {
+  border-color: var(--tone);
+  background: var(--tone-bg);
+}
+
+.bar {
+  display: block;
+  width: 100%;
+  height: 10px;
+  margin-top: 6px;
+  accent-color: var(--tone-ok);
+}
+
+.cov-bar {
+  display: flex;
+  width: 100%;
+  height: 8px;
+  margin-top: 6px;
+  margin-bottom: 4px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--tone-muted-soft);
+  border: 1px solid var(--v-line);
+}
+
+.cov-seg {
+  display: block;
+  height: 100%;
+}
+
+.cov-built {
+  background: var(--v-ok);
+}
+
+.cov-partial {
+  background: var(--v-warn);
+}
+
+.cov-gap {
+  background: var(--v-stop);
+}
+
+.cov-not_needed {
+  background: var(--v-stone);
+}
+
+.cov-none {
+  background: var(--v-line);
+}
+
+.git-head {
+  margin: 4px 0 6px;
+  font-size: 0.9rem;
+}
+
+.sample-note {
+  padding: 8px 10px;
+  border: 1px dashed var(--v-muted);
+  border-radius: 6px;
+  color: var(--v-ink-2);
+  font-size: 0.88rem;
+}
+
+.autostart-box {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--v-surface);
+  border: 1px solid var(--v-line);
+  border-radius: 6px;
+}
+
+.autostart-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.boot-note {
+  padding: 10px 12px;
+  border: 1px solid var(--tone-warn);
+  background: var(--tone-warn-soft);
+  border-radius: 6px;
+  font-size: 0.92rem;
+}
+
+.select-sm {
+  min-height: 28px;
+  padding: 3px 8px;
+  border: 1px solid var(--v-line);
+  border-radius: 6px;
+  background: var(--v-surface);
+  color: var(--v-ink);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.row-tool-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.tool-icon {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: middle;
+  color: var(--v-focus);
+}
+
+.row-tool {
+  font-weight: 500;
+  color: var(--v-ink);
+}
+
+/* Agents tab: org chart + live communication graph */
+.agents-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 8px;
+  font-size: 0.82rem;
+  color: var(--v-ink-2);
+}
+
+.agents-graph {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 300px;
+  max-height: 70vh;
+  border: 1px solid var(--v-line);
+  border-radius: 6px;
+  background: var(--v-bg);
+}
+
+.agents-comms {
+  margin-top: 10px;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.ag-edge {
+  fill: none;
+  stroke: var(--v-line);
+  stroke-width: 2;
+}
+
+.ag-link {
+  fill: none;
+  stroke: var(--tone-muted);
+  stroke-width: 2;
+  stroke-dasharray: 5 6;
+  opacity: 0.55;
+}
+
+.ag-link.is-fresh {
+  stroke-width: 2.6;
+  opacity: 0.95;
+}
+
+.ag-node rect {
+  fill: var(--v-surface);
+  stroke: var(--v-line);
+  stroke-width: 1.5;
+}
+
+.ag-node[role="button"] {
+  cursor: pointer;
+}
+
+.ag-node[role="button"]:hover rect,
+.ag-node[role="button"]:focus-visible rect {
+  stroke: var(--v-focus);
+  stroke-width: 2.5;
+}
+
+.ag-node:focus {
+  outline: none;
+}
+
+.ag-node.k-founder rect {
+  fill: var(--tone-warn-soft);
+  stroke: var(--tone-warn);
+}
+
+.ag-node.k-team rect {
+  fill: var(--tone-run-soft);
+  stroke: var(--tone-run);
+}
+
+.ag-node.k-sub rect {
+  stroke-dasharray: 4 3;
+}
+
+.ag-node.k-ext rect {
+  fill: var(--tone-ag-soft);
+  stroke: var(--tone-ag);
+}
+
+.ag-node.st-working rect {
+  stroke: var(--tone-ok);
+  stroke-width: 2.2;
+}
+
+.ag-name {
+  fill: var(--v-ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.ag-title {
+  fill: var(--v-ink-2);
+  font-size: 11.5px;
+}
+
+.ag-act {
+  fill: var(--v-muted);
+  font-size: 11px;
+}
+
+.ag-status {
+  fill: var(--tone-muted);
+}
+
+.st-working .ag-status {
+  fill: var(--tone-ok);
+}
+
+.st-waiting .ag-status {
+  fill: var(--tone-warn);
+}
+
+.st-blocked .ag-status,
+.st-stuck .ag-status {
+  fill: var(--tone-stop);
+}
+
+.st-done .ag-status {
+  fill: var(--tone-run);
+}
+
+.ag-packet {
+  fill: var(--v-surface);
+  stroke: var(--tone-muted);
+  stroke-width: 3;
+}
+
+.ag-arrow {
+  fill: var(--tone-muted);
+}
+
+.ag-link.k-handoff,
+.ag-packet.k-handoff {
+  stroke: var(--tone-run);
+}
+
+.ag-link.k-question,
+.ag-packet.k-question {
+  stroke: var(--tone-warn);
+}
+
+.ag-link.k-answer,
+.ag-packet.k-answer {
+  stroke: var(--tone-ag);
+}
+
+.ag-link.k-blocker,
+.ag-packet.k-blocker {
+  stroke: var(--tone-stop);
+}
+
+.ag-link.k-done,
+.ag-packet.k-done {
+  stroke: var(--tone-ok);
+}
+
+.ag-arrow.k-handoff {
+  fill: var(--tone-run);
+}
+
+.ag-arrow.k-question {
+  fill: var(--tone-warn);
+}
+
+.ag-arrow.k-answer {
+  fill: var(--tone-ag);
+}
+
+.ag-arrow.k-blocker {
+  fill: var(--tone-stop);
+}
+
+.ag-arrow.k-done {
+  fill: var(--tone-ok);
+}
+
+@media (max-width: 420px) {
+  .top {
+    padding: 10px 12px;
+  }
+
+  .stage {
+    padding: 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <div class="top-main">
+        <h1>Agent Village — Standalone 3D Dummy Preview</h1>
+        <p class="note">
+          100% independent single-file preview with dummy Ultron AI agents, adaptive themes, growth machinery &amp; company org chart. No backend server required.
+        </p>
+      </div>
+      <div class="top-status">
+        <div class="tab-bar" role="tablist" aria-label="Primary view">
+          <button id="tab-village" class="tab" type="button" role="tab" aria-selected="true">Village</button>
+          <button id="tab-agents" class="tab" type="button" role="tab" aria-selected="false">Agents</button>
+        </div>
+        <button id="btn-multi" class="btn" type="button" aria-pressed="false">3 Neighbor Villages</button>
+        <button id="btn-grow" class="btn" type="button">+ Grow Feature</button>
+        <button id="btn-add-bot" class="btn" type="button">+ Dummy Bot</button>
+        <button id="btn-step" class="btn" type="button">Step Bots</button>
+        <button id="btn-pause" class="btn" type="button">Pause Bots</button>
+        <button id="btn-theme" class="btn" type="button" aria-pressed="false">Night mode</button>
+        <button id="btn-fullscreen" class="btn" type="button" aria-pressed="false">Full screen</button>
+        <span class="pill" data-mode="live">Standalone Demo</span>
+      </div>
+    </header>
+
+    <div id="fs-hud" class="fs-hud" hidden>
+      <button id="btn-fs-cam" class="btn btn-sm" type="button">3D Iso</button>
+      <button id="btn-exit-fs" class="btn btn-sm" type="button">Exit full screen</button>
+    </div>
+
+    <main class="app">
+      <section id="village-stage" class="stage" aria-label="3D Village preview">
+        <div class="stage-bar" role="toolbar" aria-label="Camera and view controls">
+          <div class="seg-group" role="group" aria-label="Camera view">
+            <button id="view-iso" class="btn btn-sm" type="button" aria-pressed="true">3D Iso</button>
+            <button id="view-top" class="btn btn-sm" type="button" aria-pressed="false">Top-Down</button>
+            <button id="view-street" class="btn btn-sm" type="button" aria-pressed="false">Street</button>
+            <button id="view-follow" class="btn btn-sm" type="button" aria-pressed="false">Follow Bot</button>
+            <button id="view-cinematic" class="btn btn-sm" type="button" aria-pressed="false">Cinematic</button>
+          </div>
+          <div class="seg-group" role="group" aria-label="Rotation, zoom and links">
+            <button id="btn-rotate" class="btn btn-sm" type="button">Rotate 0°</button>
+            <button id="btn-zoom-out" class="btn btn-sm" type="button" aria-label="Zoom out">-</button>
+            <button id="btn-zoom-reset" class="btn btn-sm zoom-readout" type="button">100%</button>
+            <button id="btn-zoom-in" class="btn btn-sm" type="button" aria-label="Zoom in">+</button>
+            <button id="btn-links" class="btn btn-sm" type="button" aria-pressed="true">Agent links</button>
+          </div>
+          <label class="muted" for="theme-select">Context
+            <select id="theme-select" class="select-sm" aria-label="Project context theme">
+              <option value="software">Software</option>
+              <option value="video">Video Editor</option>
+              <option value="email">Email Engine</option>
+              <option value="ai">AI / ML</option>
+              <option value="game">Game Dev</option>
+            </select>
+          </label>
+          <div id="village-bar" class="seg-group" role="group" aria-label="Neighbour villages" hidden></div>
+        </div>
+
+        <canvas id="village" class="village" tabindex="0" role="img" aria-label="3D Village interactive preview"></canvas>
+        <div id="tip" class="tip" role="tooltip" hidden>
+          <p id="tip-name" class="tip-name"></p>
+          <p id="tip-about" class="tip-about"></p>
+          <p id="tip-level"></p>
+          <p id="tip-tasks"></p>
+          <p id="tip-activity"></p>
+        </div>
+        <p class="map-help">
+          Scroll to zoom, drag to pan, click any Ultron robot or building to inspect. Press V to cycle views, R to rotate, F for full screen. Works directly via file://.
+        </p>
+      </section>
+
+      <section id="agents-stage" class="stage" aria-label="Agent organisation and communication" hidden>
+        <p class="note">Company hierarchy and live agent-to-agent communication graph. Click any Ultron unit to fly to it in 3D.</p>
+        <div class="agents-legend" aria-label="Link colour legend">
+          <span class="chip">Reports to</span>
+          <span class="chip tone-run">Handoff</span>
+          <span class="chip tone-warn">Question</span>
+          <span class="chip tone-ag">Answer</span>
+          <span class="chip tone-stop">Blocker</span>
+          <span class="chip tone-ok">Done</span>
+        </div>
+        <svg id="agents-graph" class="agents-graph" viewBox="0 0 920 520" role="img" aria-label="Agent org chart and communication graph"></svg>
+        <details open>
+          <summary><h2 class="sec-title">Recent communication</h2></summary>
+          <ol id="agents-comms" class="list agents-comms"></ol>
+        </details>
+      </section>
+
+      <aside class="panel" aria-label="Dummy village details">
+        <details open>
+          <summary><h2 class="sec-title">Dummy Builders (Ultron Units)</h2></summary>
+          <ul id="builders" class="list"></ul>
+        </details>
+        <details open>
+          <summary><h2 class="sec-title">Proving Ground</h2></summary>
+          <ul id="gates" class="list"></ul>
+        </details>
+        <details open>
+          <summary><h2 class="sec-title">Activity log</h2></summary>
+          <ol id="log" class="list"></ol>
+        </details>
+      </aside>
+    </main>
+
+    <script>
+(function () {
+// 11x11 village grid, 4-angle isometric & top-down projections, camera zoom/pan, and multi-village neighborhood layout.
+const GRID_SIZE = 11;
+const STREAM_ROW = 6;
+const TILE_W = 60;
+const TILE_H = 30;
+const TOP_TILE = 44;
+const WORLD = Object.freeze({ minX: -360, minY: -165, width: 720, height: 525 });
+
+/** Canonical tile positions on the 11x11 village for well-known building ids. */
+const TILES = Object.freeze({
+  guard_tower: Object.freeze({ col: 1, row: 1 }),
+  workshop: Object.freeze({ col: 5, row: 1 }),
+  signal_post: Object.freeze({ col: 9, row: 1 }),
+  archive: Object.freeze({ col: 1, row: 4 }),
+  proving_ground: Object.freeze({ col: 5, row: 3 }),
+  market_hall: Object.freeze({ col: 9, row: 4 }),
+  town_square: Object.freeze({ col: 5, row: 5 }),
+  bridge: Object.freeze({ col: 5, row: 6 }),
+  vault: Object.freeze({ col: 1, row: 9 }),
+  engine_house: Object.freeze({ col: 9, row: 9 }),
+  gatehouse: Object.freeze({ col: 5, row: 10 }),
+});
+
+/** Ordered candidate slots for custom building lists on the 11x11 board. */
+const EXTRA_SLOTS = [
+  { col: 5, row: 1 },
+  { col: 9, row: 9 },
+  { col: 1, row: 9 },
+  { col: 1, row: 4 },
+  { col: 9, row: 4 },
+  { col: 1, row: 1 },
+  { col: 9, row: 1 },
+  { col: 3, row: 2 },
+  { col: 7, row: 2 },
+  { col: 3, row: 8 },
+  { col: 7, row: 8 },
+  { col: 2, row: 5 },
+  { col: 8, row: 5 },
+  { col: 2, row: 10 },
+  { col: 8, row: 10 },
+  { col: 3, row: 0 },
+  { col: 7, row: 0 },
+  { col: 0, row: 7 },
+  { col: 10, row: 7 },
+];
+const DECOR_TREES = Object.freeze([
+  { col: 0, row: 0 },
+  { col: 10, row: 0 },
+  { col: 0, row: 2 },
+  { col: 10, row: 2 },
+  { col: 3, row: 1 },
+  { col: 7, row: 1 },
+  { col: 0, row: 8 },
+  { col: 10, row: 8 },
+  { col: 2, row: 10 },
+  { col: 8, row: 10 },
+  { col: 0, row: 10 },
+  { col: 10, row: 10 },
+]);
+const DECOR_LANTERNS = Object.freeze([
+  { col: 3, row: 4 },
+  { col: 7, row: 4 },
+  { col: 3, row: 7 },
+  { col: 7, row: 7 },
+  { col: 4, row: 9 },
+  { col: 6, row: 9 },
+]);
+const FALLBACK_ID = "town_square";
+
+/**
+ * Compute unique `(col, row)` tiles for any building list. Canonical ids keep their spacious positions;
+ * custom building ids receive clean non-overlapping positions on the 11x11 grid.
+ */
+function layoutTiles(buildings = []) {
+  const list = Array.isArray(buildings) ? buildings : [];
+  const tiles = {};
+  const used = new Set();
+  const key = (t) => `${t.col},${t.row}`;
+
+  for (const b of list) {
+    if (!b?.id || Object.hasOwn(tiles, b.id)) continue;
+    if (Object.hasOwn(TILES, b.id) && !used.has(key(TILES[b.id]))) {
+      tiles[b.id] = TILES[b.id];
+      used.add(key(TILES[b.id]));
+    }
+  }
+
+  for (const b of list) {
+    if (!b?.id || Object.hasOwn(tiles, b.id)) continue;
+    let slot = EXTRA_SLOTS.find((s) => !used.has(key(s)));
+    if (!slot) {
+      outer: for (let r = 0; r < GRID_SIZE; r += 1) {
+        if (r === STREAM_ROW) continue;
+        for (let c = 0; c < GRID_SIZE; c += 1) {
+          if (!used.has(`${c},${r}`)) {
+            slot = { col: c, row: r };
+            break outer;
+          }
+        }
+      }
+    }
+    const chosen = Object.freeze(slot ?? { col: 5, row: 5 });
+    tiles[b.id] = chosen;
+    used.add(key(chosen));
+  }
+
+  return Object.freeze(tiles);
+}
+function isKnownBuilding(id, tiles = TILES) {
+  return typeof id === "string" && Object.hasOwn(tiles, id);
+}
+function resolveBuildingId(id, tiles = TILES) {
+  if (isKnownBuilding(id, tiles)) return id;
+  if (Object.hasOwn(tiles, FALLBACK_ID)) return FALLBACK_ID;
+  const first = Object.keys(tiles)[0];
+  return first ?? FALLBACK_ID;
+}
+function tileFor(id, tiles = TILES) {
+  const resolved = resolveBuildingId(id, tiles);
+  return tiles[resolved] ?? TILES.town_square;
+}
+function isoPoint(col, row) {
+  return { x: ((col - row) * TILE_W) / 2, y: ((col + row) * TILE_H) / 2 };
+}
+
+/** Normalize camera angle step into 0..3 (0°, 90°, 180°, 270°). */
+function normalizeAngle(angle = 0) {
+  const n = Math.trunc(Number(angle) || 0);
+  return ((n % 4) + 4) % 4;
+}
+
+/** Rotate grid coordinates around the center of a `size x size` board by `angle * 90°`. */
+function rotateGrid(col, row, angle = 0, size = GRID_SIZE) {
+  const a = normalizeAngle(angle);
+  if (a === 1) return { col: size - row, row: col };
+  if (a === 2) return { col: size - col, row: size - row };
+  if (a === 3) return { col: row, row: size - col };
+  return { col, row };
+}
+
+/** Rotate local building `(u, v)` coordinates to match camera rotation `angle`. */
+function rotateLocal(u, v, angle = 0) {
+  const a = normalizeAngle(angle);
+  if (a === 1) return [-v, u];
+  if (a === 2) return [-u, -v];
+  if (a === 3) return [v, -u];
+  return [u, v];
+}
+
+/**
+ * Project grid `(col, row, z)` into 2D canvas-world coordinates for `"iso"` or `"top"` views,
+ * supporting camera rotation (`angle`) and island grid offsets (`originCol`, `originRow`).
+ */
+function projectPoint(
+  col,
+  row,
+  z = 0,
+  { angle = 0, projection = "iso", originCol = 0, originRow = 0, span = GRID_SIZE } = {},
+) {
+  const gc = col + originCol;
+  const gr = row + originRow;
+  const r = rotateGrid(gc, gr, angle, span);
+  if (projection === "top") {
+    return {
+      x: (r.col - span / 2) * TOP_TILE,
+      y: (r.row - span / 2) * TOP_TILE - z * 0.22,
+    };
+  }
+  const iso = isoPoint(r.col, r.row);
+  return { x: iso.x, y: iso.y - z };
+}
+
+/**
+ * Compute island origins and overall world bounding box for 1..N neighbour villages.
+ * Islands sit on an aligned `13`-tile pitch so rivers and border roads connect cleanly.
+ */
+function layoutNeighborhood(villages = [], { angle = 0, projection = "iso" } = {}) {
+  const count = Math.max(1, Array.isArray(villages) ? villages.length : 1);
+  if (count === 1) {
+    const id = villages?.[0]?.id ?? "main";
+    const islands = [{ id, index: 0, gridCol: 0, gridRow: 0, originCol: 0, originRow: 0 }];
+    const world = computeNeighborhoodWorld(islands, GRID_SIZE, angle, projection);
+    return { islands, roads: [], world, span: GRID_SIZE };
+  }
+
+  const cols = count <= 2 ? 2 : count <= 4 ? 2 : 3;
+  const rows = Math.ceil(count / cols);
+  const pitch = GRID_SIZE + 2; // 2-tile greenbelt + connecting bridge/road gap
+  const span = Math.max(cols, rows) * pitch - 2;
+  const islands = [];
+  for (let i = 0; i < count; i += 1) {
+    const gc = i % cols;
+    const gr = Math.floor(i / cols);
+    islands.push({
+      id: villages[i]?.id ?? `v-${i}`,
+      index: i,
+      gridCol: gc,
+      gridRow: gr,
+      originCol: gc * pitch,
+      originRow: gr * pitch,
+    });
+  }
+
+  // Connecting cobblestone corridors between horizontally/vertically adjacent neighbour islands
+  const roads = [];
+  for (const a of islands) {
+    for (const b of islands) {
+      if (b.gridCol === a.gridCol + 1 && b.gridRow === a.gridRow) {
+        roads.push({
+          from: a.id,
+          to: b.id,
+          axis: "col",
+          cells: [
+            { col: a.originCol + GRID_SIZE, row: a.originRow + 5 },
+            { col: a.originCol + GRID_SIZE + 1, row: a.originRow + 5 },
+          ],
+        });
+      }
+      if (b.gridRow === a.gridRow + 1 && b.gridCol === a.gridCol) {
+        roads.push({
+          from: a.id,
+          to: b.id,
+          axis: "row",
+          cells: [
+            { col: a.originCol + 5, row: a.originRow + GRID_SIZE },
+            { col: a.originCol + 5, row: a.originRow + GRID_SIZE + 1 },
+          ],
+        });
+      }
+    }
+  }
+
+  const world = computeNeighborhoodWorld(islands, span, angle, projection);
+  return { islands, roads, world, span };
+}
+
+function computeNeighborhoodWorld(islands, span, angle, projection) {
+  if (islands.length === 1 && normalizeAngle(angle) === 0 && projection === "iso") {
+    return WORLD;
+  }
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const isl of islands) {
+    for (const [dc, dr, z] of [
+      [0, 0, 170],
+      [GRID_SIZE, 0, 170],
+      [0, GRID_SIZE, 170],
+      [GRID_SIZE, GRID_SIZE, 0],
+      [0, 0, -40],
+      [GRID_SIZE, GRID_SIZE, -40],
+    ]) {
+      const pt = projectPoint(dc, dr, z, {
+        angle,
+        projection,
+        originCol: isl.originCol,
+        originRow: isl.originRow,
+        span,
+      });
+      if (pt.x < minX) minX = pt.x;
+      if (pt.x > maxX) maxX = pt.x;
+      if (pt.y < minY) minY = pt.y;
+      if (pt.y > maxY) maxY = pt.y;
+    }
+  }
+  const padX = projection === "top" ? 56 : 55;
+  const padY = projection === "top" ? 64 : 45;
+  return Object.freeze({
+    minX: Math.floor(minX - padX),
+    minY: Math.floor(minY - padY),
+    width: Math.ceil(maxX - minX + padX * 2),
+    height: Math.ceil(maxY - minY + padY * 2),
+  });
+}
+function fanOffset(index, count) {
+  const n = Math.max(1, count);
+  const step = Math.PI / 2 / Math.max(1, n - 1);
+  const angle = Math.PI / 4 + (index - (n - 1) / 2) * step;
+  const radius = 0.85 + 0.14 * Math.max(0, n - 2);
+  return { dc: Math.cos(angle) * radius, dr: Math.sin(angle) * radius };
+}
+function routeCells(from, to) {
+  const cells = [];
+  const step = (a, b) => (a === b ? 0 : a < b ? 1 : -1);
+  let c = from.col;
+  let r = from.row;
+  cells.push({ col: c, row: r });
+  const dc = step(from.col, to.col);
+  while (c !== to.col) {
+    c += dc;
+    cells.push({ col: c, row: r });
+  }
+  const dr = step(from.row, to.row);
+  while (r !== to.row) {
+    r += dr;
+    cells.push({ col: c, row: r });
+  }
+  return cells;
+}
+
+/** Convert world coordinates to CSS pixels. Accepts either numeric `scale` or a camera view object. */
+function worldToCss(x, y, scaleOrView) {
+  if (typeof scaleOrView === "number") {
+    return { x: (x - WORLD.minX) * scaleOrView, y: (y - WORLD.minY) * scaleOrView };
+  }
+  const { effScale, viewCenterX, viewCenterY, cssWidth, cssHeight } = scaleOrView;
+  return {
+    x: (x - viewCenterX) * effScale + cssWidth / 2,
+    y: (y - viewCenterY) * effScale + cssHeight / 2,
+  };
+}
+
+/** Convert CSS pixels to world coordinates. Accepts either numeric `scale` or a camera view object. */
+function cssToWorld(px, py, scaleOrView) {
+  if (typeof scaleOrView === "number") {
+    return { x: px / scaleOrView + WORLD.minX, y: py / scaleOrView + WORLD.minY };
+  }
+  const { effScale, viewCenterX, viewCenterY, cssWidth, cssHeight } = scaleOrView;
+  return {
+    x: (px - cssWidth / 2) / effScale + viewCenterX,
+    y: (py - cssHeight / 2) / effScale + viewCenterY,
+  };
+}
+
+/** Compute effective scale & camera center for a canvas given `world` and `{ zoom, panX, panY }`. */
+function computeCameraView(cssWidth, cssHeight, world = WORLD, camera = {}) {
+  const w = Math.max(1, cssWidth || 720);
+  const h = Math.max(1, cssHeight || 525);
+  const fitScale = Math.min(w / world.width, h / world.height);
+  const zoom = Math.min(6, Math.max(0.45, Number(camera.zoom) || 1));
+  const effScale = fitScale * zoom;
+  const worldCenterX = world.minX + world.width / 2;
+  const worldCenterY = world.minY + world.height / 2;
+  const panX = Number(camera.panX) || 0;
+  const panY = Number(camera.panY) || 0;
+  return {
+    cssWidth: w,
+    cssHeight: h,
+    fitScale,
+    zoom,
+    effScale,
+    viewCenterX: worldCenterX + panX,
+    viewCenterY: worldCenterY + panY,
+  };
+}
+
+// Walk and fade timing for villagers. Pure: the caller passes `now`.
+const WALK_MS = 1200;
+const FADE_MS = 1500;
+const STATUS_ALPHA = Object.freeze({ working: 1, waiting: 1, idle: 0.6, done: 0.3 });
+
+function clamp01(t) {
+  return Math.min(1, Math.max(0, t));
+}
+function easeInOutCubic(t) {
+  const x = clamp01(t);
+  return x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2;
+}
+
+function alphaTarget(status) {
+  return Object.hasOwn(STATUS_ALPHA, status) ? STATUS_ALPHA[status] : STATUS_ALPHA.idle;
+}
+function createMotion() {
+  const actors = new Map();
+
+  function alphaOf(actor, now, reduced) {
+    const target = alphaTarget(actor.status);
+    if (reduced) return target;
+    const t = clamp01((now - actor.fadeT0) / FADE_MS);
+    return actor.fadeFrom + (target - actor.fadeFrom) * easeInOutCubic(t);
+  }
+
+  function cellOf(actor, now) {
+    const t = actor.dur > 0 ? clamp01((now - actor.t0) / actor.dur) : 1;
+    const e = easeInOutCubic(t);
+    return {
+      col: actor.from.col + (actor.to.col - actor.from.col) * e,
+      row: actor.from.row + (actor.to.row - actor.from.row) * e,
+      walking: t < 1,
+    };
+  }
+
+  return {
+    update(targets, statusById, now, reduced = false) {
+      const seen = new Set();
+      for (const target of targets) {
+        seen.add(target.id);
+        const status = statusById.get(target.id) ?? "idle";
+        let actor = actors.get(target.id);
+        if (!actor) {
+          const here = { col: target.col, row: target.row };
+          actor = {
+            from: here,
+            to: here,
+            t0: now,
+            dur: 0,
+            status,
+            fadeFrom: alphaTarget(status),
+            fadeT0: now,
+          };
+          actors.set(target.id, actor);
+          continue;
+        }
+        if (actor.to.col !== target.col || actor.to.row !== target.row) {
+          const here = cellOf(actor, now);
+          actor.from = { col: here.col, row: here.row };
+          actor.to = { col: target.col, row: target.row };
+          actor.t0 = now;
+          actor.dur = reduced ? 0 : WALK_MS;
+        }
+        if (actor.status !== status) {
+          actor.fadeFrom = alphaOf(actor, now, reduced);
+          actor.status = status;
+          actor.fadeT0 = now;
+        }
+      }
+      for (const id of [...actors.keys()]) {
+        if (!seen.has(id)) actors.delete(id);
+      }
+    },
+
+    frame(id, now, reduced = false) {
+      const actor = actors.get(id);
+      if (!actor) return null;
+      return { ...cellOf(actor, now), alpha: alphaOf(actor, now, reduced) };
+    },
+
+    busy(now) {
+      for (const actor of actors.values()) {
+        if (actor.dur > 0 && now - actor.t0 < actor.dur) return true;
+        if (now - actor.fadeT0 < FADE_MS && actor.fadeFrom !== alphaTarget(actor.status))
+          return true;
+      }
+      return false;
+    },
+  };
+}
+
+// Pure view helpers for the village page. No DOM and no network: tests import this directly.
+
+const GATE_VIEW = Object.freeze({
+  pass: Object.freeze({ label: "Pass", token: "ok", shape: "circle" }),
+  fail: Object.freeze({ label: "Fail", token: "stop", shape: "square" }),
+  running: Object.freeze({ label: "Running", token: "warn", shape: "triangle" }),
+  unknown: Object.freeze({ label: "Not run yet", token: "muted", shape: "ring" }),
+});
+
+const STATUS_VIEW = Object.freeze({
+  working: Object.freeze({ label: "Working", token: "run" }),
+  waiting: Object.freeze({ label: "Waiting", token: "warn" }),
+  idle: Object.freeze({ label: "Idle", token: "muted" }),
+  done: Object.freeze({ label: "Done", token: "ok" }),
+});
+
+const CONNECTION_LABEL = Object.freeze({
+  live: "Live",
+  reconnecting: "Reconnecting",
+  sample: "Sample data",
+  liveDemo: "Live demo",
+  connecting: "Connecting",
+  unavailable: "No data",
+});
+
+const DEFAULT_BY_LABEL = Object.freeze({
+  "claude-code": "Claude Code",
+  antigravity: "Antigravity",
+  chatgpt: "ChatGPT / Codex",
+  gemini: "Gemini",
+  cursor: "Cursor",
+  copilot: "Copilot",
+  aider: "Aider",
+  local: "Local LLM",
+});
+
+const PROVIDER_ROLE_LABELS = Object.freeze({
+  lead: "Lead builder",
+  subagent: "Subagent",
+  antigravity: "Antigravity",
+  chatgpt: "ChatGPT / Codex",
+  gemini: "Gemini",
+  cursor: "Cursor",
+  copilot: "Copilot",
+  aider: "Aider",
+  local: "Local LLM",
+});
+function buildingLevel(tasks) {
+  const done = Number(tasks?.done);
+  return Number.isFinite(done) && done > 0 ? Math.floor(done) : 0;
+}
+function taskTotal(tasks) {
+  return ["done", "review", "inProgress", "todo"].reduce((sum, key) => {
+    const n = Number(tasks?.[key]);
+    return sum + (Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
+  }, 0);
+}
+function taskSummary(tasks) {
+  const n = (key) => {
+    const value = Number(tasks?.[key]);
+    return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+  };
+  return `Done ${n("done")} · Review ${n("review")} · In progress ${n("inProgress")} · To do ${n("todo")}`;
+}
+function gateView(gate) {
+  const key = Object.hasOwn(GATE_VIEW, gate?.status) ? gate.status : "unknown";
+  return { status: key, ...GATE_VIEW[key] };
+}
+function gateRows(gates, names = {}) {
+  return Object.entries(gates ?? {}).map(([id, gate]) => ({
+    id,
+    name: Object.hasOwn(names, id) ? names[id] : id,
+    at: gate?.at ?? null,
+    ...gateView(gate),
+  }));
+}
+function statusView(status) {
+  return Object.hasOwn(STATUS_VIEW, status)
+    ? { status, ...STATUS_VIEW[status] }
+    : { status: "idle", ...STATUS_VIEW.idle };
+}
+function providerRoleLabel(v) {
+  if (!v) return "Builder";
+  if (Object.hasOwn(PROVIDER_ROLE_LABELS, v.role)) return PROVIDER_ROLE_LABELS[v.role];
+  if (v.provider && Object.hasOwn(PROVIDER_ROLE_LABELS, v.provider)) {
+    return PROVIDER_ROLE_LABELS[v.provider];
+  }
+  return v.name || "Builder";
+}
+
+/**
+ * Pick an engineering animation topic from agent type, building, and activity
+ * (inspired by aitmpl.com functional categories).
+ * @returns {"mechanic"|"security"|"designer"|"tester"|"ai"|"devops"|"writer"}
+ */
+function topicForVillager(v) {
+  const text =
+    `${v?.agentType ?? ""} ${v?.name ?? ""} ${v?.at ?? ""} ${v?.activity ?? ""}`.toLowerCase();
+  if (/\b(guard|guard_tower|security|auth|audit|pii|inject|redteam|shield)\b/.test(text))
+    return "security";
+  if (
+    /\b(test|tester|qa|eval|evals|proving|proving_ground|vitest|pytest|lint|typecheck|check)\b/.test(
+      text,
+    )
+  )
+    return "tester";
+  if (
+    /\b(ui|web|design|designer|frontend|extension|market|market_hall|workshop|css|layout)\b/.test(
+      text,
+    )
+  )
+    return "designer";
+  if (/\b(llm|rag|prompt|ai|model|local|ollama|gemini|chatgpt|codex|claude)\b/.test(text)) {
+    if (/\b(git|commit|committing|push|gatehouse|deploy|release|ci|ops)\b/.test(text))
+      return "devops";
+    if (/\b(doc|docs|archive|plan|guide|readme|write|writing|reviewing)\b/.test(text))
+      return "writer";
+    if (/\b(engine|engine_house|db|sql|vault|api|backend|migration|service)\b/.test(text))
+      return "mechanic";
+    return "ai";
+  }
+  if (/\b(git|commit|committing|push|gatehouse|deploy|release|ci|ops)\b/.test(text))
+    return "devops";
+  if (/\b(doc|docs|archive|plan|guide|readme|research|write|writing)\b/.test(text)) return "writer";
+  return "mechanic";
+}
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+const TOPIC_TOOL_LABEL = Object.freeze({
+  mechanic: "Torque wrench & arc welder",
+  security: "Hex shield & laser scanner",
+  designer: "Holographic UI slate & stylus",
+  tester: "Oscilloscope & gauge rig",
+  ai: "Neural lattice projector",
+  devops: "Git crane & deploy beacon",
+  writer: "Blueprint codex & quill",
+});
+
+const PREVIEW_THEMES = Object.freeze({
+  software: {
+    id: "software",
+    name: "Software Studio",
+    landmark: "browser_tower",
+    tools: TOPIC_TOOL_LABEL,
+  },
+  video: {
+    id: "video",
+    name: "Video Editor Studio",
+    landmark: "film_reel",
+    tools: {
+      mechanic: "FFmpeg mux wrench & encoder",
+      security: "DRM frame seal scanner",
+      designer: "Timeline clipper & color slate",
+      tester: "Frame-drop & audio sync probe",
+      ai: "Scene-cut & tracking tensor",
+      devops: "Render farm queue crane",
+      writer: "Subtitle track & EDL codex",
+    },
+  },
+  email: {
+    id: "email",
+    name: "Cold Email Engine",
+    landmark: "mail_sorter",
+    tools: {
+      mechanic: "SMTP relay & header wrench",
+      security: "SPF / DKIM / DMARC scanner",
+      designer: "Campaign preview slate",
+      tester: "Inbox deliverability probe",
+      ai: "Reply classifier lattice",
+      devops: "Domain warmup & rotation rig",
+      writer: "Sequence copywriter & quill",
+    },
+  },
+  ai: {
+    id: "ai",
+    name: "AI / ML Lab",
+    landmark: "gpu_rack",
+    tools: {
+      mechanic: "CUDA kernel wrench & bus",
+      security: "Prompt-guard safety scanner",
+      designer: "Embedding cluster slate",
+      tester: "Eval benchmark & loss probe",
+      ai: "Transformer weights projector",
+      devops: "Model serving & GPU crane",
+      writer: "Model card & eval report codex",
+    },
+  },
+  game: {
+    id: "game",
+    name: "3D Game Engine",
+    landmark: "arcade",
+    tools: {
+      mechanic: "Physics rig & collision wrench",
+      security: "Anti-cheat packet scanner",
+      designer: "Shader node & UV slate",
+      tester: "60fps frame-budget probe",
+      ai: "Navmesh pathing lattice",
+      devops: "Asset packer & build crane",
+      writer: "Lore & quest tree codex",
+    },
+  },
+});
+
+const TOOL_SVG_PATHS = Object.freeze({
+  mechanic: [["path", { d: "M10.5 2.5a3.5 3.5 0 0 0-3.3 4.7L3.1 11.3a1.4 1.4 0 1 0 2 2l4.1-4.1a3.5 3.5 0 0 0 4.6-4.7l-1.9 1.9-1.7-1.7 1.9-1.9c-.5-.2-1-.3-1.6-.3z" }]],
+  security: [
+    ["path", { d: "M8 1.5 13 3.6v4c0 3.3-2.1 5.8-5 6.9-2.9-1.1-5-3.6-5-6.9v-4L8 1.5z" }],
+    ["path", { d: "M6 8l1.5 1.5L10.5 6.5" }],
+  ],
+  designer: [
+    ["path", { d: "M11.8 2.2a1.4 1.4 0 0 1 2 2L6 12l-3.2.8.8-3.2z" }],
+    ["line", { x1: "9.8", y1: "4.2", x2: "11.8", y2: "6.2" }],
+  ],
+  tester: [["polyline", { points: "1.5,8.5 4.5,8.5 6.3,4 9.5,12 11.3,8.5 14.5,8.5" }]],
+  ai: [
+    ["circle", { cx: "8", cy: "3", r: "1.5" }],
+    ["circle", { cx: "3.5", cy: "11.5", r: "1.5" }],
+    ["circle", { cx: "12.5", cy: "11.5", r: "1.5" }],
+    ["line", { x1: "8", y1: "4.5", x2: "4.3", y2: "10.2" }],
+    ["line", { x1: "8", y1: "4.5", x2: "11.7", y2: "10.2" }],
+    ["line", { x1: "5", y1: "11.5", x2: "11", y2: "11.5" }],
+  ],
+  devops: [
+    ["circle", { cx: "4", cy: "4", r: "1.5" }],
+    ["circle", { cx: "12", cy: "8", r: "1.5" }],
+    ["circle", { cx: "4", cy: "12", r: "1.5" }],
+    ["path", { d: "M5.5 4H9a2 2 0 0 1 2 2v.5M5.5 12H9a2 2 0 0 0 2-2v-.5" }],
+  ],
+  writer: [
+    ["path", { d: "M3 2.5h7l3 3v8H3z" }],
+    ["line", { x1: "5.5", y1: "7", x2: "10.5", y2: "7" }],
+    ["line", { x1: "5.5", y1: "10", x2: "9", y2: "10" }],
+  ],
+});
+
+function toolIcon(topic) {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("class", "tool-icon");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("width", "14");
+  svg.setAttribute("height", "14");
+  svg.setAttribute("aria-hidden", "true");
+  const shapes = Object.hasOwn(TOOL_SVG_PATHS, topic) ? TOOL_SVG_PATHS[topic] : TOOL_SVG_PATHS.mechanic;
+  for (const [tag, attrs] of shapes) {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [k, val] of Object.entries(attrs)) node.setAttribute(k, val);
+    svg.append(node);
+  }
+  return svg;
+}
+
+function toolLabelForTopic(topic, themeId) {
+  const theme = Object.hasOwn(PREVIEW_THEMES, themeId) ? PREVIEW_THEMES[themeId] : PREVIEW_THEMES.software;
+  if (Object.hasOwn(theme.tools, topic)) return theme.tools[topic];
+  return Object.hasOwn(TOPIC_TOOL_LABEL, topic) ? TOPIC_TOOL_LABEL[topic] : TOPIC_TOOL_LABEL.mechanic;
+}
+function formatAgo(iso, now = Date.now()) {
+  if (!iso) return "never";
+  const then = Date.parse(iso);
+  const nowMs =
+    now instanceof Date ? now.getTime() : typeof now === "string" ? Date.parse(now) : Number(now);
+  if (Number.isNaN(then) || Number.isNaN(nowMs)) return "never";
+  const seconds = Math.floor((nowMs - then) / 1000);
+  if (seconds < 45) return "just now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  return `${Math.floor(hours / 24)} d ago`;
+}
+
+function compareIds(a, b) {
+  const x = String(a);
+  const y = String(b);
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+function villagerTargets(state, tiles = TILES) {
+  const list = Array.isArray(state?.villagers)
+    ? [...state.villagers].sort((a, b) => compareIds(a?.id, b?.id))
+    : [];
+  const groups = new Map();
+  for (const villager of list) {
+    const at = resolveBuildingId(villager?.at, tiles);
+    if (!groups.has(at)) groups.set(at, []);
+    groups.get(at).push(villager);
+  }
+  const out = [];
+  for (const [at, members] of groups) {
+    const base = tiles[at];
+    if (!base) continue;
+    members.forEach((villager, index) => {
+      const offset = fanOffset(index, members.length);
+      out.push({
+        id: String(villager.id),
+        at,
+        col: base.col + offset.dc,
+        row: base.row + offset.dr,
+      });
+    });
+  }
+  return out.sort((a, b) => compareIds(a.id, b.id));
+}
+function truncate(text, max) {
+  const value = String(text ?? "");
+  if (max < 1) return "";
+  if (value.length <= max) return value;
+  return `${value.slice(0, max - 1).trimEnd()}…`;
+}
+function labelForConnection(mode, demo = false) {
+  if (mode === "live" && demo) return CONNECTION_LABEL.liveDemo;
+  return Object.hasOwn(CONNECTION_LABEL, mode)
+    ? CONNECTION_LABEL[mode]
+    : CONNECTION_LABEL.connecting;
+}
+function commitByLabel(by, labels = {}) {
+  if (labels && typeof labels === "object" && Object.hasOwn(labels, by)) return labels[by];
+  if (Object.hasOwn(DEFAULT_BY_LABEL, by)) return DEFAULT_BY_LABEL[by];
+  return "Other";
+}
+function sortLog(log, limit = 50) {
+  const valid = (Array.isArray(log) ? log : []).filter(
+    (entry) => entry && !Number.isNaN(Date.parse(entry.at)),
+  );
+  return valid
+    .map((entry, index) => ({ entry, index, time: Date.parse(entry.at) }))
+    .sort((a, b) => b.time - a.time || a.index - b.index)
+    .slice(0, Math.max(0, limit))
+    .map((item) => item.entry);
+}
+
+// 3D Isometric & Top-Down Canvas 2D engine for Agent Village.
+// Features 4-way camera rotation, multi-village neighbour islands, Day/Night hsl() lighting,
+// Ultron-style metallic robot agents, realistic tool icons, and working mechanic animations.
+
+const FONT = 'system-ui, "Segoe UI", Arial, sans-serif';
+const FALLBACK_COLOR = "hsl(0 0% 50%)";
+
+const PALETTE_VARS = Object.freeze({
+  surface: "--v-surface",
+  ink: "--v-ink",
+  line: "--v-line",
+  muted: "--v-muted",
+  focus: "--v-focus",
+  grass: "--v-grass",
+  grassAlt: "--v-grass-alt",
+  gridLine: "--v-grid",
+  path: "--v-path",
+  water: "--v-water",
+  waterDark: "--v-water-dark",
+  waterHi: "--v-water-hi",
+  wallR: "--v-wall",
+  wallL: "--v-wall-dark",
+  wallT: "--v-wall-top",
+  roof: "--v-roof",
+  roofDark: "--v-roof-dark",
+  stone: "--v-stone",
+  stoneDark: "--v-stone-dark",
+  wood: "--v-wood",
+  sand: "--v-sand",
+  earth: "--v-earth",
+  earthDark: "--v-earth-dark",
+  metalHi: "--v-metal-hi",
+  metal: "--v-metal",
+  metalDark: "--v-metal-dark",
+  tree: "--v-tree",
+  awningA: "--v-awning-a",
+  awningB: "--v-awning-b",
+  dark: "--v-dark",
+  glow: "--v-glow",
+  winLit: "--v-win-lit",
+  skin: "--v-skin",
+  ok: "--v-ok",
+  warn: "--v-warn",
+  stop: "--v-stop",
+  run: "--v-run",
+  lead: "--v-lead",
+  subagent: "--v-sub",
+  antigravity: "--v-ag",
+  chatgpt: "--v-openai",
+  gemini: "--v-gemini",
+  cursor: "--v-cursor",
+  local: "--v-local",
+  copilot: "--v-copilot",
+  aider: "--v-aider",
+});
+
+const HEIGHT = Object.freeze({
+  guard_tower: 166,
+  workshop: 76,
+  market_hall: 64,
+  vault: 54,
+  signal_post: 118,
+  engine_house: 88,
+  bridge: 40,
+  archive: 60,
+  proving_ground: 56,
+  gatehouse: 88,
+  town_square: 54,
+  machine: 52,
+});
+
+let PX = 1;
+function readPalette(root = document.documentElement) {
+  const style = getComputedStyle(root);
+  const out = { isNight: root.dataset?.theme === "night" };
+  for (const [key, name] of Object.entries(PALETTE_VARS)) {
+    out[key] = style.getPropertyValue(name).trim() || FALLBACK_COLOR;
+  }
+  return out;
+}
+
+function makeProjector({
+  angle = 0,
+  projection = "iso",
+  originCol = 0,
+  originRow = 0,
+  span = GRID_SIZE,
+} = {}) {
+  const opts = { angle: normalizeAngle(angle), projection, originCol, originRow, span };
+  return {
+    ...opts,
+    pt(col, row, z = 0) {
+      const r = projectPoint(col, row, z, opts);
+      return [r.x, r.y];
+    },
+    tileAt(tileCol, tileRow, u, v, z = 0) {
+      const r = projectPoint(tileCol + 0.5 + u, tileRow + 0.5 + v, z, opts);
+      return [r.x, r.y];
+    },
+  };
+}
+
+function poly(ctx, pts, fill, stroke = null, width = 1) {
+  ctx.beginPath();
+  pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  ctx.closePath();
+  if (fill) {
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = width * PX;
+    ctx.stroke();
+  }
+}
+
+function line(ctx, a, b, color, widthPx = 1) {
+  ctx.beginPath();
+  ctx.moveTo(a[0], a[1]);
+  ctx.lineTo(b[0], b[1]);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = widthPx * PX;
+  ctx.stroke();
+}
+
+function disc(ctx, x, y, r, fill = null, stroke = null, widthPx = 1) {
+  ctx.beginPath();
+  ctx.arc(x, y, Math.max(0.2, r), 0, Math.PI * 2);
+  if (fill) {
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = widthPx * PX;
+    ctx.stroke();
+  }
+}
+
+/**
+ * Draw a 3D prism centered at grid `(tc + 0.5, tr + 0.5)` with automatic 4-angle face sorting.
+ * Only camera-facing walls are drawn, shaded left vs right for realistic 3D depth.
+ */
+function box(ctx, P, tc, tr, du, dv, z0, z1, p, tone = {}) {
+  const A = (u, v, z) => P.tileAt(tc, tr, u, v, z);
+  const edge = tone.edge ?? p.ink;
+  const corners = [
+    [-du, -dv],
+    [du, -dv],
+    [du, dv],
+    [-du, dv],
+  ];
+  const bot = corners.map(([u, v]) => A(u, v, z0));
+  const top = corners.map(([u, v]) => A(u, v, z1));
+
+  const faces = [];
+  for (let i = 0; i < 4; i += 1) {
+    const j = (i + 1) % 4;
+    const midX = (bot[i][0] + bot[j][0]) / 2;
+    const midY = (bot[i][1] + bot[j][1]) / 2;
+    faces.push({ i, j, midX, midY });
+  }
+  faces.sort((a, b) => a.midY - b.midY);
+  const visible = P.projection === "top" ? faces.slice(3) : faces.slice(2);
+  for (const f of visible) {
+    const isRight = f.midX >= A(0, 0, z0)[0];
+    const fill = isRight ? (tone.right ?? p.wallR) : (tone.left ?? p.wallL);
+    poly(ctx, [bot[f.i], bot[f.j], top[f.j], top[f.i]], fill, edge, tone.width ?? 0.9);
+  }
+  poly(ctx, top, tone.top ?? p.wallT, edge, tone.width ?? 0.9);
+}
+
+/** Test if a wall normal `(fu, fv)` on tile `(tc, tr)` faces the camera. */
+function isFaceFront(P, tc, tr, fu, fv) {
+  const center = P.tileAt(tc, tr, 0, 0, 0);
+  const face = P.tileAt(tc, tr, fu, fv, 0);
+  return face[1] > center[1] + 0.5;
+}
+
+/** Draw a cast ground shadow polygon for a building footprint. */
+function drawCastShadow(ctx, P, tc, tr, du, dv, h, p) {
+  const A = (u, v) => P.tileAt(tc, tr, u, v, 0);
+  const shiftX = Math.min(28, h * 0.24);
+  const shiftY = Math.min(14, h * 0.12);
+  const pts = [A(-du, -dv), A(du, -dv), A(du, dv), A(-du, dv)].map(([x, y]) => [
+    x + shiftX,
+    y + shiftY,
+  ]);
+  ctx.save();
+  ctx.globalAlpha = p.isNight ? 0.34 : 0.18;
+  poly(ctx, pts, p.dark);
+  ctx.restore();
+}
+
+function windowColor(p, b) {
+  return p.isNight || b?.active ? p.winLit : p.waterDark;
+}
+
+function drawRecessedWindow(ctx, P, tc, tr, u0, u1, v, z0, z1, p, b, onU = true) {
+  const A = (a, z) => (onU ? P.tileAt(tc, tr, a, v, z) : P.tileAt(tc, tr, v, a, z));
+  const frame = [A(u0, z0), A(u1, z0), A(u1, z1), A(u0, z1)];
+  poly(ctx, frame, windowColor(p, b), p.ink, 0.8);
+  // Window sill & cross mullion for realistic architectural depth
+  line(ctx, A(u0, z0), A(u1, z0), p.stone, 1.3);
+  const mid = (u0 + u1) / 2;
+  line(ctx, A(mid, z0), A(mid, z1), p.ink, 0.6);
+}
+
+/** Draw a detailed wall-mounted engineering tool emblem plaque on the visible face. */
+function drawWallEmblem(ctx, P, tc, tr, p, kind, b, now, reduced) {
+  const A = (u, v, z) => P.tileAt(tc, tr, u, v, z);
+  const pickPos = (candidates) => {
+    for (const [u, v, z] of candidates) {
+      if (isFaceFront(P, tc, tr, u, v)) return A(u, v, z);
+    }
+    return A(0, 0, 42);
+  };
+
+  if (kind === "guard_tower") {
+    const [sx, sy] = pickPos([
+      [0, 0.23, 42],
+      [0.23, 0, 42],
+      [0, -0.23, 42],
+      [-0.23, 0, 42],
+    ]);
+    poly(
+      ctx,
+      [
+        [sx - 6.5, sy - 6.5],
+        [sx + 6.5, sy - 6.5],
+        [sx + 6.5, sy + 1],
+        [sx, sy + 7.5],
+        [sx - 6.5, sy + 1],
+      ],
+      p.stop,
+      p.ink,
+      0.9,
+    );
+    poly(
+      ctx,
+      [
+        [sx - 3.5, sy - 3.5],
+        [sx + 3.5, sy - 3.5],
+        [sx, sy + 4],
+      ],
+      p.metalHi,
+      p.ink,
+      0.5,
+    );
+  } else if (kind === "workshop") {
+    const [wx, wy] = pickPos([
+      [0.18, 0.37, 20],
+      [0.44, 0.14, 20],
+      [-0.18, -0.37, 20],
+      [-0.44, -0.14, 20],
+    ]);
+    poly(
+      ctx,
+      [
+        [wx - 8, wy - 6],
+        [wx + 8, wy - 6],
+        [wx + 8, wy + 6],
+        [wx - 8, wy + 6],
+      ],
+      p.surface,
+      p.ink,
+      0.8,
+    );
+    // Realistic crossed spanner wrench & screwdriver icon
+    line(ctx, [wx - 5, wy + 3.5], [wx + 5, wy - 3.5], p.metalDark, 2.2);
+    disc(ctx, wx + 4.5, wy - 3.5, 2.3, p.metalHi, p.ink, 0.7);
+    disc(ctx, wx - 4.5, wy + 3.5, 1.8, p.metalHi, p.ink, 0.7);
+    line(ctx, [wx - 5, wy - 3.5], [wx + 4, wy + 3], p.run, 1.8);
+    line(ctx, [wx + 4, wy + 3], [wx + 6, wy + 4.5], p.metalHi, 1.2);
+  } else if (kind === "market_hall") {
+    const [mx, my] = pickPos([
+      [0.49, 0.02, 14],
+      [0.02, 0.49, 14],
+      [-0.49, 0.02, 14],
+      [0.02, -0.49, 14],
+    ]);
+    poly(
+      ctx,
+      [
+        [mx - 9, my - 6.5],
+        [mx + 9, my - 6.5],
+        [mx + 9, my + 5.5],
+        [mx - 9, my + 5.5],
+      ],
+      windowColor(p, b),
+      p.ink,
+      0.9,
+    );
+    line(ctx, [mx - 9, my - 3], [mx + 9, my - 3], p.ink, 0.8);
+    line(ctx, [mx - 6, my + 0.5], [mx + 2, my + 0.5], p.run, 1.4);
+    line(ctx, [mx - 6, my + 3], [mx + 6, my + 3], p.ink, 0.9);
+  } else if (kind === "vault") {
+    const [vx, vy] = pickPos([
+      [0.42, 0, 14],
+      [0, 0.42, 14],
+      [-0.42, 0, 14],
+      [0, -0.42, 14],
+    ]);
+    for (const dz of [-4, 0, 4]) {
+      poly(
+        ctx,
+        [
+          [vx - 6.5, vy + dz - 1.7],
+          [vx + 6.5, vy + dz - 1.7],
+          [vx + 6.5, vy + dz + 1.7],
+          [vx - 6.5, vy + dz + 1.7],
+        ],
+        p.water,
+        p.ink,
+        0.7,
+      );
+    }
+  } else if (kind === "engine_house") {
+    const [ex, ey] = pickPos([
+      [-0.08, 0.39, 22],
+      [0.42, -0.08, 22],
+      [0.08, -0.39, 22],
+      [-0.42, 0.08, 22],
+    ]);
+    poly(
+      ctx,
+      [
+        [ex - 9.5, ey - 6.5],
+        [ex + 9.5, ey - 6.5],
+        [ex + 9.5, ey + 6.5],
+        [ex - 9.5, ey + 6.5],
+      ],
+      p.dark,
+      p.metalHi,
+      0.9,
+    );
+    line(ctx, [ex - 5.5, ey - 2], [ex - 2, ey], p.winLit, 1.4);
+    line(ctx, [ex - 2, ey], [ex - 5.5, ey + 2], p.winLit, 1.4);
+    const blink = reduced || Math.sin(now / 260) > 0;
+    if (blink) line(ctx, [ex + 0.5, ey + 2.2], [ex + 5.5, ey + 2.2], p.ok, 1.5);
+  } else if (kind === "archive") {
+    const [ax, ay] = pickPos([
+      [0, 0.33, 39],
+      [0.33, 0, 39],
+      [0, -0.33, 39],
+      [-0.33, 0, 39],
+    ]);
+    poly(
+      ctx,
+      [
+        [ax - 7, ay - 3.5],
+        [ax, ay - 1],
+        [ax + 7, ay - 3.5],
+        [ax + 7, ay + 3.5],
+        [ax, ay + 4.5],
+        [ax - 7, ay + 3.5],
+      ],
+      p.surface,
+      p.ink,
+      0.8,
+    );
+    line(ctx, [ax, ay - 1], [ax, ay + 4.5], p.ink, 0.9);
+  } else if (kind === "gatehouse") {
+    const [gx, gy] = pickPos([
+      [0, 0.33, 27],
+      [0.33, 0, 27],
+      [0, -0.33, 27],
+      [-0.33, 0, 27],
+    ]);
+    line(ctx, [gx - 3, gy + 4], [gx - 3, gy - 4], p.glow, 1.6);
+    line(ctx, [gx - 3, gy + 1], [gx + 3.5, gy - 3], p.glow, 1.6);
+    disc(ctx, gx - 3, gy - 4, 2, p.surface, p.ink, 0.7);
+    disc(ctx, gx + 3.5, gy - 3, 2, p.surface, p.ink, 0.7);
+    disc(ctx, gx - 3, gy + 4, 2, p.surface, p.ink, 0.7);
+  }
+}
+
+function drawSmoke(ctx, x, y, now, p) {
+  for (let i = 0; i < 4; i += 1) {
+    const phase = (now / 1300 + i * 0.25) % 1;
+    ctx.save();
+    ctx.globalAlpha = (1 - phase) * 0.48;
+    disc(ctx, x + Math.sin(phase * 5 + i) * 4, y - phase * 26, 2.5 + phase * 4.5, p.surface);
+    ctx.restore();
+  }
+}
+
+function drawGear(ctx, gx, gy, r, teeth, spin, p, accent = p.stone) {
+  disc(ctx, gx, gy, r, accent, p.ink, 1.2);
+  for (let k = 0; k < teeth; k += 1) {
+    const a = spin + (k * Math.PI * 2) / teeth;
+    line(
+      ctx,
+      [gx + Math.cos(a) * (r * 0.45), gy + Math.sin(a) * (r * 0.45)],
+      [gx + Math.cos(a) * (r + 2.4), gy + Math.sin(a) * (r + 2.4)],
+      p.ink,
+      1.6,
+    );
+  }
+  disc(ctx, gx, gy, r * 0.35, p.metalDark, p.ink, 0.8);
+}
+
+function guardTower(ctx, P, tc, tr, p, b, now, reduced) {
+  const A = (u, v, z) => P.tileAt(tc, tr, u, v, z);
+  drawCastShadow(ctx, P, tc, tr, 0.28, 0.28, 130, p);
+  // Stepped stone foundation plinth
+  box(ctx, P, tc, tr, 0.32, 0.32, 0, 8, p, { right: p.stoneDark, left: p.stone, top: p.stone });
+  // Tower shaft
+  box(ctx, P, tc, tr, 0.21, 0.21, 8, 98, p);
+  // Recessed glowing watch slits on whichever faces look toward camera
+  if (isFaceFront(P, tc, tr, 0, 0.21))
+    drawRecessedWindow(ctx, P, tc, tr, -0.05, 0.05, 0.215, 58, 78, p, b, true);
+  if (isFaceFront(P, tc, tr, 0.21, 0))
+    drawRecessedWindow(ctx, P, tc, tr, -0.05, 0.05, 0.215, 58, 78, p, b, false);
+  if (isFaceFront(P, tc, tr, 0, -0.21))
+    drawRecessedWindow(ctx, P, tc, tr, -0.05, 0.05, -0.215, 58, 78, p, b, true);
+  if (isFaceFront(P, tc, tr, -0.21, 0))
+    drawRecessedWindow(ctx, P, tc, tr, -0.05, 0.05, -0.215, 58, 78, p, b, false);
+
+  // Machicolated parapet balcony
+  box(ctx, P, tc, tr, 0.31, 0.31, 98, 108, p, { right: p.roofDark, left: p.roof, top: p.wallT });
+  box(ctx, P, tc, tr, 0.17, 0.17, 108, 126, p);
+
+  // 3D Pyramid spire sorted cleanly by face
+  const apex = A(0, 0, 152);
+  const bPts = [A(-0.19, -0.19, 126), A(0.19, -0.19, 126), A(0.19, 0.19, 126), A(-0.19, 0.19, 126)];
+  const tris = [0, 1, 2, 3].map((i) => {
+    const j = (i + 1) % 4;
+    return {
+      pts: [bPts[i], bPts[j], apex],
+      cy: (bPts[i][1] + bPts[j][1]) / 2,
+      cx: (bPts[i][0] + bPts[j][0]) / 2,
+    };
+  });
+  tris.sort((x, y) => x.cy - y.cy);
+  tris.slice(2).forEach((t) => {
+    poly(ctx, t.pts, t.cx >= apex[0] ? p.roofDark : p.roof, p.ink, 0.8);
+  });
+
+  // Rotating security radar sweep & pennant flag
+  line(ctx, apex, A(0, 0, 172), p.metalHi, 1.6);
+  const wave = reduced ? 0 : Math.sin(now / 260) * 2.4;
+  const top = A(0, 0, 172);
+  const mid = A(0.16, 0, 165);
+  poly(ctx, [top, [mid[0], mid[1] + wave], A(0, 0, 159)], p.stop, p.ink, 0.6);
+  if (b.active && !reduced) {
+    const sweep = (now / 450) % (Math.PI * 2);
+    ctx.save();
+    ctx.globalAlpha = 0.35;
+    line(ctx, apex, [apex[0] + Math.cos(sweep) * 20, apex[1] + Math.sin(sweep) * 10], p.stop, 2);
+    ctx.restore();
+  }
+  drawWallEmblem(ctx, P, tc, tr, p, "guard_tower", b, now, reduced);
+}
+
+function workshop(ctx, P, tc, tr, p, b, now, reduced) {
+  const A = (u, v, z) => P.tileAt(tc, tr, u, v, z);
+  drawCastShadow(ctx, P, tc, tr, 0.44, 0.36, 62, p);
+  box(ctx, P, tc, tr, 0.45, 0.37, 0, 4, p, { right: p.stoneDark, left: p.stone, top: p.stone });
+  box(ctx, P, tc, tr, 0.42, 0.34, 4, 38, p);
+
+  // 3D Gable roof (depth-sorted planes so all 4 camera angles render cleanly)
+  const rh = 28;
+  const rLeft = [
+    A(-0.44, -0.36, 37),
+    A(0.44, -0.36, 37),
+    A(0.44, 0, 38 + rh),
+    A(-0.44, 0, 38 + rh),
+  ];
+  const rRight = [A(-0.44, 0.36, 37), A(0.44, 0.36, 37), A(0.44, 0, 38 + rh), A(-0.44, 0, 38 + rh)];
+  const gA = [A(0.42, -0.34, 38), A(0.42, 0.34, 38), A(0.42, 0, 38 + rh)];
+  const gB = [A(-0.42, -0.34, 38), A(-0.42, 0.34, 38), A(-0.42, 0, 38 + rh)];
+  const planes = [
+    { pts: rLeft, fill: p.roofDark, y: (rLeft[0][1] + rLeft[2][1]) / 2 },
+    { pts: rRight, fill: p.roof, y: (rRight[0][1] + rRight[2][1]) / 2 },
+    { pts: gA, fill: p.wallR, y: gA[2][1] + 2 },
+    { pts: gB, fill: p.wallL, y: gB[2][1] + 2 },
+  ].sort((x, y) => x.y - y.y);
+  for (const pl of planes) poly(ctx, pl.pts, pl.fill, p.ink, 0.9);
+  line(ctx, A(-0.44, 0, 38 + rh), A(0.44, 0, 38 + rh), p.stone, 1.8);
+
+  // Brick/stone chimney + smoke (drawn after roof ridge when on front slope, or atop ridge)
+  const drawChimney = () => {
+    box(ctx, P, tc + 0.22, tr - 0.14, 0.07, 0.07, 46, 38 + rh + 12, p, {
+      right: p.stoneDark,
+      left: p.stone,
+      top: p.dark,
+    });
+    if (b.active && !reduced) {
+      const [sx, sy] = A(0.22, -0.14, 38 + rh + 14);
+      drawSmoke(ctx, sx, sy, now, p);
+    }
+  };
+  drawChimney();
+
+  // Front bay door & sunlit mullion window
+  if (isFaceFront(P, tc, tr, 0, 0.34)) {
+    poly(
+      ctx,
+      [A(-0.14, 0.345, 4), A(0.1, 0.345, 4), A(0.1, 0.345, 22), A(-0.14, 0.345, 22)],
+      p.dark,
+      p.ink,
+      0.8,
+    );
+    drawRecessedWindow(ctx, P, tc, tr, -0.35, -0.2, 0.345, 13, 26, p, b, true);
+  }
+  if (isFaceFront(P, tc, tr, 0, -0.34)) {
+    drawRecessedWindow(ctx, P, tc, tr, -0.3, -0.12, -0.345, 13, 26, p, b, true);
+  }
+  drawWallEmblem(ctx, P, tc, tr, p, "workshop", b, now, reduced);
+}
+
+function marketHall(ctx, P, tc, tr, p, b, now, reduced) {
+  const A = (u, v, z) => P.tileAt(tc, tr, u, v, z);
+  drawCastShadow(ctx, P, tc, tr, 0.5, 0.44, 36, p);
+  box(ctx, P, tc, tr, 0.48, 0.42, 0, 28, p);
+  // Striped 3D awnings on front v=+0.42 and u=+0.48 when facing viewer
+  if (isFaceFront(P, tc, tr, 0, 0.42)) {
+    const steps = 6;
+    const span = 0.96 / steps;
+    for (let k = 0; k < steps; k += 1) {
+      const u0 = -0.48 + k * span;
+      const u1 = u0 + span;
+      poly(
+        ctx,
+        [A(u0, 0.42, 22), A(u1, 0.42, 22), A(u1, 0.57, 14), A(u0, 0.57, 14)],
+        k % 2 === 0 ? p.awningA : p.awningB,
+        p.ink,
+        0.7,
+      );
+    }
+  }
+  if (isFaceFront(P, tc, tr, 0, -0.42)) {
+    poly(
+      ctx,
+      [A(-0.14, -0.425, 0), A(0.14, -0.425, 0), A(0.14, -0.425, 19), A(-0.14, -0.425, 19)],
+      p.dark,
+      p.ink,
+      0.8,
+    );
+    drawRecessedWindow(ctx, P, tc, tr, 0.22, 0.38, -0.425, 10, 21, p, b, true);
+  }
+  // Roof parapet & glass skylight
+  box(ctx, P, tc, tr, 0.51, 0.46, 28, 33, p, { right: p.roofDark, left: p.roof, top: p.roof });
+  box(ctx, P, tc, tr, 0.28, 0.22, 33, 40, p, {
+    right: windowColor(p, b),
+    left: p.water,
+    top: p.waterHi,
+  });
+  drawWallEmblem(ctx, P, tc, tr, p, "market_hall", b, now, reduced);
+}
+
+function vault(ctx, P, tc, tr, p, b, now, reduced) {
+  const A = (u, v, z) => P.tileAt(tc, tr, u, v, z);
+  drawCastShadow(ctx, P, tc, tr, 0.44, 0.44, 32, p);
+  box(ctx, P, tc, tr, 0.43, 0.43, 0, 4, p, { right: p.stoneDark, left: p.stone, top: p.stone });
+  box(ctx, P, tc, tr, 0.4, 0.4, 4, 28, p, { right: p.stoneDark, left: p.stone, top: p.stone });
+  // Armored rooftop cooling unit
+  box(ctx, P, tc, tr, 0.22, 0.22, 28, 34, p, { right: p.metalDark, left: p.metal, top: p.metalHi });
+  if (isFaceFront(P, tc, tr, 0, 0.4)) {
+    const [dx, dy] = A(0, 0.41, 16);
+    disc(ctx, dx, dy, 8.5, p.metalDark, p.ink, 1.2);
+    disc(ctx, dx, dy, 6.2, p.metal, p.ink, 0.8);
+    line(ctx, [dx - 4, dy], [dx + 4, dy], p.metalHi, 1.3);
+    line(ctx, [dx, dy - 4], [dx, dy + 4], p.metalHi, 1.3);
+    disc(ctx, dx, dy, 2, b.active ? p.ok : p.sand, p.ink, 0.7);
+  }
+  drawWallEmblem(ctx, P, tc, tr, p, "vault", b, now, reduced);
+}
+
+function signalPost(ctx, P, tc, tr, p, b, now, reduced) {
+  const A = (u, v, z) => P.tileAt(tc, tr, u, v, z);
+  drawCastShadow(ctx, P, tc, tr, 0.2, 0.2, 100, p);
+  box(ctx, P, tc, tr, 0.17, 0.17, 0, 14, p, { right: p.stoneDark, left: p.stone, top: p.stone });
+  line(ctx, A(-0.05, 0, 14), A(0, 0, 98), p.metalDark, 2.2);
+  line(ctx, A(0.05, 0, 14), A(0, 0, 98), p.metal, 2.2);
+  line(ctx, A(-0.15, 0, 84), A(0.15, 0, 84), p.metalHi, 2);
+  const lamp = A(0, 0, 104);
+  const pulse = b.active && !reduced ? 0.55 + 0.45 * Math.sin(now / 240) : 1;
+  if (b.active || p.isNight) {
+    ctx.save();
+    ctx.globalAlpha = 0.28 * pulse;
+    disc(ctx, lamp[0], lamp[1], 16, p.glow);
+    ctx.restore();
+  }
+  disc(ctx, lamp[0], lamp[1], 5.2, b.active || p.isNight ? p.glow : p.muted, p.ink, 1);
+}
+
+function engineHouse(ctx, P, tc, tr, p, b, now, reduced) {
+  const A = (u, v, z) => P.tileAt(tc, tr, u, v, z);
+  drawCastShadow(ctx, P, tc, tr, 0.44, 0.4, 72, p);
+  box(ctx, P, tc, tr, 0.44, 0.4, 0, 4, p, { right: p.stoneDark, left: p.stone, top: p.stone });
+  box(ctx, P, tc, tr, 0.4, 0.36, 4, 46, p);
+  box(ctx, P, tc, tr, 0.44, 0.4, 46, 51, p, { right: p.roofDark, left: p.roof, top: p.roofDark });
+  const drawSkylight = () =>
+    box(ctx, P, tc, tr, 0.22, 0.16, 51, 58, p, {
+      right: p.metalDark,
+      left: windowColor(p, b),
+      top: p.metalHi,
+    });
+  const drawStack = () => {
+    box(ctx, P, tc - 0.22, tr - 0.2, 0.06, 0.06, 51, 76, p, {
+      right: p.metalDark,
+      left: p.metal,
+      top: p.dark,
+    });
+    if (b.active && !reduced) {
+      const [sx, sy] = A(-0.22, -0.2, 78);
+      drawSmoke(ctx, sx, sy, now, p);
+    }
+  };
+  if (isFaceFront(P, tc, tr, -0.22, -0.2)) {
+    drawSkylight();
+    drawStack();
+  } else {
+    drawStack();
+    drawSkylight();
+  }
+  // Interlocking rotating brass/steel gears on visible front side
+  const spin = b.active && !reduced ? now / 360 : 0;
+  const gearFace = isFaceFront(P, tc, tr, 0.4, 0) ? 0.41 : -0.41;
+  if (isFaceFront(P, tc, tr, gearFace, 0)) {
+    const [g1x, g1y] = A(gearFace, -0.08, 28);
+    const [g2x, g2y] = A(gearFace, 0.16, 17);
+    drawGear(ctx, g1x, g1y, 8.5, 6, spin, p, p.sand);
+    drawGear(ctx, g2x, g2y, 5.8, 5, -spin * 1.4, p, p.metal);
+  }
+  drawWallEmblem(ctx, P, tc, tr, p, "engine_house", b, now, reduced);
+}
+
+function bridge(ctx, P, tc, tr, p) {
+  const A = (u, v, z) => P.tileAt(tc, tr, u, v, z);
+  box(ctx, P, tc, tr, 0.18, 0.48, 0, 20, p, { right: p.stoneDark, left: p.stone, top: p.stone });
+  if (isFaceFront(P, tc, tr, 0.18, 0)) {
+    const arch = [A(0.18, -0.3, 0)];
+    for (let i = 0; i <= 12; i += 1) {
+      const t = (Math.PI * i) / 12;
+      arch.push(A(0.18, -0.3 * Math.cos(t), 12 * Math.sin(t)));
+    }
+    arch.push(A(0.18, 0.3, 0));
+    poly(ctx, arch, p.waterDark, p.stoneDark, 1.4);
+  }
+  box(ctx, P, tc, tr, 0.22, 0.5, 20, 25, p, { right: p.stoneDark, left: p.stone, top: p.path });
+}
+
+function archive(ctx, P, tc, tr, p, b, now, reduced) {
+  const A = (u, v, z) => P.tileAt(tc, tr, u, v, z);
+  drawCastShadow(ctx, P, tc, tr, 0.44, 0.34, 46, p);
+  box(ctx, P, tc, tr, 0.44, 0.34, 0, 4, p, { right: p.stoneDark, left: p.stone, top: p.stone });
+  box(ctx, P, tc, tr, 0.42, 0.3, 4, 34, p);
+  box(ctx, P, tc, tr, 0.45, 0.33, 34, 40, p, { right: p.roofDark, left: p.roof, top: p.roofDark });
+  if (isFaceFront(P, tc, tr, 0, 0.31)) {
+    const front = 0.31;
+    poly(ctx, [A(-0.42, front, 34), A(0.42, front, 34), A(0, front, 46)], p.roof, p.ink, 0.8);
+    for (const u of [-0.3, -0.1, 0.1, 0.3]) {
+      poly(
+        ctx,
+        [
+          A(u - 0.032, front, 4),
+          A(u + 0.032, front, 4),
+          A(u + 0.032, front, 31),
+          A(u - 0.032, front, 31),
+        ],
+        p.wallT,
+        p.ink,
+        0.7,
+      );
+    }
+    poly(
+      ctx,
+      [A(-0.07, front, 4), A(0.07, front, 4), A(0.07, front, 20), A(-0.07, front, 20)],
+      p.dark,
+    );
+  }
+  drawWallEmblem(ctx, P, tc, tr, p, "archive", b, now, reduced);
+}
+
+const GATE_POST_V = -0.36;
+
+function gatePostU(i, n) {
+  return n <= 1 ? 0 : -0.36 + (i * 0.72) / (n - 1);
+}
+
+function provingGround(ctx, P, tc, tr, p, b) {
+  const A = (u, v, z) => P.tileAt(tc, tr, u, v, z);
+  box(ctx, P, tc, tr, 0.47, 0.47, 0, 6, p, { right: p.stoneDark, left: p.sand, top: p.sand });
+  const gates = b.gates ?? [];
+  gates.forEach((gate, i) => {
+    const u = gatePostU(i, gates.length);
+    line(ctx, A(u, GATE_POST_V, 6), A(u, GATE_POST_V, 36), p.metalDark, 2.6);
+  });
+}
+
+function gateLamps(ctx, P, tc, tr, p, b) {
+  const gates = b.gates ?? [];
+  gates.forEach((gate, i) => {
+    const [lx, ly] = P.tileAt(tc, tr, gatePostU(i, gates.length), GATE_POST_V, 40);
+    drawLamp(ctx, lx, ly, gate, p);
+  });
+}
+
+function drawLamp(ctx, x, y, gate, p) {
+  const token = gate.token;
+  const color = p[token] ?? p.muted;
+  if (gate.shape === "circle") return disc(ctx, x, y, 4.8, color, p.ink, 1);
+  if (gate.shape === "square") {
+    return poly(
+      ctx,
+      [
+        [x - 4.2, y - 4.2],
+        [x + 4.2, y - 4.2],
+        [x + 4.2, y + 4.2],
+        [x - 4.2, y + 4.2],
+      ],
+      color,
+      p.ink,
+      1,
+    );
+  }
+  if (gate.shape === "triangle") {
+    return poly(
+      ctx,
+      [
+        [x, y - 5.2],
+        [x + 5.2, y + 4],
+        [x - 5.2, y + 4],
+      ],
+      color,
+      p.ink,
+      1,
+    );
+  }
+  return disc(ctx, x, y, 4.2, null, color, 2.2);
+}
+
+function gatehouse(ctx, P, tc, tr, p, b, now, reduced) {
+  const A = (u, v, z) => P.tileAt(tc, tr, u, v, z);
+  drawCastShadow(ctx, P, tc, tr, 0.48, 0.34, 78, p);
+  box(ctx, P, tc, tr, 0.46, 0.3, 0, 32, p);
+  if (isFaceFront(P, tc, tr, 0, 0.3)) {
+    const arch = [A(-0.15, 0.31, 0)];
+    for (let i = 0; i <= 12; i += 1) {
+      const t = (Math.PI * i) / 12;
+      arch.push(A(-0.15 * Math.cos(t), 0.31, 24 * Math.sin(t)));
+    }
+    arch.push(A(0.15, 0.31, 0));
+    poly(ctx, arch, p.dark, p.stoneDark, 1.5);
+  }
+  for (const u of [-0.34, 0.34]) {
+    box(ctx, P, tc + u, tr, 0.12, 0.14, 0, 72, p, {
+      right: p.stoneDark,
+      left: p.stone,
+      top: p.stone,
+    });
+    box(ctx, P, tc + u, tr, 0.14, 0.16, 72, 79, p, {
+      right: p.roofDark,
+      left: p.roof,
+      top: p.roof,
+    });
+    if (isFaceFront(P, tc, tr, 0, 0.15)) {
+      const [wx, wy] = A(u, 0.15, 54);
+      disc(ctx, wx, wy, 2.5, windowColor(p, b), p.ink, 0.7);
+    }
+  }
+  drawWallEmblem(ctx, P, tc, tr, p, "gatehouse", b, now, reduced);
+}
+
+function townSquare(ctx, P, tc, tr, p, _b, now, reduced) {
+  const A = (u, v, z) => P.tileAt(tc, tr, u, v, z);
+  box(ctx, P, tc, tr, 0.47, 0.47, 0, 3.5, p, { right: p.stoneDark, left: p.stone, top: p.sand });
+  box(ctx, P, tc, tr, 0.11, 0.11, 3.5, 16, p, { right: p.stoneDark, left: p.stone, top: p.stone });
+  const [bx, by] = A(0, 0, 14);
+  disc(ctx, bx, by, 24, p.stone, p.ink, 1);
+  disc(ctx, bx, by, 18.5, p.water, p.waterDark, 1);
+  const jetH = reduced ? 34 : 32 + Math.sin(now / 220) * 3.5;
+  line(ctx, [bx, by], A(0, 0, jetH), p.waterHi, 2.8);
+  if (!reduced) {
+    const spread = 6 + Math.sin(now / 260) * 2;
+    line(ctx, A(0, 0, jetH), [bx - spread, by - 4], p.water, 1.4);
+    line(ctx, A(0, 0, jetH), [bx + spread, by - 4], p.water, 1.4);
+    disc(ctx, bx - spread, by - 2 + ((now / 150) % 4), 1.3, p.waterHi);
+    disc(ctx, bx + spread, by - 2 + ((now / 170) % 4), 1.3, p.waterHi);
+  }
+  for (const [u, v] of [
+    [-0.31, 0.31],
+    [0.31, -0.29],
+  ]) {
+    const [tx, ty] = A(u, v, 0);
+    line(ctx, [tx, ty], [tx, ty - 9], p.wood, 2.2);
+    disc(ctx, tx, ty - 13, 6.2, p.tree, p.ink, 0.8);
+    disc(ctx, tx - 2, ty - 15, 3, p.grass, null);
+  }
+}
+
+/** Modular industrial machine unit for newly discovered feature folders that grows into buildings. */
+function machine(ctx, P, tc, tr, p, b, now, reduced) {
+  box(ctx, P, tc, tr, 0.72, 0.64, 0, 22, p, { left: p.stoneDark, right: p.stone, roof: p.metalDark });
+  // Hazard band & vertical condenser column
+  box(ctx, P, tc, tr, 0.75, 0.67, 21, 24, p, { left: p.warn, right: p.warn, roof: p.metal });
+  box(ctx, P, tc, tr, 0.24, 0.24, 24, 42, p, { left: p.metalDark, right: p.metal, roof: p.metalHi });
+  const spin = reduced ? 0 : now / 140;
+  const [fx, fy] = P.tileAt(tc, tr, 0.0, 0.36, 12);
+  drawGear(ctx, fx, fy, 6, 6, spin, p, p.metalHi);
+  const [vx, vy] = P.tileAt(tc, tr, 0.14, 0.14, 44);
+  if (b.active) {
+    disc(ctx, vx, vy, 3.2, p.glow, null);
+    drawSmoke(ctx, vx, vy - 2, now, p);
+  }
+}
+
+/** Auxiliary machinery pod added next to high-file/growth buildings. */
+function drawGrowthYard(ctx, P, tc, tr, p, b, now, reduced) {
+  const tier = Number(b.growth) || 0;
+  if (tier < 1 || b.shape === "bridge" || b.shape === "town_square") return;
+  const [gx, gy] = P.tileAt(tc, tr, -0.44, 0.38, 0);
+  poly(ctx, [[gx - 5, gy], [gx + 5, gy], [gx + 5, gy - 8], [gx - 5, gy - 8]], p.metalDark, p.ink, 0.8);
+  poly(ctx, [[gx - 5, gy - 8], [gx + 5, gy - 8], [gx + 3, gy - 11], [gx - 3, gy - 11]], p.metalHi, p.ink, 0.8);
+  if (tier >= 2) drawGear(ctx, gx + 8, gy - 6, 4.5, 5, reduced ? 0 : now / 180, p, p.warn);
+  if (tier >= 3 && !reduced) drawSmoke(ctx, gx, gy - 12, now + 500, p);
+}
+
+/** Signature project-domain monument mounted on an open perimeter tile of each village. */
+function drawDomainLandmark(ctx, P, p, v, vTiles, now, reduced) {
+  const lm = v.landmark;
+  if (!lm) return;
+  const used = new Set((v.buildings || []).map((b) => { const t = tileFor(b.id, vTiles); return t.col + "," + t.row; }));
+  const spots = [[8, 2], [2, 8], [8, 8], [2, 2], [9, 3], [1, 8]];
+  const pick = spots.find(([c, r]) => r !== STREAM_ROW && !used.has(c + "," + r)) || [8, 2];
+  const [col, row] = pick;
+  const [cx, cy] = P.tileAt(col, row, 0, 0, 0);
+  poly(ctx, [[cx - 12, cy], [cx, cy - 6], [cx + 12, cy], [cx, cy + 6]], p.stoneDark, p.ink, 0.8);
+  const pulse = reduced ? 0.7 : 0.55 + 0.45 * Math.sin(now / 260);
+  if (lm === "film_reel") {
+    box(ctx, P, col, row, 0.34, 0.3, 0, 14, p, { left: p.metalDark, right: p.metal, roof: p.metalDark });
+    drawGear(ctx, cx - 5, cy - 18, 6.2, 6, reduced ? 0 : now / 210, p, p.warn);
+    drawGear(ctx, cx + 6, cy - 20, 5.2, 6, reduced ? 0 : -now / 210, p, p.glow);
+  } else if (lm === "mail_sorter") {
+    box(ctx, P, col, row, 0.44, 0.28, 0, 20, p, { left: p.wallDark, right: p.wall, roof: p.run });
+    const py = reduced ? 0 : ((now / 380) % 1) * 10;
+    poly(ctx, [[cx - 5, cy - 10 - py], [cx + 5, cy - 10 - py], [cx + 5, cy - 5 - py], [cx - 5, cy - 5 - py]], p.winLit, p.ink, 0.7);
+  } else if (lm === "gpu_rack") {
+    box(ctx, P, col, row, 0.42, 0.36, 0, 32, p, { left: p.dark, right: p.metalDark, roof: p.ag });
+    for (let i = 0; i < 4; i++) {
+      disc(ctx, cx - 2, cy - 8 - i * 6, 1.8 * (0.7 + pulse * 0.4), i % 2 ? p.ag : p.run, null);
+    }
+  } else if (lm === "arcade") {
+    box(ctx, P, col, row, 0.36, 0.34, 0, 28, p, { left: p.cursor, right: p.aider, roof: p.warn });
+    poly(ctx, [[cx - 5, cy - 14], [cx + 4, cy - 14], [cx + 4, cy - 22], [cx - 5, cy - 22]], p.glow, p.ink, 0.7);
+  } else {
+    // browser_tower
+    box(ctx, P, col, row, 0.38, 0.34, 0, 26, p, { left: p.metalDark, right: p.wall, roof: p.run });
+    poly(ctx, [[cx - 6, cy - 14], [cx + 6, cy - 14], [cx + 6, cy - 24], [cx - 6, cy - 24]], p.waterHi, p.run, 1);
+  }
+}
+
+const SHAPES = Object.freeze({
+  guard_tower: guardTower,
+  workshop,
+  market_hall: marketHall,
+  vault,
+  signal_post: signalPost,
+  engine_house: engineHouse,
+  bridge,
+  archive,
+  proving_ground: provingGround,
+  gatehouse,
+  town_square: townSquare,
+  machine,
+});
+
+function shapeKey(b) {
+  if (typeof b === "string") return Object.hasOwn(SHAPES, b) ? b : "workshop";
+  if (b?.shape && Object.hasOwn(SHAPES, b.shape)) return b.shape;
+  if (b?.id && Object.hasOwn(SHAPES, b.id)) return b.id;
+  return "workshop";
+}
+
+function heightOf(b) {
+  const key = shapeKey(b);
+  return Object.hasOwn(HEIGHT, key) ? HEIGHT[key] : 64;
+}
+function buildingCentre(id, tiles = TILES, cameraOpts = {}) {
+  const tile = tileFor(id, tiles);
+  return projectPoint(tile.col + 0.5, tile.row + 0.5, 0, cameraOpts);
+}
+function buildingAt(ux, uy, buildingsOrIds, tiles = TILES, cameraOpts = {}) {
+  const list = Array.isArray(buildingsOrIds) ? buildingsOrIds : [];
+  let best = null;
+  for (const item of list) {
+    const id = typeof item === "string" ? item : item.id;
+    const islOpts = item?._islOpts ?? cameraOpts;
+    const c = buildingCentre(id, item?._tiles ?? tiles, islOpts);
+    const h = islOpts.projection === "top" ? heightOf(item) * 0.25 + 24 : heightOf(item);
+    const top = c.y - h;
+    if (ux >= c.x - 36 && ux <= c.x + 36 && uy >= top && uy <= c.y + 44) {
+      if (!best || c.y > best.y) best = { id: item?._hitKey ?? id, y: c.y };
+    }
+  }
+  return best ? best.id : null;
+}
+
+/** Hit-test Ultron robot agents in projected world coordinates, preferring closest match. */
+function villagerAt(ux, uy, villagers = [], cameraOpts = {}) {
+  let best = null;
+  for (const v of villagers) {
+    const pt = projectPoint(v.col, v.row, 0, v._islOpts ?? cameraOpts);
+    if (ux >= pt.x - 16 && ux <= pt.x + 16 && uy >= pt.y - 34 && uy <= pt.y + 8) {
+      const dist = Math.hypot(ux - pt.x, uy - (pt.y - 12));
+      if (!best || dist < best.dist) best = { id: v.id, dist };
+    }
+  }
+  return best ? best.id : null;
+}
+
+function fitText(ctx, text, maxUnits) {
+  const base = String(text ?? "");
+  if (ctx.measureText(base).width <= maxUnits) return base;
+  let cut = base;
+  while (cut.length > 0 && ctx.measureText(`${cut.trimEnd()}…`).width > maxUnits)
+    cut = cut.slice(0, -1);
+  return `${cut.trimEnd()}…`;
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+  else ctx.rect(x, y, w, h);
+}
+
+function chip(ctx, p, text, x, y, opts) {
+  const {
+    scale,
+    sizePx,
+    maxPx,
+    bold = false,
+    fill = p.surface,
+    ink = p.ink,
+    stroke = p.line,
+    tail = false,
+  } = opts;
+  const fs = sizePx / scale;
+  ctx.font = `${bold ? 700 : 500} ${fs}px ${FONT}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const label = fitText(ctx, truncate(text, 60), maxPx / scale);
+  const padX = 5 / scale;
+  const padY = 3 / scale;
+  const w = ctx.measureText(label).width + padX * 2;
+  const h = fs * 1.3 + padY * 2;
+  roundRect(ctx, x - w / 2, y - h / 2, w, h, Math.min(4 / scale, h / 2));
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = PX;
+  ctx.stroke();
+  if (tail) {
+    poly(
+      ctx,
+      [
+        [x - 4 / scale, y + h / 2 - 0.5 / scale],
+        [x + 4 / scale, y + h / 2 - 0.5 / scale],
+        [x, y + h / 2 + 5 / scale],
+      ],
+      fill,
+      stroke,
+      1,
+    );
+  }
+  ctx.fillStyle = ink;
+  ctx.fillText(label, x, y);
+  return y + h / 2;
+}
+
+function drawBuildingLabel(ctx, p, b, P, tile, scale, compact) {
+  const [x, y] = P.tileAt(tile.col, tile.row, 0, 0.62, 0);
+  const fs1 = (compact ? 10 : 11.5) / scale;
+  const fs2 = 10.5 / scale;
+  const maxUnits = (compact ? 84 : 128) / scale;
+  ctx.font = `700 ${fs1}px ${FONT}`;
+  const name = fitText(ctx, b.name, maxUnits);
+  const w1 = ctx.measureText(name).width;
+  ctx.font = `500 ${fs2}px ${FONT}`;
+  const level = compact ? "" : `Level ${b.level}`;
+  const w2 = ctx.measureText(level).width;
+  const padX = 6 / scale;
+  const padY = 3 / scale;
+  const w = Math.max(w1, w2) + padX * 2;
+  const h = (compact ? fs1 * 1.25 : (fs1 + fs2) * 1.25) + padY * 2;
+  const top = y + 4 / scale;
+  roundRect(ctx, x - w / 2, top, w, h, Math.min(4 / scale, h / 4));
+  ctx.fillStyle = p.surface;
+  ctx.fill();
+  ctx.strokeStyle = p.line;
+  ctx.lineWidth = PX;
+  ctx.stroke();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  ctx.fillStyle = p.ink;
+  ctx.font = `700 ${fs1}px ${FONT}`;
+  ctx.fillText(name, x, top + padY);
+  if (!compact) {
+    ctx.fillStyle = p.muted;
+    ctx.font = `500 ${fs2}px ${FONT}`;
+    ctx.fillText(level, x, top + padY + fs1 * 1.25);
+  }
+}
+
+function drawScaffold(ctx, P, tc, tr, p) {
+  const pole = (u, v, z = 0) => P.tileAt(tc, tr, u, v, z);
+  for (const [u, v] of [
+    [0.58, -0.32],
+    [0.58, 0.32],
+  ]) {
+    line(ctx, pole(u, v, 0), pole(u, v, 54), p.warn, 1.6);
+  }
+  line(ctx, pole(0.58, -0.32, 26), pole(0.58, 0.32, 26), p.warn, 1.4);
+  line(ctx, pole(0.58, -0.32, 52), pole(0.58, 0.32, 52), p.warn, 1.4);
+}
+
+function cellPts(P, c, r, z = 0) {
+  return [P.pt(c, r, z), P.pt(c + 1, r, z), P.pt(c + 1, r + 1, z), P.pt(c, r + 1, z)];
+}
+
+/** Draw the extruded 3D earth/stone plinth beneath an 11x11 village island. */
+function drawIslandPlinth(ctx, P, p, now, reduced) {
+  if (P.projection === "top") {
+    poly(
+      ctx,
+      [P.pt(0, 0, 0), P.pt(GRID_SIZE, 0, 0), P.pt(GRID_SIZE, GRID_SIZE, 0), P.pt(0, GRID_SIZE, 0)],
+      p.earthDark,
+      p.ink,
+      1.6,
+    );
+    return;
+  }
+  const corners = [
+    P.pt(0, 0, 0),
+    P.pt(GRID_SIZE, 0, 0),
+    P.pt(GRID_SIZE, GRID_SIZE, 0),
+    P.pt(0, GRID_SIZE, 0),
+  ];
+  const base = [
+    P.pt(0, 0, -24),
+    P.pt(GRID_SIZE, 0, -24),
+    P.pt(GRID_SIZE, GRID_SIZE, -24),
+    P.pt(0, GRID_SIZE, -24),
+  ];
+  const faces = [];
+  for (let i = 0; i < 4; i += 1) {
+    const j = (i + 1) % 4;
+    faces.push({
+      i,
+      j,
+      midX: (corners[i][0] + corners[j][0]) / 2,
+      midY: (corners[i][1] + corners[j][1]) / 2,
+    });
+  }
+  faces.sort((a, b) => a.midY - b.midY);
+  const centerX = P.pt(GRID_SIZE / 2, GRID_SIZE / 2, 0)[0];
+  for (const f of faces.slice(2)) {
+    const fill = f.midX >= centerX ? p.earthDark : p.earth;
+    poly(ctx, [corners[f.i], corners[f.j], base[f.j], base[f.i]], fill, p.ink, 1.1);
+  }
+  // Cascading waterfall accent at river edges
+  for (const edgeCol of [0, GRID_SIZE]) {
+    const topA = P.pt(edgeCol, STREAM_ROW, 0);
+    const topB = P.pt(edgeCol, STREAM_ROW + 1, 0);
+    const midY = (topA[1] + topB[1]) / 2;
+    if (midY > P.pt(GRID_SIZE / 2, GRID_SIZE / 2, 0)[1]) {
+      const botA = P.pt(edgeCol, STREAM_ROW, -24);
+      const botB = P.pt(edgeCol, STREAM_ROW + 1, -24);
+      poly(ctx, [topA, topB, botB, botA], p.waterDark, p.ink, 0.7);
+      if (!reduced) {
+        const drop = ((now / 300) % 1) * 18;
+        disc(ctx, (topA[0] + topB[0]) / 2, midY + drop, 2.2, p.waterHi);
+      }
+    }
+  }
+}
+
+function drawGround(ctx, P, p, now, reduced) {
+  const cellFill = (c, r) => (r === STREAM_ROW ? p.water : (c + r) % 2 ? p.grassAlt : p.grass);
+  for (let r = 0; r < GRID_SIZE; r += 1) {
+    for (let c = 0; c < GRID_SIZE; c += 1) {
+      const z = r === STREAM_ROW ? -2 : 0;
+      poly(ctx, cellPts(P, c, r, z), cellFill(c, r), p.gridLine, 0.65);
+      if (r === STREAM_ROW) {
+        const [rx, ry] = P.tileAt(c, r, 0, 0, -2);
+        const shift = reduced ? 0 : Math.sin(now / 420 + c * 0.9) * 5;
+        line(ctx, [rx - 9 + shift, ry], [rx + 7 + shift, ry], p.waterHi, 1.2);
+      }
+    }
+  }
+}
+
+function drawPaths(ctx, P, p, buildings, tiles) {
+  const seen = new Set();
+  const bridgeCell = Object.hasOwn(tiles, "bridge") ? tiles.bridge : null;
+  const hub = tileFor("town_square", tiles);
+  for (const b of buildings) {
+    for (const cell of routeCells(tileFor(b.id, tiles), hub)) {
+      const key = `${cell.col},${cell.row}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const onWater = cell.row === STREAM_ROW;
+      if (onWater && !(bridgeCell && cell.col === bridgeCell.col && cell.row === bridgeCell.row))
+        continue;
+      poly(ctx, cellPts(P, cell.col, cell.row, 0.4), p.path, p.gridLine, 0.7);
+    }
+  }
+}
+
+function drawNeighborRoads(ctx, neighborhood, p, angle, projection) {
+  if (!neighborhood.roads?.length) return;
+  const P = makeProjector({
+    angle,
+    projection,
+    originCol: 0,
+    originRow: 0,
+    span: neighborhood.span,
+  });
+  for (const road of neighborhood.roads) {
+    for (const cell of road.cells) {
+      poly(ctx, cellPts(P, cell.col, cell.row, 0), p.stoneDark, p.ink, 0.8);
+      poly(ctx, cellPts(P, cell.col, cell.row, 2), p.path, p.gridLine, 0.7);
+      const [lx, ly] = P.tileAt(cell.col, cell.row, 0, 0, 2);
+      disc(ctx, lx, ly - 10, 2.3, p.isNight ? p.winLit : p.sand, p.ink, 0.7);
+      line(ctx, [lx, ly], [lx, ly - 9], p.metalDark, 1.3);
+    }
+  }
+}
+
+function drawDecor(ctx, P, p, tiles, now, reduced) {
+  const occupied = new Set(Object.values(tiles).map((t) => `${t.col},${t.row}`));
+  for (const tree of DECOR_TREES) {
+    if (occupied.has(`${tree.col},${tree.row}`) || tree.row === STREAM_ROW) continue;
+    const [tx, ty] = P.tileAt(tree.col, tree.row, 0, 0, 0);
+    ctx.save();
+    ctx.globalAlpha = 0.22;
+    ctx.beginPath();
+    ctx.ellipse(tx + 4, ty + 2, 7.5, 3.2, 0, 0, Math.PI * 2);
+    ctx.fillStyle = p.dark;
+    ctx.fill();
+    ctx.restore();
+    line(ctx, [tx, ty], [tx, ty - 13], p.wood, 2.4);
+    disc(ctx, tx, ty - 17, 8, p.tree, p.ink, 0.8);
+    disc(ctx, tx - 3.5, ty - 14.5, 4.8, p.tree, p.ink, 0.7);
+    disc(ctx, tx + 2.5, ty - 20, 4.2, p.grass, null);
+  }
+  for (const lamp of DECOR_LANTERNS) {
+    if (occupied.has(`${lamp.col},${lamp.row}`) || lamp.row === STREAM_ROW) continue;
+    const [lx, ly] = P.tileAt(lamp.col, lamp.row, 0, 0, 0);
+    line(ctx, [lx, ly], [lx, ly - 16], p.metalDark, 1.9);
+    if (p.isNight) {
+      const pulse = reduced ? 1 : 0.86 + 0.14 * Math.sin(now / 360 + lamp.col);
+      ctx.save();
+      ctx.globalAlpha = 0.24 * pulse;
+      disc(ctx, lx, ly - 18, 17, p.winLit);
+      ctx.globalAlpha = 0.14 * pulse;
+      ctx.beginPath();
+      ctx.ellipse(lx, ly + 1, 13, 6, 0, 0, Math.PI * 2);
+      ctx.fillStyle = p.winLit;
+      ctx.fill();
+      ctx.restore();
+    }
+    disc(ctx, lx, ly - 18, 3.2, p.isNight ? p.winLit : p.sand, p.ink, 0.8);
+  }
+}
+
+function drawGroundMarks(ctx, P, p, b, tiles) {
+  const tile = tileFor(b.id, tiles);
+  const h = 0.56;
+  const diamond = [
+    P.tileAt(tile.col, tile.row, -h, -h, 0.6),
+    P.tileAt(tile.col, tile.row, h, -h, 0.6),
+    P.tileAt(tile.col, tile.row, h, h, 0.6),
+    P.tileAt(tile.col, tile.row, -h, h, 0.6),
+  ];
+  if (b.active) {
+    ctx.save();
+    ctx.globalAlpha = 0.35;
+    poly(ctx, diamond, null, p.glow, 9);
+    ctx.globalAlpha = 0.9;
+    poly(ctx, diamond, null, p.glow, 3);
+    ctx.restore();
+  }
+  if (b.focused) {
+    ctx.save();
+    ctx.setLineDash([4 * PX, 3 * PX]);
+    poly(ctx, diamond, null, p.focus, 2.2);
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+}
+
+function drawBuilding(ctx, P, p, b, tiles, now, reduced) {
+  const tile = tileFor(b.id, tiles);
+  SHAPES[shapeKey(b)](ctx, P, tile.col, tile.row, p, b, now, reduced);
+  if (b.scaffold) drawScaffold(ctx, P, tile.col, tile.row, p);
+}
+
+function roleColor(p, role) {
+  if (role === "lead") return p.lead;
+  if (role === "subagent") return p.subagent;
+  if (role === "antigravity") return p.antigravity;
+  if (role === "chatgpt") return p.chatgpt;
+  if (role === "gemini") return p.gemini;
+  if (role === "cursor") return p.cursor;
+  if (role === "local") return p.local;
+  if (role === "copilot") return p.copilot;
+  if (role === "aider") return p.aider;
+  return p.antigravity;
+}
+
+/**
+ * Draw realistic animated tools & working mechanic rigs held/operated by an Ultron robot.
+ */
+function drawTopicTool(ctx, p, x, y, topic, now, reduced, accent) {
+  const t = reduced ? 0 : now;
+  const swing = Math.sin(t / 135) * 3.0;
+  const fast = Math.sin(t / 85);
+
+  if (topic === "mechanic") {
+    // Articulated torque wrench + spinning toothed gear + ballistic welding sparks!
+    const gx = x + 13;
+    const gy = y - 10;
+    drawGear(ctx, gx, gy, 4.4, 6, t / 240, p, p.metal);
+    // Wrench arm & jaw
+    line(ctx, [x + 5, y - 13], [x + 12, y - 15 + swing * 0.7], p.metalHi, 2.4);
+    disc(ctx, x + 12.5, y - 15.5 + swing * 0.7, 2.7, p.metal, p.ink, 0.8);
+    disc(ctx, x + 13, y - 15.5 + swing * 0.7, 1.1, p.dark);
+    if (!reduced) {
+      // Ballistic welding sparks
+      for (let i = 0; i < 5; i += 1) {
+        const sp = (t / 280 + i * 0.21) % 1;
+        const sx = gx + (i % 2 === 0 ? 1 : -1) * sp * (6 + i * 1.4);
+        const sy = gy - 4 - Math.sin(sp * Math.PI) * (7 + i) + sp * 4;
+        ctx.save();
+        ctx.globalAlpha = 1 - sp;
+        disc(ctx, sx, sy, 1.4 - sp * 0.6, i % 2 === 0 ? p.glow : p.warn);
+        ctx.restore();
+      }
+      if (fast > 0.55) disc(ctx, gx - 1, gy - 3, 2.8, p.winLit);
+    }
+  } else if (topic === "security") {
+    // Beveled armored hex shield + sweeping laser scanner beam + rotating firewall node
+    poly(
+      ctx,
+      [
+        [x + 6.5, y - 17],
+        [x + 14.5, y - 17],
+        [x + 15.5, y - 10],
+        [x + 10.5, y - 5.5],
+        [x + 5.5, y - 10],
+      ],
+      p.stop,
+      p.metalHi,
+      1,
+    );
+    poly(
+      ctx,
+      [
+        [x + 8.5, y - 14],
+        [x + 12.5, y - 14],
+        [x + 10.5, y - 8.5],
+      ],
+      p.glow,
+    );
+    if (!reduced) {
+      ctx.save();
+      ctx.globalAlpha = 0.35;
+      poly(
+        ctx,
+        [
+          [x + 10.5, y - 12],
+          [x + 21, y - 16 + swing],
+          [x + 21, y - 9 + swing],
+        ],
+        p.stop,
+      );
+      ctx.globalAlpha = 0.9;
+      line(ctx, [x + 10.5, y - 12], [x + 21, y - 12.5 + swing], p.glow, 1.3);
+      ctx.restore();
+    }
+  } else if (topic === "designer") {
+    // Angled glass holographic drafting board + wireframe UI preview + moving stylus
+    poly(
+      ctx,
+      [
+        [x + 6, y - 17],
+        [x + 17, y - 19],
+        [x + 17, y - 8],
+        [x + 6, y - 6],
+      ],
+      p.dark,
+      p.metalHi,
+      0.9,
+    );
+    line(ctx, [x + 8, y - 14], [x + 15, y - 15.5], p.waterHi, 1.1);
+    line(ctx, [x + 8, y - 11], [x + 14, y - 12], accent, 1.1);
+    line(ctx, [x + 4, y - 11], [x + 12.5 + swing * 0.5, y - 13 - swing * 0.4], p.glow, 1.6);
+  } else if (topic === "tester") {
+    // Diagnostic oscilloscope & analog gauge dial with swinging needle
+    poly(
+      ctx,
+      [
+        [x + 6.5, y - 17],
+        [x + 16.5, y - 17],
+        [x + 16.5, y - 6],
+        [x + 6.5, y - 6],
+      ],
+      p.dark,
+      p.metalHi,
+      0.9,
+    );
+    const waveY = y - 12.5;
+    line(ctx, [x + 8, waveY], [x + 10, waveY + swing * 0.5], p.ok, 1.2);
+    line(ctx, [x + 10, waveY + swing * 0.5], [x + 12.5, waveY - swing * 0.6], p.ok, 1.2);
+    line(ctx, [x + 12.5, waveY - swing * 0.6], [x + 15, waveY], p.ok, 1.2);
+    disc(ctx, x + 11.5, y - 8.5, 2.2, p.surface, p.ink, 0.7);
+    const needleAng = -Math.PI / 2 + swing * 0.25;
+    line(
+      ctx,
+      [x + 11.5, y - 8.5],
+      [x + 11.5 + Math.cos(needleAng) * 2, y - 8.5 + Math.sin(needleAng) * 2],
+      p.stop,
+      1,
+    );
+  } else if (topic === "ai") {
+    // Rotating 3D octahedral neural lattice hologram
+    const a = t / 340;
+    const cx = x + 13;
+    const cy = y - 14;
+    const pts = [0, 1.57, 3.14, 4.71].map((o) => [
+      cx + Math.cos(a + o) * 5.2,
+      cy + Math.sin(a + o) * 2.8,
+    ]);
+    const topN = [cx, cy - 5.5];
+    const botN = [cx, cy + 5.5];
+    for (const pt of pts) {
+      line(ctx, topN, pt, accent, 0.9);
+      line(ctx, botN, pt, accent, 0.9);
+      disc(ctx, pt[0], pt[1], 1.5, p.glow);
+    }
+    disc(ctx, cx, cy, 2, p.winLit, p.ink, 0.6);
+  } else if (topic === "devops") {
+    // Gantry crane & illuminated Git branch hologram
+    poly(
+      ctx,
+      [
+        [x + 6, y - 6],
+        [x + 13, y - 6],
+        [x + 13, y],
+        [x + 6, y],
+      ],
+      p.wood,
+      p.ink,
+      0.7,
+    );
+    line(ctx, [x + 6, y - 6], [x + 6, y - 22], p.metalHi, 1.5);
+    line(ctx, [x + 6, y - 22], [x + 14, y - 20], p.metalHi, 1.3);
+    const drop = reduced ? 0 : Math.sin(t / 220) * 1.5;
+    line(ctx, [x + 14, y - 20], [x + 14, y - 13 + drop], p.glow, 1);
+    disc(ctx, x + 14, y - 12 + drop, 2.2, accent, p.ink, 0.7);
+  } else {
+    // Blueprint codex & laser quill
+    poly(
+      ctx,
+      [
+        [x + 6, y - 15],
+        [x + 16, y - 15],
+        [x + 16, y - 7],
+        [x + 6, y - 7],
+      ],
+      p.surface,
+      p.metalDark,
+      0.9,
+    );
+    line(ctx, [x + 7.5, y - 12], [x + 14.5, y - 12], p.run, 1);
+    line(ctx, [x + 7.5, y - 9.5], [x + 12 + swing * 0.4, y - 9.5], accent, 1.2);
+  }
+}
+
+/**
+ * Draw an Avengers Ultron-inspired articulated metallic robot builder:
+ * gunmetal chrome exoskeleton, shoulder pauldrons, glowing chest reactor,
+ * swept-back ear horns/crests, glowing slanted eyes, and segmented mouth grille!
+ */
+function drawUltronRobot(ctx, P, p, v, now, reduced) {
+  const [gx, gy] = P.pt(v.col, v.row, 0);
+  const walking = v.walking && !reduced;
+  const workingAnim = v.status === "working" && !walking && !reduced;
+  const bob = walking
+    ? Math.abs(Math.sin(now / 115)) * 1.6
+    : workingAnim
+      ? Math.abs(Math.sin(now / 260)) * 0.8
+      : 0;
+  const stride = walking ? Math.sin(now / 90) * 3.0 : 0;
+  const x = gx;
+  const y = gy - bob;
+  const accent = roleColor(p, v.role);
+  const pulse = workingAnim ? 0.7 + 0.3 * Math.sin(now / 180) : 0.85;
+
+  // Cast shadow & active energy halo ring on ground
+  ctx.save();
+  ctx.globalAlpha = v.alpha * 0.24;
+  ctx.beginPath();
+  ctx.ellipse(gx + 2, gy + 1.5, 7.5, 3, 0, 0, Math.PI * 2);
+  ctx.fillStyle = p.dark;
+  ctx.fill();
+  if (v.status === "working") {
+    ctx.globalAlpha = v.alpha * 0.45 * pulse;
+    ctx.beginPath();
+    ctx.ellipse(gx, gy + 1, 9.5, 3.8, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.4 * PX;
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  ctx.save();
+  ctx.globalAlpha = v.alpha;
+
+  // Articulated legs (thigh + knee rivet + armored shin + sabaton boot)
+  for (const side of [-1, 1]) {
+    const hipX = x + side * 2.4;
+    const footX = x + side * 2.7 + (side < 0 ? stride : -stride);
+    const kneeX = (hipX + footX) / 2 + side * 0.6;
+    const kneeY = gy - 4.5;
+    line(ctx, [hipX, y - 8], [kneeX, kneeY], p.metalDark, 2.2);
+    line(ctx, [kneeX, kneeY], [footX, gy - 0.5], p.metal, 2.3);
+    disc(ctx, kneeX, kneeY, 1.3, p.metalHi, p.ink, 0.5);
+    poly(
+      ctx,
+      [
+        [footX - 1.8, gy - 1.5],
+        [footX + 2.2, gy - 1.5],
+        [footX + 2.6, gy + 0.5],
+        [footX - 1.8, gy + 0.5],
+      ],
+      p.metalDark,
+      p.ink,
+      0.6,
+    );
+  }
+
+  // Tapered mechanical abdomen (segmented ribs)
+  poly(
+    ctx,
+    [
+      [x - 3.2, y - 12],
+      [x + 3.2, y - 12],
+      [x + 2.5, y - 7.5],
+      [x - 2.5, y - 7.5],
+    ],
+    p.metalDark,
+    p.ink,
+    0.7,
+  );
+  line(ctx, [x - 2.5, y - 9.8], [x + 2.5, y - 9.8], p.metalHi, 0.7);
+
+  // Sculpted armored chest torso + raised shoulder pauldrons
+  poly(
+    ctx,
+    [
+      [x - 6.8, y - 19],
+      [x + 6.8, y - 19],
+      [x + 4.4, y - 11.5],
+      [x - 4.4, y - 11.5],
+    ],
+    p.metal,
+    p.ink,
+    0.85,
+  );
+  // Left & right sculpted shoulder pauldrons with provider accent trim
+  poly(
+    ctx,
+    [
+      [x - 8, y - 19.5],
+      [x - 4.5, y - 20.5],
+      [x - 4.5, y - 16],
+      [x - 7.5, y - 15.5],
+    ],
+    p.metalHi,
+    p.ink,
+    0.7,
+  );
+  poly(
+    ctx,
+    [
+      [x + 4.5, y - 20.5],
+      [x + 8, y - 19.5],
+      [x + 7.5, y - 15.5],
+      [x + 4.5, y - 16],
+    ],
+    p.metalHi,
+    p.ink,
+    0.7,
+  );
+
+  // Glowing Ultron hexagonal V-core chest reactor
+  poly(
+    ctx,
+    [
+      [x - 2.4, y - 17.4],
+      [x + 2.4, y - 17.4],
+      [x + 1.6, y - 14.2],
+      [x, y - 13.2],
+      [x - 1.6, y - 14.2],
+    ],
+    accent,
+    p.ink,
+    0.6,
+  );
+  disc(ctx, x, y - 15.6, 1.3 * pulse, p.winLit);
+
+  // Left arm (articulated elbow + gauntlet)
+  const leftElbow = [x - 7.6, y - 13.5 - stride * 0.4];
+  const leftHand = [x - 6.6, y - 9 - stride * 0.6];
+  line(ctx, [x - 6.5, y - 17.5], leftElbow, p.metalDark, 1.9);
+  line(ctx, leftElbow, leftHand, p.metalHi, 1.8);
+  disc(ctx, leftElbow[0], leftElbow[1], 1.1, p.metal);
+
+  // Right arm + working mechanic tool animation
+  const rightElbow = [x + 7.4, y - 14 + (workingAnim ? Math.sin(now / 135) * 1.3 : 0)];
+  line(ctx, [x + 6.5, y - 17.5], rightElbow, p.metalDark, 1.9);
+  disc(ctx, rightElbow[0], rightElbow[1], 1.1, p.metal);
+  if (v.status === "working") {
+    line(ctx, rightElbow, [x + 8.5, y - 11.5], p.metalHi, 1.8);
+    drawTopicTool(ctx, p, x, y, v.topic ?? topicForVillager(v), now, reduced, accent);
+  } else {
+    line(ctx, rightElbow, [x + 6.8, y - 8.5], p.metalHi, 1.8);
+    disc(ctx, x + 6.8, y - 8.2, 1.3, p.metalDark, p.ink, 0.5);
+  }
+
+  // Iconic Ultron angular armored helmet with swept-back ear fins/horns
+  const hx = x;
+  const hy = y - 24.5;
+  // Swept-back angular Ultron ear crests
+  poly(
+    ctx,
+    [
+      [hx - 3.6, hy - 1],
+      [hx - 6.8, hy - 6.2],
+      [hx - 4.4, hy - 4.2],
+      [hx - 2.6, hy - 3.5],
+    ],
+    p.metalDark,
+    p.ink,
+    0.7,
+  );
+  poly(
+    ctx,
+    [
+      [hx + 3.6, hy - 1],
+      [hx + 6.8, hy - 6.2],
+      [hx + 4.4, hy - 4.2],
+      [hx + 2.6, hy - 3.5],
+    ],
+    p.metalDark,
+    p.ink,
+    0.7,
+  );
+  // Cranium shell
+  poly(
+    ctx,
+    [
+      [hx - 4.4, hy - 3.5],
+      [hx, hy - 5.8],
+      [hx + 4.4, hy - 3.5],
+      [hx + 3.8, hy + 2.8],
+      [hx, hy + 4.4],
+      [hx - 3.8, hy + 2.8],
+    ],
+    p.metalHi,
+    p.ink,
+    0.85,
+  );
+  // Dark recessed faceplate cavity
+  poly(
+    ctx,
+    [
+      [hx - 3.1, hy - 2.2],
+      [hx + 3.1, hy - 2.2],
+      [hx + 2.6, hy + 2.6],
+      [hx, hy + 3.6],
+      [hx - 2.6, hy + 2.6],
+    ],
+    p.dark,
+    p.ink,
+    0.5,
+  );
+  // Slanted glowing Ultron eyes
+  line(ctx, [hx - 2.5, hy - 1.1], [hx - 0.7, hy - 0.5], accent, 1.5);
+  line(ctx, [hx + 2.5, hy - 1.1], [hx + 0.7, hy - 0.5], accent, 1.5);
+  disc(ctx, hx - 1.4, hy - 0.8, 0.7, p.winLit);
+  disc(ctx, hx + 1.4, hy - 0.8, 0.7, p.winLit);
+  // Jagged glowing Ultron mouth grille vents
+  for (const mx of [-1.4, 0, 1.4]) {
+    line(ctx, [hx + mx, hy + 1.0], [hx + mx, hy + 2.5], accent, 0.9);
+  }
+
+  // Provider distinctive crest accent above helmet
+  if (v.role === "antigravity" || v.role === "commit") {
+    ctx.beginPath();
+    ctx.ellipse(hx, hy - 6.8, 6.4, 1.8, -0.15, 0, Math.PI * 2);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.2 * PX;
+    ctx.stroke();
+  } else if (v.role === "local") {
+    line(ctx, [hx - 2.2, hy - 4.5], [hx - 3.4, hy - 8.2], accent, 1.3);
+    line(ctx, [hx + 2.2, hy - 4.5], [hx + 3.4, hy - 8.2], accent, 1.3);
+    disc(ctx, hx - 3.4, hy - 8.2, 1.1, p.glow);
+    disc(ctx, hx + 3.4, hy - 8.2, 1.1, p.glow);
+  } else if (v.role === "lead") {
+    poly(
+      ctx,
+      [
+        [hx - 2, hy - 4.5],
+        [hx, hy - 7],
+        [hx + 2, hy - 4.5],
+      ],
+      accent,
+      p.ink,
+      0.5,
+    );
+  } else if (v.role === "chatgpt") {
+    disc(ctx, hx, hy - 6.8, 2.2, null, accent, 1.1);
+  }
+
+  // Selection ring when followed/focused
+  if (v.selected) {
+    ctx.setLineDash([3 * PX, 2 * PX]);
+    disc(ctx, x, gy + 1, 13, null, p.focus, 1.6);
+    ctx.setLineDash([]);
+  }
+
+  if (!v.compact) {
+    chip(ctx, p, v.name, x, y - 38, { scale: v.scale, sizePx: 10, maxPx: 120, bold: true });
+  }
+  if (v.status === "done") {
+    ctx.restore();
+    return;
+  }
+  if (v.status === "waiting") {
+    disc(ctx, x + 11, y - 33, 4.5, p.surface, p.ink, 0.8);
+    line(ctx, [x + 9.8, y - 35], [x + 9.8, y - 31], p.ink, 1.5);
+    line(ctx, [x + 12.2, y - 35], [x + 12.2, y - 31], p.ink, 1.5);
+  }
+  if (!v.compact) {
+    chip(ctx, p, v.activity, x, y - 53, {
+      scale: v.scale,
+      sizePx: 10,
+      maxPx: 156,
+      tail: true,
+      stroke: accent,
+    });
+  }
+  ctx.restore();
+}
+
+function drawBackdrop(ctx, world, p, now, reduced) {
+  ctx.fillStyle = p.surface;
+  ctx.fillRect(world.minX - 600, world.minY - 600, world.width + 1200, world.height + 1200);
+  if (p.isNight) {
+    // Twinkling stars in night sky backdrop
+    ctx.save();
+    for (let i = 0; i < 36; i += 1) {
+      const sx = world.minX - 80 + ((i * 197) % (world.width + 160));
+      const sy = world.minY - 60 + ((i * 131) % (world.height + 120));
+      const twinkle = reduced ? 0.55 : 0.3 + 0.5 * Math.sin(now / 650 + i * 1.7);
+      ctx.globalAlpha = Math.max(0.15, twinkle);
+      disc(ctx, sx, sy, (i % 3 === 0 ? 1.6 : 1.0) * PX, p.winLit);
+    }
+    ctx.restore();
+  }
+}
+
+function drawIslandBanner(ctx, P, p, village, scale) {
+  const [bx, by] = P.pt(GRID_SIZE / 2, -0.35, 22);
+  const activeBots = (village.villagers ?? []).filter((v) => v.status === "working").length;
+  const label = activeBots > 0 ? `${village.name} · ${activeBots} active` : village.name;
+  chip(ctx, p, label, bx, by, {
+    scale,
+    sizePx: 11.5,
+    maxPx: 220,
+    bold: true,
+    fill: p.surface,
+    stroke: activeBots > 0 ? p.glow : p.ink,
+  });
+}
+function drawScene(ctx, frame) {
+  const {
+    palette: p,
+    scale,
+    tiles = TILES,
+    now = 0,
+    reduced = false,
+    camera = {},
+    villages: frameVillages,
+    neighborhood,
+  } = frame;
+  const angle = normalizeAngle(camera.angle ?? 0);
+  const projection = camera.projection === "top" ? "top" : "iso";
+  const compact = scale < 0.68;
+  PX = 1 / scale;
+
+  const list =
+    Array.isArray(frameVillages) && frameVillages.length > 0
+      ? frameVillages
+      : [
+          {
+            id: "main",
+            name: frame.projectName ?? "",
+            tiles,
+            buildings: frame.buildings ?? [],
+            villagers: frame.villagers ?? [],
+          },
+        ];
+
+  const nh = neighborhood ?? layoutNeighborhood(list, { angle, projection });
+  const world = nh.world ?? WORLD;
+
+  ctx.save();
+  drawBackdrop(ctx, world, p, now, reduced);
+
+  // Layer 1: Ground islands, rivers, bridges, and neighbour roads
+  list.forEach((v, idx) => {
+    const isl = nh.islands[idx] ?? nh.islands[0];
+    const P = makeProjector({
+      angle,
+      projection,
+      originCol: isl.originCol,
+      originRow: isl.originRow,
+      span: nh.span,
+    });
+    const vTiles = v.tiles ?? tiles;
+    drawIslandPlinth(ctx, P, p, now, reduced);
+    drawGround(ctx, P, p, now, reduced);
+    drawPaths(ctx, P, p, v.buildings ?? [], vTiles);
+    drawDecor(ctx, P, p, vTiles, now, reduced);
+    for (const b of v.buildings ?? []) drawGroundMarks(ctx, P, p, b, vTiles);
+  });
+
+  drawNeighborRoads(ctx, nh, p, angle, projection);
+
+  // Layer 2: Depth-sorted buildings and Ultron robot agents across all islands
+  const items = [];
+  list.forEach((v, idx) => {
+    const isl = nh.islands[idx] ?? nh.islands[0];
+    const P = makeProjector({
+      angle,
+      projection,
+      originCol: isl.originCol,
+      originRow: isl.originRow,
+      span: nh.span,
+    });
+    const vTiles = v.tiles ?? tiles;
+    for (const b of v.buildings ?? []) {
+      const tile = tileFor(b.id, vTiles);
+      const pos = P.tileAt(tile.col, tile.row, 0, 0, 0);
+      items.push({ depth: pos[1], key: `${v.id}:b:${b.id}`, kind: "b", b, P, tiles: vTiles });
+    }
+    for (const bot of v.villagers ?? []) {
+      const pos = P.pt(bot.col, bot.row, 0);
+      items.push({ depth: pos[1], key: `${v.id}:v:${bot.id}`, kind: "v", bot, P });
+    }
+  });
+
+  items.sort((a, b) => a.depth - b.depth || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  for (const item of items) {
+    if (item.kind === "b") {
+      drawBuilding(ctx, item.P, p, item.b, item.tiles, now, reduced);
+      const t = tileFor(item.b.id, item.tiles);
+      drawGrowthYard(ctx, item.P, t.col, t.row, p, item.b, now, reduced);
+    } else drawUltronRobot(ctx, item.P, p, { ...item.bot, scale, compact }, now, reduced);
+  }
+
+  // Layer 3: Domain landmarks, gate lamps, building labels, island banners, and in-world Agent links
+  list.forEach((v, idx) => {
+    const isl = nh.islands[idx] ?? nh.islands[0];
+    const P = makeProjector({
+      angle,
+      projection,
+      originCol: isl.originCol,
+      originRow: isl.originRow,
+      span: nh.span,
+    });
+    const vTiles = v.tiles ?? tiles;
+    drawDomainLandmark(ctx, P, p, v, vTiles, now, reduced);
+    for (const b of v.buildings ?? []) {
+      if (b.id === "proving_ground") {
+        const tile = tileFor(b.id, vTiles);
+        gateLamps(ctx, P, tile.col, tile.row, p, b);
+      }
+    }
+    for (const b of v.buildings ?? []) {
+      drawBuildingLabel(ctx, p, b, P, tileFor(b.id, vTiles), scale, compact);
+    }
+    if (list.length > 1 && v.name) {
+      drawIslandBanner(ctx, P, p, v, scale);
+    }
+  });
+
+  if (frame.showLinks) {
+    drawWorldLinks(ctx, list, nh, p, angle, projection, scale, now, reduced, frame.links || []);
+  }
+
+  ctx.restore();
+}
+
+function drawWorldLinks(ctx, list, nh, p, angle, projection, scale, now, reduced, links) {
+  const posByKey = new Map();
+  let founderPt = null;
+  list.forEach((v, idx) => {
+    const isl = nh.islands[idx] ?? nh.islands[0];
+    const P = makeProjector({ angle, projection, originCol: isl.originCol, originRow: isl.originRow, span: nh.span });
+    if (idx === 0) {
+      const sq = tileFor("town_square", v.tiles || TILES);
+      const fp = P.tileAt(sq.col, sq.row, 0, 0, 162 + (reduced ? 0 : Math.sin(now / 420) * 3));
+      founderPt = { x: fp[0], y: fp[1] };
+      posByKey.set("founder", founderPt);
+    }
+    for (const bot of v.villagers ?? []) {
+      const bp = P.pt(bot.col, bot.row, 34);
+      posByKey.set(v.id + ":" + bot.id, { x: bp[0], y: bp[1] });
+    }
+  });
+
+  // Glowing "You (Founder & CEO)" beacon hovering over town square
+  if (founderPt) {
+    const { x, y } = founderPt;
+    ctx.save();
+    disc(ctx, x, y, 8, p.glow, p.ink, 1);
+    ctx.strokeStyle = p.warn;
+    ctx.lineWidth = Math.max(0.8, 1.4 / scale);
+    ctx.beginPath();
+    ctx.ellipse(x, y, 14, 6, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    if (!reduced) {
+      ctx.globalAlpha = 0.25;
+      line(ctx, [x, y + 6], [x, y + 68], p.glow, 2 / scale);
+    }
+    ctx.globalAlpha = 1;
+    chip(ctx, p, "You · Founder & CEO", x, y - 16, { scale: Math.max(scale, 0.8), fill: p.warn, ink: "#fff" });
+    ctx.restore();
+  }
+
+  const LINK_TONE = { handoff: p.run, question: p.warn, answer: p.ag, blocker: p.stop, done: p.ok, note: p.muted };
+  for (let i = 0; i < links.length; i += 1) {
+    const l = links[i];
+    const a = posByKey.get(l.from);
+    const b = posByKey.get(l.to);
+    if (!a || !b) continue;
+    const col = LINK_TONE[l.kind] || p.run;
+    const dist = Math.hypot(b.x - a.x, b.y - a.y);
+    if (dist < 6) continue;
+    const mx = (a.x + b.x) / 2;
+    const my = (a.y + b.y) / 2 - Math.min(72, 22 + dist * 0.22);
+    ctx.save();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = Math.max(1, 2 / scale);
+    ctx.setLineDash([4 / scale, 4 / scale]);
+    ctx.globalAlpha = 0.72;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.quadraticCurveTo(mx, my, b.x, b.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const u = reduced ? 0.5 : ((now / 1900 + i * 0.31) % 1);
+    const omt = 1 - u;
+    const px = omt * omt * a.x + 2 * omt * u * mx + u * u * b.x;
+    const py = omt * omt * a.y + 2 * omt * u * my + u * u * b.y;
+    ctx.globalAlpha = 1;
+    disc(ctx, px, py, Math.max(2.5, 4 / scale), col, "#fff", 0.8);
+    if (i === 0 && scale >= 0.85 && l.subject) {
+      const mpx = 0.25 * a.x + 0.5 * mx + 0.25 * b.x;
+      const mpy = 0.25 * a.y + 0.5 * my + 0.25 * b.y;
+      chip(ctx, p, l.subject.slice(0, 26), mpx, mpy - 8, { scale: Math.max(scale, 0.75) });
+    }
+    ctx.restore();
+  }
+}
+
+
+// Standalone Dummy Agents Controller (zero server, works directly from file://)
+const DUMMY_GATES = [
+  { id: "typecheck", name: "Typecheck" },
+  { id: "lint", name: "Lint" },
+  { id: "tests", name: "Unit Tests" },
+  { id: "build", name: "Build" }
+];
+
+function makeDummyBuildings(seed = 0) {
+  return [
+    { id: "workshop", name: "Web Workshop", about: "UI components & layouts", shape: "workshop", growth: Math.min(3, seed + 1), tasks: { done: 4 + seed, review: 1, inProgress: 1, todo: 2 } },
+    { id: "engine_house", name: "Engine House", about: "Core API & workers", shape: "engine_house", growth: Math.min(3, seed + 1), tasks: { done: 6 + seed, review: 1, inProgress: 1, todo: 1 } },
+    { id: "vault", name: "Data Vault", about: "Schemas & migrations", shape: "vault", growth: seed, tasks: { done: 3 + seed, review: 0, inProgress: 1, todo: 2 } },
+    { id: "guard_tower", name: "Guard Tower", about: "Auth & security scans", shape: "guard_tower", growth: 0, tasks: { done: 5, review: 1, inProgress: 0, todo: 1 } },
+    { id: "market_hall", name: "Market Hall", about: "Customer web portal", shape: "market_hall", growth: 1, tasks: { done: 4, review: 0, inProgress: 1, todo: 2 } },
+    { id: "archive", name: "Archive", about: "Plans & documentation", shape: "archive", growth: 0, tasks: { done: 3, review: 0, inProgress: 0, todo: 2 } },
+    { id: "proving_ground", name: "Proving Ground", about: "Checks & test suites", shape: "proving_ground", growth: 1, tasks: { done: 7, review: 0, inProgress: 0, todo: 1 } },
+    { id: "gatehouse", name: "Gatehouse", about: "Git commits & releases", shape: "gatehouse", growth: 0, tasks: { done: 5, review: 0, inProgress: 0, todo: 0 } },
+    { id: "town_square", name: "Town Square", about: "Coordination plaza", shape: "town_square", growth: 0, tasks: { done: 2, review: 0, inProgress: 0, todo: 0 } }
+  ];
+}
+
+const INITIAL_SINGLE = {
+  id: "acme-web",
+  name: "Ultron Demo Village",
+  projectId: "acme-web",
+  projectName: "Ultron Demo Village",
+  theme: "software",
+  landmark: "browser_tower",
+  updatedAt: new Date().toISOString(),
+  buildings: makeDummyBuildings(0),
+  gates: {
+    typecheck: { status: "pass", at: new Date().toISOString() },
+    lint: { status: "pass", at: new Date().toISOString() },
+    tests: { status: "running", at: new Date().toISOString() },
+    build: { status: "pass", at: new Date().toISOString() }
+  },
+  villagers: [
+    { id: "u-claude", name: "Ultron-Claude", role: "lead", provider: "claude", agentType: "backend-mechanic", at: "engine_house", activity: "Welding API pipeline", status: "working", lastSeenAt: new Date().toISOString() },
+    { id: "u-ag", name: "Ultron-Antigravity", role: "antigravity", provider: "antigravity", agentType: "ui-designer", at: "market_hall", activity: "Drafting 3D dashboard", status: "working", lastSeenAt: new Date().toISOString() },
+    { id: "u-codex", name: "Ultron-Codex", role: "chatgpt", provider: "chatgpt", agentType: "security-auditor", at: "guard_tower", activity: "Laser scanning auth", status: "working", lastSeenAt: new Date().toISOString() },
+    { id: "u-gemini", name: "Ultron-Gemini", role: "gemini", provider: "gemini", agentType: "ai-engineer", at: "town_square", activity: "Tuning neural lattice", status: "working", lastSeenAt: new Date().toISOString() },
+    { id: "u-local", name: "Ultron-Local", role: "local", provider: "local", agentType: "qa-tester", at: "proving_ground", activity: "Probing unit tests", status: "working", lastSeenAt: new Date().toISOString() },
+    { id: "u-sub", name: "Doc-Sentinel", role: "subagent", manager: "u-claude", provider: "subagent", agentType: "doc-writer", at: "archive", activity: "Updating architecture", status: "working", lastSeenAt: new Date().toISOString() }
+  ],
+  links: [
+    { id: "dl-1", at: new Date().toISOString(), from: "founder", to: "u-claude", kind: "handoff", subject: "Build new preview features" },
+    { id: "dl-2", at: new Date().toISOString(), from: "u-claude", to: "u-sub", kind: "handoff", subject: "Assigned: Doc-Sentinel" },
+    { id: "dl-3", at: new Date().toISOString(), from: "u-ag", to: "u-codex", kind: "question", subject: "Verify CSP headers?" },
+    { id: "dl-4", at: new Date().toISOString(), from: "u-local", to: "u-claude", kind: "done", subject: "Tests passing" }
+  ],
+  log: [
+    { at: new Date().toISOString(), who: "Ultron-Claude", text: "Welding API pipeline at Engine House" },
+    { at: new Date().toISOString(), who: "Ultron-Antigravity", text: "Drafting 3D dashboard at Market Hall" },
+    { at: new Date().toISOString(), who: "Ultron-Codex", text: "Laser scanning auth at Guard Tower" }
+  ]
+};
+
+const EXTRA_VILLAGES = [
+  {
+    id: "billing-api",
+    name: "Cold Email Engine",
+    theme: "email",
+    landmark: "mail_sorter",
+    buildings: makeDummyBuildings(2),
+    gates: {
+      typecheck: { status: "pass", at: new Date().toISOString() },
+      lint: { status: "pass", at: new Date().toISOString() },
+      tests: { status: "pass", at: new Date().toISOString() },
+      build: { status: "pass", at: new Date().toISOString() }
+    },
+    villagers: [
+      { id: "b-codex", name: "SMTP-Mechanic", role: "chatgpt", provider: "chatgpt", agentType: "backend-mechanic", at: "engine_house", activity: "Tuning SMTP relay headers", status: "working", lastSeenAt: new Date().toISOString() },
+      { id: "b-sec", name: "DMARC-Guard", role: "subagent", manager: "b-codex", provider: "subagent", agentType: "security-auditor", at: "vault", activity: "Auditing DKIM keys", status: "working", lastSeenAt: new Date().toISOString() }
+    ],
+    links: [
+      { id: "bl-1", at: new Date().toISOString(), from: "b-codex", to: "b-sec", kind: "handoff", subject: "Assigned: DMARC-Guard" }
+    ],
+    log: [{ at: new Date().toISOString(), who: "SMTP-Mechanic", text: "Tuning SMTP relay headers" }]
+  },
+  {
+    id: "ml-worker",
+    name: "ML Pipeline",
+    theme: "ai",
+    landmark: "gpu_rack",
+    buildings: makeDummyBuildings(1),
+    gates: {
+      typecheck: { status: "pass", at: new Date().toISOString() },
+      lint: { status: "pass", at: new Date().toISOString() },
+      tests: { status: "fail", at: new Date().toISOString() },
+      build: { status: "unknown", at: null }
+    },
+    villagers: [
+      { id: "m-gem", name: "Neural-Gemini", role: "gemini", provider: "gemini", agentType: "ai-engineer", at: "workshop", activity: "Training embeddings", status: "working", lastSeenAt: new Date().toISOString() },
+      { id: "m-ops", name: "Release-Bot", role: "cursor", provider: "cursor", agentType: "devops-engineer", at: "gatehouse", activity: "Staging model weights", status: "waiting", lastSeenAt: new Date().toISOString() }
+    ],
+    links: [
+      { id: "ml-1", at: new Date().toISOString(), from: "m-gem", to: "m-ops", kind: "blocker", subject: "Waiting on model checkpoint" }
+    ],
+    log: [{ at: new Date().toISOString(), who: "Neural-Gemini", text: "Training embeddings" }]
+  }
+];
+
+const EXTRA_DUMMY_POOL = [
+  { role: "copilot", provider: "copilot", agentType: "backend-mechanic", activity: "Refactoring cache", at: "engine_house" },
+  { role: "aider", provider: "aider", agentType: "qa-tester", activity: "Running regression suite", at: "proving_ground" },
+  { role: "antigravity", provider: "antigravity", agentType: "ui-designer", activity: "Polishing 3D viewport", at: "market_hall" },
+  { role: "local", provider: "local", agentType: "security-auditor", activity: "Scanning endpoints", at: "guard_tower" }
+];
+
+const $ = (id) => document.getElementById(id);
+const canvas = $("village");
+const ctx = canvas.getContext("2d");
+
+const primaryVillage = structuredClone(INITIAL_SINGLE);
+
+const state = {
+  theme: "day",
+  view: "village",
+  multi: false,
+  paused: false,
+  showLinks: true,
+  fullscreen: false,
+  tick: 0,
+  growthCount: 0,
+  cinematicAt: 0,
+  cinematicStop: 0,
+  single: primaryVillage,
+  neighbors: [primaryVillage, structuredClone(EXTRA_VILLAGES[0]), structuredClone(EXTRA_VILLAGES[1])],
+  selectedVillageId: "all",
+  selectedBotKey: null,
+  pinnedId: null,
+  camera: { projection: "iso", viewMode: "iso", angle: 0, zoom: 1, panX: 0, panY: 0, follow: false },
+  cameraView: computeCameraView(720, 525, WORLD, {}),
+  neighborhood: layoutNeighborhood([{ id: "acme-web" }]),
+  tilesByVillage: new Map(),
+  motions: new Map(),
+  palette: null
+};
+
+function motionFor(id) {
+  let m = state.motions.get(id);
+  if (!m) { m = createMotion(); state.motions.set(id, m); }
+  return m;
+}
+
+function currentVillages() {
+  return state.multi ? state.neighbors : [state.single];
+}
+
+function syncMotionAndTiles() {
+  const list = currentVillages();
+  for (const v of list) {
+    const vt = layoutTiles(v.buildings);
+    state.tilesByVillage.set(v.id, vt);
+    const activeSet = new Set(v.villagers.filter((b) => b.status === "working").map((b) => b.at));
+    for (const b of v.buildings) b.active = activeSet.has(b.id);
+    const sMap = new Map(v.villagers.map((b) => [String(b.id), b.status]));
+    motionFor(v.id).update(villagerTargets(v, vt), sMap, performance.now(), false);
+  }
+  state.neighborhood = layoutNeighborhood(list, { angle: state.camera.angle, projection: state.camera.projection });
+}
+
+function applyTheme(next) {
+  state.theme = next === "night" ? "night" : "day";
+  if (state.theme === "night") document.documentElement.dataset.theme = "night";
+  else delete document.documentElement.dataset.theme;
+  $("btn-theme").textContent = state.theme === "night" ? "Day mode" : "Night mode";
+  $("btn-theme").setAttribute("aria-pressed", String(state.theme === "night"));
+  state.palette = null;
+}
+
+function syncToolbar() {
+  const { projection, viewMode, angle, zoom, follow } = state.camera;
+  $("view-iso").setAttribute("aria-pressed", String(viewMode === "iso" && projection === "iso" && !follow));
+  $("view-top").setAttribute("aria-pressed", String(projection === "top" && !follow));
+  $("view-street").setAttribute("aria-pressed", String(viewMode === "street" && !follow));
+  $("view-follow").setAttribute("aria-pressed", String(follow && viewMode !== "cinematic"));
+  $("view-cinematic").setAttribute("aria-pressed", String(viewMode === "cinematic"));
+  $("btn-rotate").textContent = "Rotate " + (angle * 90) + "\u00B0";
+  $("btn-zoom-reset").textContent = Math.round(zoom * 100) + "%";
+  $("btn-multi").setAttribute("aria-pressed", String(state.multi));
+  $("btn-multi").textContent = state.multi ? "Single Village" : "3 Neighbor Villages";
+  $("btn-links").setAttribute("aria-pressed", String(state.showLinks));
+  $("btn-pause").textContent = state.paused ? "Resume Bots" : "Pause Bots";
+  $("btn-fullscreen").setAttribute("aria-pressed", String(state.fullscreen));
+  $("btn-fs-cam").textContent = viewMode === "cinematic" ? "Cinematic" : follow ? "Follow Bot" : viewMode === "street" ? "Street" : projection === "top" ? "Top-Down" : "3D Iso";
+  $("theme-select").value = currentVillages()[0]?.theme || "software";
+  renderVillageBar();
+}
+
+function setPreviewView(next) {
+  state.view = next === "agents" ? "agents" : "village";
+  const isAgents = state.view === "agents";
+  $("tab-village").setAttribute("aria-selected", String(!isAgents));
+  $("tab-agents").setAttribute("aria-selected", String(isAgents));
+  $("village-stage").hidden = isAgents;
+  $("agents-stage").hidden = !isAgents;
+  if (isAgents) renderAgentsStage();
+  else resize();
+}
+
+function setFullscreen(on) {
+  state.fullscreen = Boolean(on);
+  if (state.fullscreen) document.body.dataset.fullscreen = "true";
+  else delete document.body.dataset.fullscreen;
+  $("fs-hud").hidden = !state.fullscreen;
+  syncToolbar();
+  resize();
+}
+
+function setCameraMode(mode) {
+  if (mode === "top") {
+    state.camera.projection = "top";
+    state.camera.viewMode = "top";
+    state.camera.follow = false;
+  } else if (mode === "street") {
+    state.camera.projection = "iso";
+    state.camera.viewMode = "street";
+    state.camera.follow = false;
+    state.camera.zoom = Math.max(1.85, state.camera.zoom);
+  } else if (mode === "follow") {
+    state.camera.projection = "iso";
+    state.camera.viewMode = "follow";
+    state.camera.follow = true;
+    if (state.camera.zoom < 1.9) state.camera.zoom = 2.1;
+  } else if (mode === "cinematic") {
+    state.camera.projection = "iso";
+    state.camera.viewMode = "cinematic";
+    state.camera.follow = false;
+    state.cinematicAt = 0;
+  } else {
+    state.camera.projection = "iso";
+    state.camera.viewMode = "iso";
+    state.camera.follow = false;
+    state.camera.zoom = 1;
+    state.camera.panX = 0;
+    state.camera.panY = 0;
+  }
+  resize();
+  syncToolbar();
+}
+
+function setContextTheme(themeId) {
+  const th = Object.hasOwn(PREVIEW_THEMES, themeId) ? PREVIEW_THEMES[themeId] : PREVIEW_THEMES.software;
+  const target = currentVillages()[0];
+  target.theme = th.id;
+  target.landmark = th.landmark;
+  const nowIso = new Date().toISOString();
+  target.log.unshift({ at: nowIso, who: "Theme Profiler", text: "Adapted tools & landmark to " + th.name });
+  renderSidePanel();
+  syncToolbar();
+  if (state.view === "agents") renderAgentsStage();
+}
+
+function renderVillageBar() {
+  const bar = $("village-bar");
+  const list = currentVillages();
+  if (list.length <= 1) { bar.hidden = true; bar.replaceChildren(); return; }
+  bar.hidden = false;
+  bar.replaceChildren();
+  const addBtn = (id, label) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn btn-sm";
+    b.textContent = label;
+    b.setAttribute("aria-pressed", String(state.selectedVillageId === id));
+    b.addEventListener("click", () => frameVillage(id));
+    bar.append(b);
+  };
+  addBtn("all", "All (" + list.length + ")");
+  list.forEach((v) => addBtn(v.id, v.name));
+}
+
+function frameVillage(id) {
+  const list = currentVillages();
+  state.camera.follow = false;
+  if (id === "all" || list.length <= 1) {
+    state.selectedVillageId = "all";
+    state.camera.zoom = 1;
+    state.camera.panX = 0;
+    state.camera.panY = 0;
+  } else {
+    const idx = list.findIndex((v) => v.id === id);
+    if (idx >= 0) {
+      state.selectedVillageId = id;
+      const isl = state.neighborhood.islands[idx];
+      const world = state.neighborhood.world;
+      const pt = projectPoint(GRID_SIZE / 2, GRID_SIZE / 2, 20, {
+        angle: state.camera.angle,
+        projection: state.camera.projection,
+        originCol: isl.originCol,
+        originRow: isl.originRow,
+        span: state.neighborhood.span
+      });
+      state.camera.panX = pt.x - (world.minX + world.width / 2);
+      state.camera.panY = pt.y - (world.minY + world.height / 2);
+      state.camera.zoom = 1.9;
+    }
+  }
+  updateCamera();
+  syncToolbar();
+  renderSidePanel();
+}
+
+function updateCamera() {
+  const w = canvas.clientWidth || 720;
+  const h = canvas.clientHeight || 525;
+  state.cameraView = computeCameraView(w, h, state.neighborhood.world, state.camera);
+}
+
+function resize() {
+  syncMotionAndTiles();
+  const w = state.neighborhood.world;
+  canvas.style.aspectRatio = String(Math.min(1.85, Math.max(1.15, w.width / Math.max(1, w.height))));
+  const cw = canvas.clientWidth;
+  const ch = canvas.clientHeight;
+  if (!cw || !ch) return;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(cw * dpr);
+  canvas.height = Math.round(ch * dpr);
+  updateCamera();
+}
+
+function renderSidePanel() {
+  const list = currentVillages();
+  const buildersEl = $("builders");
+  const gatesEl = $("gates");
+  const logEl = $("log");
+  buildersEl.replaceChildren();
+  for (const v of list) {
+    const bMap = new Map(v.buildings.map((b) => [b.id, b.name]));
+    for (const bot of v.villagers) {
+      const li = document.createElement("li");
+      li.className = "row row-btn";
+      const head = document.createElement("div");
+      head.className = "row-head";
+      const name = document.createElement("span");
+      name.className = "row-name";
+      name.textContent = bot.name;
+      const st = statusView(bot.status);
+      const chip = document.createElement("span");
+      chip.className = "chip tone-" + st.token;
+      chip.textContent = st.label;
+      head.append(name, chip);
+      const meta = document.createElement("p");
+      meta.className = "row-meta row-tool-meta";
+      const where = state.multi ? v.name + " / " + (bMap.get(bot.at) || bot.at) : (bMap.get(bot.at) || bot.at);
+      const topic = topicForVillager(bot);
+      const tLabel = toolLabelForTopic(topic, v.theme);
+      const icon = toolIcon(topic);
+      const sRole = document.createElement("span");
+      sRole.textContent = providerRoleLabel(bot) + " \u00B7 ";
+      const sTool = document.createElement("span");
+      sTool.className = "row-tool";
+      sTool.textContent = tLabel;
+      const sLoc = document.createElement("span");
+      sLoc.textContent = " \u00B7 at " + where;
+      meta.append(sRole, icon, sTool, sLoc);
+      const act = document.createElement("p");
+      act.className = "row-text";
+      act.textContent = bot.activity;
+      li.append(head, meta, act);
+      li.addEventListener("click", () => {
+        state.selectedBotKey = v.id + ":" + bot.id;
+        state.pinnedId = null;
+        setPreviewView("village");
+        setCameraMode("follow");
+      });
+      buildersEl.append(li);
+    }
+  }
+  gatesEl.replaceChildren();
+  const activeV = state.selectedVillageId !== "all" ? (list.find((x) => x.id === state.selectedVillageId) || list[0]) : list[0];
+  for (const g of gateRows(activeV.gates, Object.fromEntries(DUMMY_GATES.map((x) => [x.id, x.name])))) {
+    const li = document.createElement("li");
+    li.className = "row";
+    const head = document.createElement("div");
+    head.className = "row-head";
+    const n = document.createElement("span");
+    n.className = "row-name";
+    n.textContent = g.name;
+    const chip = document.createElement("span");
+    chip.className = "chip tone-" + g.token;
+    chip.textContent = g.label;
+    head.append(n, chip);
+    li.append(head);
+    gatesEl.append(li);
+  }
+  logEl.replaceChildren();
+  const logs = list.flatMap((v) => v.log.map((e) => ({ ...e, who: state.multi ? "[" + v.name + "] " + e.who : e.who })));
+  for (const entry of sortLog(logs, 16)) {
+    const li = document.createElement("li");
+    li.className = "row";
+    const m = document.createElement("p");
+    m.className = "row-meta";
+    m.textContent = entry.who;
+    const t = document.createElement("p");
+    t.className = "row-text";
+    t.textContent = entry.text;
+    li.append(m, t);
+    logEl.append(li);
+  }
+}
+
+function stepDummySimulation() {
+  if (state.paused) return;
+  state.tick += 1;
+  const nowIso = new Date().toISOString();
+  const activities = {
+    workshop: "Building UI chassis",
+    engine_house: "Welding API pipeline",
+    vault: "Migrating SQL indexes",
+    guard_tower: "Scanning auth tokens",
+    market_hall: "Drafting 3D viewport",
+    archive: "Updating architecture docs",
+    proving_ground: "Running diagnostic tests",
+    gatehouse: "Staging release commit",
+    town_square: "Syncing neural lattice"
+  };
+  for (const v of currentVillages()) {
+    const bot = v.villagers[state.tick % v.villagers.length];
+    if (!bot) continue;
+    const targets = v.buildings.map((b) => b.id).filter((id) => id !== bot.at);
+    const nextAt = targets[(state.tick * 3 + v.name.length) % targets.length] || "town_square";
+    const destB = v.buildings.find((b) => b.id === nextAt);
+    bot.at = nextAt;
+    bot.status = state.tick % 9 === 0 && v.villagers.length > 2 ? "waiting" : "working";
+    bot.activity = activities[nextAt] || ("Operating " + (destB ? destB.name : nextAt));
+    bot.lastSeenAt = nowIso;
+    v.log.unshift({ at: nowIso, who: bot.name, text: bot.activity + " at " + (destB ? destB.name : nextAt) });
+    if (v.log.length > 20) v.log.length = 20;
+    const peer = v.villagers[(state.tick + 1) % v.villagers.length];
+    if (peer && peer.id !== bot.id) {
+      if (!Array.isArray(v.links)) v.links = [];
+      const kinds = ["handoff", "question", "answer", "done"];
+      const kind = kinds[state.tick % kinds.length];
+      v.links.unshift({ id: "sim-" + state.tick + "-" + v.id, at: nowIso, from: bot.id, to: peer.id, kind, subject: bot.activity });
+      if (v.links.length > 6) v.links.length = 6;
+    }
+    const gateKeys = Object.keys(v.gates);
+    const gKey = gateKeys[state.tick % gateKeys.length];
+    v.gates[gKey] = { status: state.tick % 5 === 0 ? "running" : "pass", at: nowIso };
+  }
+  syncMotionAndTiles();
+  renderSidePanel();
+  if (state.view === "agents") renderAgentsStage();
+}
+
+function previewLinks() {
+  const list = currentVillages();
+  const out = [];
+  for (const v of list) {
+    for (const l of v.links || []) {
+      const fromKey = l.from === "founder" ? "founder" : v.id + ":" + l.from;
+      const toKey = l.to === "founder" ? "founder" : v.id + ":" + l.to;
+      out.push({ ...l, from: fromKey, to: toKey });
+    }
+    const working = (v.villagers || []).filter((b) => b.status === "working");
+    for (let i = 0; i < working.length; i++) {
+      for (let j = i + 1; j < working.length; j++) {
+        if (working[i].at === working[j].at) {
+          out.push({
+            id: "pair-" + v.id + "-" + i + "-" + j,
+            from: v.id + ":" + working[i].id,
+            to: v.id + ":" + working[j].id,
+            kind: "note",
+            subject: "Pairing on " + working[i].at,
+            pairing: true,
+          });
+          break;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+function growFeature() {
+  const v = currentVillages()[0];
+  state.growthCount += 1;
+  const n = state.growthCount;
+  const nowIso = new Date().toISOString();
+  const names = [
+    ["feat_timeline", "Timeline Core", "Scene cuts & keyframes"],
+    ["feat_warmup", "Warmup Engine", "DKIM rotation & ramp"],
+    ["feat_tensor", "Tensor Cache", "Quantized weights store"],
+    ["feat_shaders", "Shader Pipeline", "Custom reflection passes"],
+  ];
+  const spec = names[(n - 1) % names.length];
+  const existing = v.buildings.find((b) => b.id === spec[0]);
+  if (!existing) {
+    v.buildings.unshift({
+      id: spec[0],
+      name: spec[1],
+      about: spec[2],
+      shape: "machine",
+      growth: 1,
+      tasks: { done: 2, review: 1, inProgress: 1, todo: 2 },
+    });
+    v.log.unshift({ at: nowIso, who: "Project Profiler", text: "Raised new machinery for " + spec[1] });
+  } else {
+    existing.growth = Math.min(3, (existing.growth || 0) + 1);
+    existing.tasks.done += 3;
+    if (existing.growth >= 2) existing.shape = "workshop";
+    v.log.unshift({ at: nowIso, who: "Project Profiler", text: existing.name + " grew to tier " + existing.growth });
+  }
+  for (const b of v.buildings) {
+    if (Math.random() < 0.45 && (b.growth || 0) < 3) b.growth = (b.growth || 0) + 1;
+  }
+  syncMotionAndTiles();
+  renderSidePanel();
+  if (state.view === "agents") renderAgentsStage();
+}
+
+function orgTitlePreview(bot) {
+  if (bot.role === "subagent") {
+    const t = String(bot.agentType || "").toLowerCase();
+    if (t.includes("ui") || t.includes("design")) return "Product Designer";
+    if (t.includes("sec")) return "Security Auditor";
+    if (t.includes("qa") || t.includes("test")) return "QA Engineer";
+    if (t.includes("doc")) return "Technical Writer";
+    return "Specialist Subagent";
+  }
+  if (bot.role === "lead") return "Tech Lead";
+  if (bot.role === "chatgpt") return "Staff Engineer";
+  if (bot.role === "antigravity") return "Systems Architect";
+  if (bot.role === "gemini") return "Research Engineer";
+  if (bot.role === "local") return "Local Unit";
+  return "Release Engineer";
+}
+
+function renderAgentsStage() {
+  const svg = $("agents-graph");
+  const commsEl = $("agents-comms");
+  const list = currentVillages();
+  const CARD_W = 166;
+  const CARD_H = 58;
+  const nodes = [{ key: "founder", parent: null, kind: "founder", name: "You", title: "Founder & CEO", activity: "Directing " + list.length + (list.length === 1 ? " team" : " teams"), status: "working", depth: 0 }];
+  for (const v of list) {
+    const tKey = "team:" + v.id;
+    const activeCount = v.villagers.filter((b) => b.status === "working").length;
+    nodes.push({ key: tKey, parent: "founder", kind: "team", name: v.name, title: activeCount + " active · " + (v.theme || "software"), activity: v.buildings.length + " areas", status: activeCount ? "working" : "idle", depth: 1 });
+    for (const bot of v.villagers) {
+      const parent = bot.role === "subagent" && bot.manager ? v.id + ":" + bot.manager : tKey;
+      nodes.push({
+        key: v.id + ":" + bot.id,
+        villageId: v.id,
+        botId: bot.id,
+        parent,
+        kind: bot.role === "subagent" ? "sub" : "agent",
+        name: bot.name,
+        title: orgTitlePreview(bot),
+        activity: bot.activity,
+        status: bot.status,
+        depth: bot.role === "subagent" ? 3 : 2,
+      });
+    }
+  }
+  const byParent = new Map();
+  for (const n of nodes) {
+    const p = n.parent || "__root";
+    if (!byParent.has(p)) byParent.set(p, []);
+    byParent.get(p).push(n);
+  }
+  const pos = new Map();
+  let leafX = 20;
+  function placeTree(n) {
+    const kids = byParent.get(n.key) || [];
+    const y = 18 + n.depth * 116;
+    if (kids.length === 0) {
+      pos.set(n.key, { x: leafX, y });
+      leafX += CARD_W + 22;
+      return leafX - CARD_W - 22;
+    }
+    const xs = kids.map(placeTree);
+    const mid = (xs[0] + xs[xs.length - 1]) / 2;
+    pos.set(n.key, { x: mid, y });
+    return mid;
+  }
+  placeTree(nodes[0]);
+  const width = Math.max(820, leafX + 20);
+  const height = 18 + 3 * 116 + CARD_H + 34;
+  svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+  svg.replaceChildren();
+
+  const edgeG = document.createElementNS(SVG_NS, "g");
+  for (const n of nodes) {
+    if (!n.parent || !pos.has(n.parent)) continue;
+    const p0 = pos.get(n.parent);
+    const p1 = pos.get(n.key);
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("class", "ag-edge");
+    const x0 = p0.x + CARD_W / 2, y0 = p0.y + CARD_H;
+    const x1 = p1.x + CARD_W / 2, y1 = p1.y;
+    const my = (y0 + y1) / 2;
+    path.setAttribute("d", "M" + x0 + "," + y0 + " C" + x0 + "," + my + " " + x1 + "," + my + " " + x1 + "," + y1);
+    edgeG.append(path);
+  }
+  svg.append(edgeG);
+
+  const links = previewLinks();
+  const linkG = document.createElementNS(SVG_NS, "g");
+  const packetG = document.createElementNS(SVG_NS, "g");
+  links.forEach((l, i) => {
+    const a = pos.get(l.from);
+    const b = pos.get(l.to);
+    if (!a || !b) return;
+    const x0 = a.x + CARD_W / 2, y0 = a.y + CARD_H / 2;
+    const x1 = b.x + CARD_W / 2, y1 = b.y + CARD_H / 2;
+    const cx = (x0 + x1) / 2, cy = Math.min(y0, y1) - 36 - (i % 3) * 14;
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("class", "ag-link k-" + (l.kind || "note") + " is-fresh");
+    path.setAttribute("d", "M" + x0 + "," + y0 + " Q" + cx + "," + cy + " " + x1 + "," + y1);
+    linkG.append(path);
+    const dot = document.createElementNS(SVG_NS, "circle");
+    dot.setAttribute("class", "ag-packet k-" + (l.kind || "note"));
+    dot.setAttribute("r", "5");
+    dot.dataset.x0 = String(x0); dot.dataset.y0 = String(y0);
+    dot.dataset.cx = String(cx); dot.dataset.cy = String(cy);
+    dot.dataset.x1 = String(x1); dot.dataset.y1 = String(y1);
+    dot.dataset.off = String(i * 0.29);
+    dot.setAttribute("cx", String(cx));
+    dot.setAttribute("cy", String(cy));
+    packetG.append(dot);
+  });
+  svg.append(linkG);
+
+  const nodeG = document.createElementNS(SVG_NS, "g");
+  for (const n of nodes) {
+    const p = pos.get(n.key);
+    const g = document.createElementNS(SVG_NS, "g");
+    g.setAttribute("class", "ag-node k-" + n.kind + " st-" + (n.status || "idle"));
+    g.setAttribute("transform", "translate(" + p.x + "," + p.y + ")");
+    if (n.botId) {
+      g.setAttribute("role", "button");
+      g.setAttribute("tabindex", "0");
+      g.addEventListener("click", () => {
+        state.selectedBotKey = n.key;
+        state.pinnedId = null;
+        setPreviewView("village");
+        setCameraMode("follow");
+      });
+    }
+    const rect = document.createElementNS(SVG_NS, "rect");
+    rect.setAttribute("width", String(CARD_W));
+    rect.setAttribute("height", String(CARD_H));
+    rect.setAttribute("rx", "8");
+    const dot = document.createElementNS(SVG_NS, "circle");
+    dot.setAttribute("class", "ag-status");
+    dot.setAttribute("cx", "14"); dot.setAttribute("cy", "18"); dot.setAttribute("r", "4.5");
+    const t1 = document.createElementNS(SVG_NS, "text");
+    t1.setAttribute("class", "ag-name"); t1.setAttribute("x", "24"); t1.setAttribute("y", "21");
+    t1.textContent = truncate(n.name, 19);
+    const t2 = document.createElementNS(SVG_NS, "text");
+    t2.setAttribute("class", "ag-title"); t2.setAttribute("x", "12"); t2.setAttribute("y", "37");
+    t2.textContent = truncate(n.title, 22);
+    const t3 = document.createElementNS(SVG_NS, "text");
+    t3.setAttribute("class", "ag-act"); t3.setAttribute("x", "12"); t3.setAttribute("y", "51");
+    t3.textContent = truncate(n.activity || "", 24);
+    g.append(rect, dot, t1, t2, t3);
+    nodeG.append(g);
+  }
+  svg.append(nodeG, packetG);
+
+  const byKey = new Map(nodes.map((n) => [n.key, n.name]));
+  commsEl.replaceChildren();
+  for (const l of links) {
+    const li = document.createElement("li");
+    li.className = "row";
+    const meta = document.createElement("span");
+    meta.className = "chip tone-" + (l.kind === "done" ? "ok" : l.kind === "blocker" ? "stop" : l.kind === "question" ? "warn" : l.kind === "answer" ? "ag" : l.kind === "handoff" ? "run" : "muted");
+    meta.textContent = String(l.kind || "sync").toUpperCase();
+    const msg = document.createElement("span");
+    msg.className = "row-text";
+    msg.textContent = " " + (byKey.get(l.from) || l.from) + " \u2192 " + (byKey.get(l.to) || l.to) + ": " + l.subject;
+    li.append(meta, msg);
+    commsEl.append(li);
+  }
+}
+
+function animateAgentsStage(now) {
+  if (state.view !== "agents") return;
+  for (const dot of $("agents-graph").querySelectorAll(".ag-packet")) {
+    const x0 = Number(dot.dataset.x0), y0 = Number(dot.dataset.y0);
+    const cx = Number(dot.dataset.cx), cy = Number(dot.dataset.cy);
+    const x1 = Number(dot.dataset.x1), y1 = Number(dot.dataset.y1);
+    const u = ((now / 1800) + Number(dot.dataset.off || 0)) % 1;
+    const omt = 1 - u;
+    dot.setAttribute("cx", String(omt * omt * x0 + 2 * omt * u * cx + u * u * x1));
+    dot.setAttribute("cy", String(omt * omt * y0 + 2 * omt * u * cy + u * u * y1));
+  }
+}
+
+function spawnDummyBot() {
+  const v = currentVillages()[0];
+  const spec = EXTRA_DUMMY_POOL[v.villagers.length % EXTRA_DUMMY_POOL.length];
+  const id = "u-extra-" + (v.villagers.length + 1);
+  const name = "Ultron-" + (v.villagers.length + 1);
+  const nowIso = new Date().toISOString();
+  v.villagers.push({
+    id, name, role: spec.role, provider: spec.provider, agentType: spec.agentType,
+    at: spec.at, activity: spec.activity, status: "working", lastSeenAt: nowIso
+  });
+  if (!Array.isArray(v.links)) v.links = [];
+  v.links.unshift({ id: "join-" + v.villagers.length, at: nowIso, from: "founder", to: id, kind: "handoff", subject: "Deployed to " + spec.at });
+  if (v.links.length > 6) v.links.length = 6;
+  v.log.unshift({ at: nowIso, who: name, text: "Deployed to " + spec.at });
+  syncMotionAndTiles();
+  renderSidePanel();
+  if (state.view === "agents") renderAgentsStage();
+}
+
+function buildFrameVillages(now) {
+  const list = currentVillages();
+  return list.map((v, idx) => {
+    const vt = state.tilesByVillage.get(v.id) || layoutTiles(v.buildings);
+    const isl = state.neighborhood.islands[idx] || state.neighborhood.islands[0];
+    const islOpts = {
+      angle: state.camera.angle,
+      projection: state.camera.projection,
+      originCol: isl.originCol,
+      originRow: isl.originRow,
+      span: state.neighborhood.span
+    };
+    const gates = Object.values(v.gates).map((g) => gateView(g));
+    const buildings = v.buildings.map((b) => ({
+      ...b,
+      _hitKey: list.length > 1 ? v.id + ":" + b.id : b.id,
+      _tiles: vt,
+      _islOpts: islOpts,
+      level: Math.max(buildingLevel(b.tasks), b.growth || 0),
+      scaffold: (b.tasks.review + b.tasks.inProgress) > 0,
+      ...(b.id === "proving_ground" ? { gates } : {})
+    }));
+    const m = motionFor(v.id);
+    const villagers = [];
+    for (const bot of v.villagers) {
+      const pos = m.frame(String(bot.id), now, false);
+      if (!pos) continue;
+      const botKey = v.id + ":" + bot.id;
+      villagers.push({
+        ...bot,
+        _botKey: botKey,
+        _villageTheme: v.theme || "software",
+        _islOpts: islOpts,
+        topic: topicForVillager(bot),
+        col: pos.col,
+        row: pos.row,
+        walking: pos.walking,
+        alpha: pos.alpha,
+        selected: state.selectedBotKey === botKey
+      });
+    }
+    return { id: v.id, name: v.name, theme: v.theme || "software", landmark: v.landmark || "browser_tower", tiles: vt, islOpts, buildings, villagers };
+  });
+}
+
+function showTipBox(title, about, level, tasks, activity, worldX, worldY) {
+  const tip = $("tip");
+  $("tip-name").textContent = title;
+  $("tip-about").textContent = about;
+  $("tip-level").textContent = level;
+  $("tip-tasks").textContent = tasks;
+  $("tip-activity").textContent = activity;
+  tip.hidden = false;
+  const anchor = worldToCss(worldX, worldY, state.cameraView);
+  const left = Math.min(Math.max(0, anchor.x - tip.offsetWidth / 2), Math.max(0, canvas.clientWidth - tip.offsetWidth));
+  let top = anchor.y - tip.offsetHeight - 12;
+  if (top < 0) top = anchor.y + 16;
+  tip.style.left = (canvas.offsetLeft + left) + "px";
+  tip.style.top = (canvas.offsetTop + top) + "px";
+}
+
+function drawFrame(now) {
+  animateAgentsStage(now);
+  if (state.view === "agents") {
+    requestAnimationFrame(drawFrame);
+    return;
+  }
+  if (!state.palette) state.palette = readPalette();
+  if (!canvas.width || !canvas.height) {
+    requestAnimationFrame(drawFrame);
+    return;
+  }
+  const fv = buildFrameVillages(now);
+  if (state.camera.viewMode === "cinematic" && !state.paused) {
+    const bots = fv.flatMap((v) => v.villagers);
+    if (now >= state.cinematicAt && bots.length) {
+      state.cinematicAt = now + 4500;
+      state.cinematicStop = (state.cinematicStop + 1) % (bots.length + 1);
+    }
+    const targetBot = state.cinematicStop === 0 ? null : bots[state.cinematicStop - 1];
+    if (targetBot) {
+      const pt = projectPoint(targetBot.col, targetBot.row, 18, targetBot._islOpts);
+      const w = state.neighborhood.world;
+      state.camera.zoom += (1.9 - state.camera.zoom) * 0.04;
+      state.camera.panX += (pt.x - (w.minX + w.width / 2) - state.camera.panX) * 0.05;
+      state.camera.panY += (pt.y - (w.minY + w.height / 2) - state.camera.panY) * 0.05;
+      updateCamera();
+    } else {
+      state.camera.zoom += (1.05 - state.camera.zoom) * 0.04;
+      state.camera.panX += (0 - state.camera.panX) * 0.05;
+      state.camera.panY += (0 - state.camera.panY) * 0.05;
+      updateCamera();
+    }
+  }
+  if (state.camera.follow) {
+    const bots = fv.flatMap((v) => v.villagers);
+    let target = bots.find((b) => b._botKey === state.selectedBotKey) || bots[0];
+    if (target) {
+      state.selectedBotKey = target._botKey;
+      const pt = projectPoint(target.col, target.row, 18, target._islOpts);
+      const w = state.neighborhood.world;
+      state.camera.panX += (pt.x - (w.minX + w.width / 2) - state.camera.panX) * 0.2;
+      state.camera.panY += (pt.y - (w.minY + w.height / 2) - state.camera.panY) * 0.2;
+      updateCamera();
+    }
+  }
+  if (state.selectedBotKey && !state.pinnedId) {
+    const bot = fv.flatMap((v) => v.villagers).find((b) => b._botKey === state.selectedBotKey);
+    if (bot) {
+      const pt = projectPoint(bot.col, bot.row, 48, bot._islOpts);
+      showTipBox(bot.name, providerRoleLabel(bot) + " \u00B7 " + orgTitlePreview(bot), "Tool rig: " + toolLabelForTopic(bot.topic, bot._villageTheme), "At " + bot.at, bot.activity, pt.x, pt.y);
+    } else {
+      state.selectedBotKey = null;
+      $("tip").hidden = true;
+    }
+  }
+  const dpr = window.devicePixelRatio || 1;
+  const view = state.cameraView;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.setTransform(
+    dpr * view.effScale, 0, 0, dpr * view.effScale,
+    (view.cssWidth / 2 - view.viewCenterX * view.effScale) * dpr,
+    (view.cssHeight / 2 - view.viewCenterY * view.effScale) * dpr
+  );
+  drawScene(ctx, {
+    palette: state.palette,
+    scale: view.effScale,
+    now,
+    reduced: false,
+    camera: state.camera,
+    neighborhood: state.neighborhood,
+    villages: fv,
+    tiles: state.tilesByVillage.get(fv[0].id),
+    buildings: fv[0].buildings,
+    villagers: fv[0].villagers,
+    showLinks: state.showLinks,
+    links: state.showLinks ? previewLinks() : []
+  });
+  requestAnimationFrame(drawFrame);
+}
+
+// Interactive zoom, pan, click-to-inspect
+let drag = false, moved = false, lx = 0, ly = 0, sx = 0, sy = 0, lastDragAt = 0;
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const ax = e.clientX - rect.left;
+  const ay = e.clientY - rect.top;
+  const pt = cssToWorld(ax, ay, state.cameraView);
+  state.camera.zoom = Math.min(6, Math.max(0.45, state.camera.zoom * (e.deltaY < 0 ? 1.14 : 1 / 1.14)));
+  const next = computeCameraView(canvas.clientWidth, canvas.clientHeight, state.neighborhood.world, state.camera);
+  const w = state.neighborhood.world;
+  state.camera.panX = pt.x - (ax - next.cssWidth / 2) / next.effScale - (w.minX + w.width / 2);
+  state.camera.panY = pt.y - (ay - next.cssHeight / 2) / next.effScale - (w.minY + w.height / 2);
+  updateCamera();
+  syncToolbar();
+}, { passive: false });
+
+canvas.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return;
+  drag = true; moved = false; lx = e.clientX; ly = e.clientY; sx = e.clientX; sy = e.clientY;
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  const dx = e.clientX - lx, dy = e.clientY - ly;
+  lx = e.clientX; ly = e.clientY;
+  if (!moved && Math.hypot(e.clientX - sx, e.clientY - sy) > 4) { moved = true; canvas.setPointerCapture?.(e.pointerId); }
+  if (moved) {
+    state.camera.follow = false;
+    state.camera.panX -= dx / state.cameraView.effScale;
+    state.camera.panY -= dy / state.cameraView.effScale;
+    updateCamera();
+    syncToolbar();
+  }
+});
+const stopDrag = () => { if (drag && moved) lastDragAt = performance.now(); drag = false; };
+canvas.addEventListener("pointerup", stopDrag);
+canvas.addEventListener("pointercancel", stopDrag);
+
+canvas.addEventListener("click", (e) => {
+  if (performance.now() - lastDragAt < 80) return;
+  const rect = canvas.getBoundingClientRect();
+  const wpt = cssToWorld(e.clientX - rect.left, e.clientY - rect.top, state.cameraView);
+  const fv = buildFrameVillages(performance.now());
+  const bots = fv.flatMap((v) => v.villagers);
+  const hitBot = villagerAt(wpt.x, wpt.y, bots);
+  if (hitBot) {
+    const bot = bots.find((b) => b.id === hitBot || b._botKey === hitBot);
+    state.pinnedId = null;
+    state.selectedBotKey = state.selectedBotKey === bot?._botKey ? null : bot?._botKey;
+    if (!state.selectedBotKey) $("tip").hidden = true;
+    return;
+  }
+  const hitB = buildingAt(wpt.x, wpt.y, fv.flatMap((v) => v.buildings));
+  if (hitB) {
+    state.camera.follow = false;
+    state.selectedBotKey = null;
+    state.pinnedId = state.pinnedId === hitB ? null : hitB;
+    if (state.pinnedId) {
+      const b = fv.flatMap((v) => v.buildings).find((x) => x._hitKey === hitB || x.id === hitB);
+      if (b) {
+        const c = buildingCentre(b.id, b._tiles, b._islOpts);
+        showTipBox(b.name, b.about, "Level " + b.level, taskSummary(b.tasks), b.active ? "Active now" : "Idle", c.x, c.y - 54);
+      }
+    } else $("tip").hidden = true;
+    syncToolbar();
+    return;
+  }
+  state.pinnedId = null; state.selectedBotKey = null; $("tip").hidden = true;
+});
+
+$("tab-village").addEventListener("click", () => setPreviewView("village"));
+$("tab-agents").addEventListener("click", () => setPreviewView("agents"));
+$("view-iso").addEventListener("click", () => setCameraMode("iso"));
+$("view-top").addEventListener("click", () => setCameraMode("top"));
+$("view-street").addEventListener("click", () => setCameraMode("street"));
+$("view-follow").addEventListener("click", () => setCameraMode(state.camera.follow ? "iso" : "follow"));
+$("view-cinematic").addEventListener("click", () => setCameraMode(state.camera.viewMode === "cinematic" ? "iso" : "cinematic"));
+$("btn-rotate").addEventListener("click", () => { state.camera.angle = normalizeAngle(state.camera.angle + 1); resize(); syncToolbar(); });
+$("btn-zoom-in").addEventListener("click", () => { state.camera.zoom = Math.min(6, state.camera.zoom * 1.25); updateCamera(); syncToolbar(); });
+$("btn-zoom-out").addEventListener("click", () => { state.camera.zoom = Math.max(0.45, state.camera.zoom / 1.25); updateCamera(); syncToolbar(); });
+$("btn-zoom-reset").addEventListener("click", () => { state.camera.viewMode = "iso"; frameVillage("all"); });
+$("btn-links").addEventListener("click", () => { state.showLinks = !state.showLinks; syncToolbar(); });
+$("theme-select").addEventListener("change", (e) => setContextTheme(e.target.value));
+$("btn-theme").addEventListener("click", () => applyTheme(state.theme === "night" ? "day" : "night"));
+$("btn-multi").addEventListener("click", () => { state.multi = !state.multi; state.selectedBotKey = null; state.pinnedId = null; $("tip").hidden = true; frameVillage("all"); resize(); renderSidePanel(); syncToolbar(); if (state.view === "agents") renderAgentsStage(); });
+$("btn-grow").addEventListener("click", growFeature);
+$("btn-step").addEventListener("click", () => { const prev = state.paused; state.paused = false; stepDummySimulation(); state.paused = prev; });
+$("btn-add-bot").addEventListener("click", spawnDummyBot);
+$("btn-pause").addEventListener("click", () => { state.paused = !state.paused; syncToolbar(); });
+$("btn-fullscreen").addEventListener("click", () => setFullscreen(!state.fullscreen));
+$("btn-exit-fs").addEventListener("click", () => setFullscreen(false));
+$("btn-fs-cam").addEventListener("click", () => {
+  const order = ["iso", "top", "street", "follow", "cinematic"];
+  setCameraMode(order[(order.indexOf(state.camera.viewMode) + 1) % order.length]);
+});
+window.addEventListener("keydown", (e) => {
+  if (e.target?.tagName === "INPUT" || e.target?.tagName === "SELECT") return;
+  if (e.key === "v" || e.key === "V") $("btn-fs-cam").click();
+  else if (e.key === "c" || e.key === "C") $("view-cinematic").click();
+  else if (e.key === "r" || e.key === "R") $("btn-rotate").click();
+  else if (e.key === "f" || e.key === "F") setFullscreen(!state.fullscreen);
+  else if (e.key === "Escape" && state.fullscreen) setFullscreen(false);
+});
+
+new ResizeObserver(resize).observe(canvas);
+syncMotionAndTiles();
+renderSidePanel();
+syncToolbar();
+resize();
+setInterval(stepDummySimulation, 2600);
+requestAnimationFrame(drawFrame);
+
+})();
+    </script>
+  </body>
+</html>
