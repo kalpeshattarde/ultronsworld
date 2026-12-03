@@ -219,6 +219,161 @@ export function commitByLabel(by, labels = {}) {
   return "Other";
 }
 
+// ------------------------------------------------------------------ token burn & guardrails
+
+/** Burn rate (USD per minute) at which a robot's heat ring and the burn pill turn amber. */
+export const HIGH_BURN_USD_PER_MIN = 0.5;
+
+const ALERT_VIEW = Object.freeze({
+  loop: Object.freeze({ label: "Loop", token: "stop" }),
+  conflict: Object.freeze({ label: "Conflict", token: "stop" }),
+  budget: Object.freeze({ label: "Budget", token: "warn" }),
+  approval: Object.freeze({ label: "Needs approval", token: "warn" }),
+});
+
+const positive = (v) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
+
+/** "$1.84", "<$0.01", "$12.3k". */
+export function formatUsd(value) {
+  const n = positive(value);
+  if (n === 0) return "$0.00";
+  if (n < 0.01) return "<$0.01";
+  if (n >= 10_000) return `$${(n / 1000).toFixed(1)}k`;
+  return `$${n.toFixed(2)}`;
+}
+
+/** "950", "412k", "1.2M". */
+export function formatTokens(value) {
+  const n = Math.floor(positive(value));
+  if (n < 1000) return String(n);
+  if (n < 999_500) return `${Math.round(n / 1000)}k`;
+  return `${(n / 1_000_000).toFixed(1)}M`;
+}
+
+/** Label and colour token for an alert kind, or null for unknown kinds. */
+export function alertView(kind) {
+  return Object.hasOwn(ALERT_VIEW, kind) ? { kind, ...ALERT_VIEW[kind] } : null;
+}
+
+/**
+ * Heat of a robot's ground ring: "alert" (loop or conflict, flashing crimson), "high" (fast burn or a
+ * budget cap hit, amber), "normal" (spending), or "none" (no usage seen).
+ */
+export function heatLevel(v, threshold = HIGH_BURN_USD_PER_MIN) {
+  if (v?.alert === "loop" || v?.alert === "conflict") return "alert";
+  if (v?.alert === "budget" || positive(v?.costPerMin) >= threshold) return "high";
+  if (positive(v?.usage?.costUsd) > 0 || positive(v?.usage?.tokens) > 0) return "normal";
+  return "none";
+}
+
+/** "$1.84 · $0.62/min · 412k tokens · claude-opus-5-5", or null before any usage. */
+export function usageLine(v) {
+  const u = v?.usage;
+  if (!u || (!positive(u.costUsd) && !positive(u.tokens))) return null;
+  const parts = [formatUsd(u.costUsd)];
+  if (positive(v.costPerMin)) parts.push(`${formatUsd(v.costPerMin)}/min`);
+  parts.push(`${formatTokens(u.tokens)} tokens`);
+  if (typeof u.model === "string" && u.model) parts.push(u.model);
+  return parts.join(" · ");
+}
+
+/** Header burn pill content. */
+export function burnView(metrics, threshold = HIGH_BURN_USD_PER_MIN) {
+  const m = metrics ?? {};
+  const calls = Math.floor(positive(m.calls));
+  const unpriced = Math.floor(positive(m.unpricedCalls));
+  return {
+    show: calls > 0 || positive(m.costUsd) > 0,
+    total: formatUsd(m.costUsd),
+    rate: `${formatUsd(m.costPerMin)}/min`,
+    level: positive(m.costPerMin) >= threshold ? "high" : "normal",
+    title:
+      `${formatUsd(m.costUsd)} spent over ${calls} model ${calls === 1 ? "call" : "calls"} ` +
+      `(${formatTokens(m.tokens)} tokens)` +
+      (unpriced ? `, ${unpriced} at unknown prices` : "") +
+      ". Burn rate is averaged over the last 5 minutes.",
+  };
+}
+
+const METRIC_KEYS = [
+  "costUsd",
+  "tokens",
+  "inputTokens",
+  "outputTokens",
+  "cacheReadTokens",
+  "cacheWriteTokens",
+  "calls",
+  "unpricedCalls",
+  "costPerMin",
+  "tokensPerMin",
+];
+
+/** Sum the burn metrics of several villages (combined neighbour view). */
+export function combinedMetrics(villages) {
+  const out = Object.fromEntries(METRIC_KEYS.map((k) => [k, 0]));
+  for (const v of Array.isArray(villages) ? villages : []) {
+    for (const k of METRIC_KEYS) out[k] += positive(v?.metrics?.[k]);
+  }
+  out.costUsd = Math.round(out.costUsd * 1e8) / 1e8;
+  out.costPerMin = Math.round(out.costPerMin * 1e4) / 1e4;
+  return out;
+}
+
+/** Session id inside a villager id (lead:S, agent:<provider>:S, sub:S:<agent>); "" for commit robots. */
+export function sessionOfId(id) {
+  const parts = String(id ?? "").split(":");
+  if (parts[0] === "lead") return parts.slice(1).join(":");
+  if (parts[0] === "agent") return parts.slice(2).join(":");
+  if (parts[0] === "sub") return parts[1] ?? "";
+  return "";
+}
+
+/**
+ * Pause / Resume / Approve / Block / budget controls for a builder row, or null when the robot has no
+ * controllable session (subagents are controlled through their session's main agent).
+ */
+export function controlView(v, sessions) {
+  if (!v || v.role === "subagent") return null;
+  const session = sessionOfId(v.id);
+  if (!session || !sessions || typeof sessions !== "object" || !Object.hasOwn(sessions, session)) {
+    return null;
+  }
+  const rec = sessions[session] ?? {};
+  const pending = Array.isArray(rec.pending) ? rec.pending : [];
+  return {
+    session,
+    paused: Boolean(rec.paused),
+    budgetUsd: typeof rec.budgetUsd === "number" ? rec.budgetUsd : null,
+    costUsd: positive(rec.costUsd),
+    hold: rec.hold && typeof rec.hold === "object" ? rec.hold : null,
+    pending,
+    canApprove: pending.length > 0 || Boolean(rec.hold),
+    canBlock: pending.length > 0,
+  };
+}
+
+/** Alert banner rows (newest first), each pointing at the first robot involved. */
+export function alertItems(alerts, limit = 4) {
+  const out = [];
+  for (const a of Array.isArray(alerts) ? alerts : []) {
+    const view = alertView(a?.kind);
+    if (!view) continue;
+    const names = Array.isArray(a.names) ? a.names.filter(Boolean) : [];
+    out.push({
+      id: String(a.id ?? a.kind),
+      kind: a.kind,
+      label: view.label,
+      token: view.token,
+      text: `${names.length ? names.join(" + ") : "An agent"}: ${a.reason ?? ""}`,
+      villager: Array.isArray(a.villagers) && a.villagers.length ? String(a.villagers[0]) : null,
+      session: typeof a.session === "string" ? a.session : null,
+      villageId: typeof a.villageId === "string" ? a.villageId : null,
+    });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
 export function sortLog(log, limit = 50) {
   const valid = (Array.isArray(log) ? log : []).filter(
     (entry) => entry && !Number.isNaN(Date.parse(entry.at)),

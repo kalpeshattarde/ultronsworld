@@ -102,4 +102,60 @@ describe("installHooks", () => {
     const s = await read();
     expect(s.hooks.SessionStart[0].hooks[0].command).toBe(HOOK_COMMAND_AUTOSTART);
   });
+
+  it("guard mode makes only PreToolUse synchronous, with the guard timeout", async () => {
+    const r = await installHooks(dir, { guard: true });
+    expect(r.added).toHaveLength(10);
+    let s = await read();
+    expect(s.hooks.PreToolUse[0].hooks[0]).toEqual({
+      type: "command",
+      command: `${HOOK_COMMAND} --guard --guard-timeout 600`,
+      async: false,
+      timeout: 600,
+    });
+    expect(s.hooks.PostToolUse[0].hooks[0]).toEqual({
+      type: "command",
+      command: HOOK_COMMAND,
+      async: true,
+      timeout: 5,
+    });
+    expect((await installHooks(dir, { guard: true })).unchanged).toHaveLength(10);
+
+    const custom = await installHooks(dir, { guard: true, guardTimeout: 120 });
+    expect(custom.added).toEqual(["PreToolUse"]);
+    expect((await read()).hooks.PreToolUse[0].hooks[0]).toMatchObject({
+      async: false,
+      timeout: 120,
+    });
+
+    const back = await installHooks(dir);
+    expect(back.added).toEqual(["PreToolUse"]);
+    s = await read();
+    expect(s.hooks.PreToolUse).toHaveLength(1);
+    expect(s.hooks.PreToolUse[0].hooks[0]).toEqual({
+      type: "command",
+      command: HOOK_COMMAND,
+      async: true,
+      timeout: 5,
+    });
+  });
+
+  it("read-usage adds the flag to every event", async () => {
+    await installHooks(dir, { readUsage: true, guard: true, guardTimeout: 30 });
+    const s = await read();
+    for (const event of HOOK_EVENTS) {
+      expect(s.hooks[event][0].hooks[0].command).toContain(" --read-usage");
+    }
+    expect(s.hooks.PreToolUse[0].hooks[0].command).toBe(
+      `${HOOK_COMMAND} --read-usage --guard --guard-timeout 30`,
+    );
+    const r = await installHooks(dir, { remove: true });
+    expect(r.removed).toHaveLength(10);
+  });
+
+  it("rejects guard timeouts outside 10-3600 whole seconds", async () => {
+    await expect(installHooks(dir, { guard: true, guardTimeout: 5 })).rejects.toThrow(/10 to 3600/);
+    await expect(installHooks(dir, { guard: true, guardTimeout: 1.5 })).rejects.toThrow();
+    await expect(installHooks(dir, { guard: true, guardTimeout: 4000 })).rejects.toThrow();
+  });
 });

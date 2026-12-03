@@ -4,6 +4,32 @@ Chronological record of work across both **Claude Code (`[claude-code]`)** and *
 
 ---
 
+## Phase 1 (part 1): Agent Control Plane Backend, Usage Proxy & Panel Controls (`[claude-code]`)
+- **Token & cost burn (`src/pricing.mjs`, `src/event-model.mjs`):**
+  - New `Usage` event and optional `usage` / `owner` / `control` event fields.
+  - Per-session, per-building and per-robot tokens and cost, with a rolling 5-minute `costPerMin`.
+  - Cost is estimated from a model price table when not reported.
+- **Guardrails (`src/event-model.mjs`):**
+  - Loop detector: 3 failures in a row, or the same tool and target 5 times in 60s.
+  - Conflict detector: two sessions writing one path within 120s, shown with a red `conflict` link.
+  - Budget alerts, and session Pause / Resume / Approve / Block / budget cap with pending-call expiry.
+- **Control endpoints (`src/server.mjs`):** `GET/POST /control/session`, `GET /control/decision`, and guarded `PreToolUse` replies (`allow` / `hold`).
+- **Opt-in hooks (`src/hook.mjs`, `src/install-hooks.mjs`):**
+  - `avw hooks install --guard [--guard-timeout]`: a synchronous PreToolUse that exits `2` with a plain reason on Block.
+  - `--read-usage`: transcript token tally, numbers and model only.
+  - `AVW_OWNER` labels.
+- **Usage proxy (`src/proxy.mjs`, `avw proxy`):**
+  - `127.0.0.1:4320` passthrough for Anthropic and OpenAI (JSON and SSE) that reads only usage and model.
+  - Session and daily budgets plus an rpm kill switch, answered with provider-shaped `429`s.
+- **Panel UI (`public/render-model.mjs`, `public/panel.mjs`, `public/index.html`):**
+  - Header burn pill and alert banner.
+  - Per-builder spend, alert reason and waiting calls.
+  - Pause / Resume / Approve / Block / budget-cap controls.
+  - Wiring these into `public/village.mjs`, plus the 3D/2D heat rings and conflict beams, is next (see `CONTINUATION.md`).
+- **Tests:** 5 new suites (`pricing`, `guardrails`, `control`, `proxy`, `hook-guard`) plus additions to `install-hooks` and `render-model`. `23/23` suites and `251/251` tests pass.
+
+---
+
 ## `ea0cf40` — Rename Package, Docs, and Repo References to `ultronsworld` (`[antigravity]`)
 - Renamed npm package name and CLI bin alias from `agents-virtual-world` to `ultronsworld` across `package.json` and `package-lock.json` (while retaining short alias `avw`).
 - Updated all repository URLs, clone commands, `npx` / `npm install -g` snippets, CLI prompt strings, browser copy buttons, `LEGACY_MARKERS` in `src/install-hooks.mjs`, and traversal assertion in `test/server.test.ts`.

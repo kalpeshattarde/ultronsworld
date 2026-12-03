@@ -19,10 +19,19 @@ import {
 } from "../public/layout.mjs";
 import { createMotion, STATUS_ALPHA, WALK_MS } from "../public/motion.mjs";
 import {
+  alertItems,
   buildingLevel,
+  burnView,
+  combinedMetrics,
   commitByLabel,
+  controlView,
   formatAgo,
+  formatTokens,
+  formatUsd,
   gateRows,
+  heatLevel,
+  sessionOfId,
+  usageLine,
   gateView,
   labelForConnection,
   providerRoleLabel,
@@ -335,6 +344,7 @@ describe("3D rotation, top-down projection, zoom camera, and neighbour layout", 
         className: "",
         textContent: "",
         hidden: false,
+        dataset: {},
         setAttribute(k, v) {
           this.attrs[k] = String(v);
         },
@@ -393,6 +403,245 @@ describe("3D rotation, top-down projection, zoom camera, and neighbour layout", 
       expect(meta.children.some((c) => c?.textContent?.includes("timeline"))).toBe(true);
     } finally {
       globalThis.document = prevDoc;
+    }
+  });
+});
+
+/** Minimal DOM stand-in: nodes remember children, attributes, and their last listener per event. */
+function fakeDom() {
+  const ids = new Map();
+  const makeNode = (tag: string, ns = "html") => ({
+    tagName: tag,
+    ns,
+    attrs: {},
+    children: [] as any[],
+    listeners: {} as Record<string, (e: any) => void>,
+    className: "",
+    textContent: "",
+    hidden: false,
+    dataset: {} as Record<string, string>,
+    setAttribute(k: string, v: unknown) {
+      this.attrs[k] = String(v);
+    },
+    addEventListener(type: string, fn: (e: any) => void) {
+      this.listeners[type] = fn;
+    },
+    append(...args: any[]) {
+      this.children.push(...args);
+    },
+    replaceChildren(...args: any[]) {
+      this.children = [...args];
+    },
+  });
+  const doc = {
+    createElement: (t: string) => makeNode(t),
+    createElementNS: (ns: string, t: string) => makeNode(t, ns),
+    getElementById(id: string) {
+      if (!ids.has(id)) ids.set(id, makeNode("div"));
+      return ids.get(id);
+    },
+  };
+  const prevDoc = globalThis.document;
+  globalThis.document = doc;
+  return { doc, ids, restore: () => (globalThis.document = prevDoc) };
+}
+
+const press = (node: any) => node.listeners.click({ stopPropagation() {} });
+
+describe("token burn, alerts and agent controls", () => {
+  it("formats dollars and token counts", () => {
+    expect(formatUsd(0)).toBe("$0.00");
+    expect(formatUsd(-3)).toBe("$0.00");
+    expect(formatUsd(Number.NaN)).toBe("$0.00");
+    expect(formatUsd(0.004)).toBe("<$0.01");
+    expect(formatUsd(1.844)).toBe("$1.84");
+    expect(formatUsd(12_345)).toBe("$12.3k");
+    expect(formatTokens(950)).toBe("950");
+    expect(formatTokens(412_300)).toBe("412k");
+    expect(formatTokens(1_234_567)).toBe("1.2M");
+  });
+
+  it("colours each robot's heat ring from its alert and burn rate", () => {
+    expect(heatLevel({})).toBe("none");
+    expect(heatLevel({ usage: { costUsd: 0.2, tokens: 900 } })).toBe("normal");
+    expect(heatLevel({ usage: { costUsd: 2 }, costPerMin: 0.8 })).toBe("high");
+    expect(heatLevel({ alert: "budget" })).toBe("high");
+    expect(heatLevel({ alert: "loop" })).toBe("alert");
+    expect(heatLevel({ alert: "conflict", costPerMin: 0 })).toBe("alert");
+    expect(usageLine({})).toBeNull();
+    expect(
+      usageLine({
+        usage: { costUsd: 1.5, tokens: 412_000, model: "claude-opus-5-5" },
+        costPerMin: 0.62,
+      }),
+    ).toBe("$1.50 · $0.62/min · 412k tokens · claude-opus-5-5");
+  });
+
+  it("builds the header burn pill and sums neighbour villages", () => {
+    expect(burnView(undefined).show).toBe(false);
+    const view = burnView({
+      costUsd: 3.2,
+      costPerMin: 0.75,
+      calls: 4,
+      tokens: 52_000,
+      unpricedCalls: 1,
+    });
+    expect(view).toMatchObject({ show: true, total: "$3.20", rate: "$0.75/min", level: "high" });
+    expect(view.title).toContain("4 model calls");
+    expect(view.title).toContain("1 at unknown prices");
+    const sum = combinedMetrics([
+      { metrics: { costUsd: 1.1, costPerMin: 0.2, calls: 2, tokens: 10 } },
+      { metrics: { costUsd: 2.2, costPerMin: -1, calls: 1, tokens: Number.NaN } },
+      {},
+    ]);
+    expect(sum).toMatchObject({ costUsd: 3.3, costPerMin: 0.2, calls: 3, tokens: 10 });
+  });
+
+  it("offers controls only for a main agent whose session the server knows", () => {
+    expect(sessionOfId("lead:abc")).toBe("abc");
+    expect(sessionOfId("agent:chatgpt:c1")).toBe("c1");
+    expect(sessionOfId("sub:abc:u1")).toBe("abc");
+    expect(sessionOfId("sig:commit")).toBe("");
+    const sessions = {
+      abc: {
+        paused: true,
+        budgetUsd: 5,
+        costUsd: 1.2,
+        hold: null,
+        pending: [{ callId: "x", tool: "Edit", kind: "paused" }],
+      },
+    };
+    expect(controlView({ id: "lead:abc", role: "lead" }, sessions)).toMatchObject({
+      session: "abc",
+      paused: true,
+      budgetUsd: 5,
+      costUsd: 1.2,
+      canApprove: true,
+      canBlock: true,
+    });
+    expect(controlView({ id: "sub:abc:u1", role: "subagent" }, sessions)).toBeNull();
+    expect(controlView({ id: "lead:zzz", role: "lead" }, sessions)).toBeNull();
+    expect(controlView({ id: "lead:constructor", role: "lead" }, {})).toBeNull();
+    expect(
+      controlView({ id: "lead:abc", role: "lead" }, { abc: { hold: { kind: "loop" } } }),
+    ).toMatchObject({ canApprove: true, canBlock: false, budgetUsd: null, pending: [] });
+  });
+
+  it("lists banner alerts with the first robot involved, at most four", () => {
+    const items = alertItems([
+      {
+        id: "conflict|src/a.ts",
+        kind: "conflict",
+        names: ["Claude", "Codex"],
+        villagers: ["lead:abc", "agent:chatgpt:c1"],
+        reason: "Parallel edits on src/a.ts",
+      },
+      { id: "x", kind: "mystery", reason: "ignored" },
+      { id: "approval|abc", kind: "approval", session: "abc", villagers: [], reason: "1 waiting" },
+    ]);
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({
+      label: "Conflict",
+      token: "stop",
+      villager: "lead:abc",
+      text: "Claude + Codex: Parallel edits on src/a.ts",
+    });
+    expect(items[1]).toMatchObject({ label: "Needs approval", villager: null, session: "abc" });
+    expect(alertItems(new Array(9).fill({ kind: "loop", reason: "r" }))).toHaveLength(4);
+    expect(alertItems(null)).toEqual([]);
+  });
+
+  it("renders the burn pill, the alert banner, and per-agent controls", () => {
+    const { doc, ids, restore } = fakeDom();
+    try {
+      const sent: any[] = [];
+      const picked: string[] = [];
+      renderPanel(
+        doc,
+        {
+          buildings: [{ id: "market_hall", name: "Web App", tasks: { done: 0, todo: 1 } }],
+          villagers: [
+            {
+              id: "lead:abc",
+              name: "Claude",
+              role: "lead",
+              provider: "claude",
+              at: "market_hall",
+              status: "waiting",
+              activity: "Waiting for approval: Edit app.ts",
+              lastSeenAt: new Date(NOW).toISOString(),
+              alert: "loop",
+              alertReason: "3 failures in a row",
+              usage: { costUsd: 1.5, tokens: 2000 },
+              costPerMin: 0.9,
+            },
+          ],
+          sessions: {
+            abc: {
+              paused: false,
+              budgetUsd: null,
+              costUsd: 1.5,
+              hold: { kind: "loop", reason: "3 failures in a row" },
+              pending: [{ callId: "c1", tool: "Edit", target: "app.ts", kind: "loop" }],
+            },
+          },
+          metrics: { costUsd: 1.5, costPerMin: 0.9, calls: 3, tokens: 2000 },
+          alerts: [
+            {
+              id: "loop|lead:abc",
+              kind: "loop",
+              villagers: ["lead:abc"],
+              names: ["Claude"],
+              reason: "3 failures in a row",
+            },
+          ],
+          gates: {},
+          git: { recent: [] },
+          log: [],
+        },
+        {
+          now: NOW,
+          onSelectBuilder: (k: string) => picked.push(k),
+          onControl: (c: any) => sent.push(c),
+        },
+      );
+
+      expect(ids.get("burn").hidden).toBe(false);
+      expect(ids.get("burn").dataset.level).toBe("high");
+      expect(ids.get("burn-total").textContent).toBe("$1.50");
+      expect(ids.get("burn-rate").textContent).toBe("$0.90/min");
+
+      const banner = ids.get("alert-banner");
+      expect(banner.hidden).toBe(false);
+      expect(banner.children).toHaveLength(1);
+      press(banner.children[0].children.find((c: any) => c.textContent === "Show"));
+      expect(picked).toEqual(["lead:abc"]);
+
+      const row = ids.get("builders").children[0];
+      expect(row.children.some((c: any) => c.textContent === "Waiting: Edit app.ts (loop)")).toBe(
+        true,
+      );
+      const controls = row.children.find((c: any) => c.className === "row-controls");
+      const button = (label: string) =>
+        controls.children.find((c: any) => c.tagName === "button" && c.textContent === label);
+      expect(
+        controls.children.filter((c: any) => c.tagName === "button").map((c: any) => c.textContent),
+      ).toEqual(["Pause", "Approve", "Block", "Set cap"]);
+      press(button("Approve"));
+      press(button("Block"));
+      const input = controls.children.find((c: any) => c.tagName === "input");
+      for (const value of ["2.5", "-1", ""]) {
+        input.value = value;
+        press(button("Set cap"));
+      }
+      expect(sent).toEqual([
+        { session: "abc", action: "approve" },
+        { session: "abc", action: "block" },
+        { session: "abc", action: "budget", budgetUsd: 2.5 },
+        { session: "abc", action: "budget", budgetUsd: null },
+      ]);
+    } finally {
+      restore();
     }
   });
 });

@@ -159,6 +159,41 @@ Restart Claude Code after installing or removing hooks. `hooks install` edits **
 
 ---
 
+## Cost, loops and conflicts (opt-in agent control)
+
+The village adds up each agent's token spend, flags a **loop** and a **conflict**, and can hold a session's tool calls until you decide.
+- A loop is 3 failures in a row, or the same tool on the same target 5 times in a minute.
+- A conflict is two sessions editing the same file within 2 minutes.
+
+Each of these is opt-in:
+
+```bash
+# Guard mode: PreToolUse waits while a session is paused, over budget, or held for a loop or conflict.
+# Approve lets the call run; Block stops it and tells the agent why. Held calls are blocked after 600s.
+node bin/avw.mjs hooks install --project ../my-project --guard --guard-timeout 600
+
+# Count Claude Code token usage from its transcript (only model names and token counts are read)
+node bin/avw.mjs hooks install --project ../my-project --read-usage
+
+# Or route API calls through a local usage proxy with budgets and a runaway kill switch
+node bin/avw.mjs proxy --project ../my-project --budget 5 --daily-budget 25 --max-rpm 60
+#   ANTHROPIC_BASE_URL=http://127.0.0.1:4320/anthropic
+#   OPENAI_BASE_URL=http://127.0.0.1:4320/openai/v1
+```
+
+Use either `--read-usage` or the proxy for an agent, not both, or its spend is counted twice. Run `node bin/avw.mjs proxy --help` for every proxy option, including price overrides (`--pricing prices.json`).
+
+Sessions can also be controlled over local HTTP, for example:
+
+```bash
+curl -X POST http://127.0.0.1:4319/control/session -H "content-type: application/json" \
+  -d '{"session":"<12-char session id>","action":"pause"}'
+```
+
+The actions are `pause`, `resume`, `approve`, `block` and `budget` (with `budgetUsd`). Session ids are the keys of `sessions` in `GET /state`. The village panel buttons for these are being wired up next (see [CONTINUATION.md](CONTINUATION.md)).
+
+---
+
 ## Privacy and safety
 
 Only minimal metadata ever leaves Claude Code to your own computer (`127.0.0.1`):
@@ -167,6 +202,8 @@ Only minimal metadata ever leaves Claude Code to your own computer (`127.0.0.1`)
 - For shell commands: only the program name and a matched category (`typecheck`, `lint`, `tests`, `git_commit`, etc.)
 
 Never sent or stored: file contents, prompts, full shell commands, tool output, transcript paths, or secrets.
+
+The opt-in extras keep the same rule. `--read-usage` sends only model names and token counts. `avw proxy` passes requests and responses through unchanged and sends the village only each response's usage numbers and model name; prompts, completions, headers and API keys are never stored or logged.
 
 Server guards:
 - Binds `127.0.0.1` only.

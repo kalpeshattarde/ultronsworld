@@ -2,11 +2,12 @@
 // Agent Village CLI (`avw`). Supports single-project or combined neighbour-village servers,
 // separate per-project localhost auto-ports, hooks, live emit, instance listing, and message board.
 import { spawn } from "node:child_process";
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConfigOrThrow } from "../src/config.mjs";
-import { installHooks } from "../src/install-hooks.mjs";
+import { GUARD_TIMEOUT, USAGE_LIMITS } from "../src/contract.mjs";
+import { checkGuardTimeout, installHooks } from "../src/install-hooks.mjs";
 import {
   findFreePort,
   findInstanceForProject,
@@ -18,6 +19,13 @@ import {
   stateMatchesExactProjects,
 } from "../src/instances.mjs";
 import { run as runMsg } from "../src/msg.mjs";
+import { MODEL_PRICING, mergePricing, PRICING_AS_OF } from "../src/pricing.mjs";
+import {
+  createUsageProxy,
+  createVillageClient,
+  DEFAULT_PROXY_PORT,
+  DEFAULT_UPSTREAMS,
+} from "../src/proxy.mjs";
 import { createVillageServer } from "../src/server.mjs";
 
 const SELF_PATH = fileURLToPath(import.meta.url);
@@ -29,7 +37,8 @@ Usage:
   avw serve  [--project <path> ...] [--projects <p1,p2>] [--demo] [--port <number|auto>] [--background]
   avw ensure [--project <path> ...] [--projects <p1,p2>] [--port <number|auto>]
   avw list
-  avw hooks  install|remove [--project <path>] [--autostart]
+  avw hooks  install|remove [--project <path>] [--autostart] [--guard [--guard-timeout <sec>]] [--read-usage]
+  avw proxy  [--port 4320] [--budget <usd>] [--daily-budget <usd>] [--max-rpm <n>] [--project <path>]
   avw emit   --project <path> --provider <name> --event <PreToolUse|...> [--tool <tool>] [--path <rel>]
   avw msg    send|inbox|thread [--project <path>] ...
   avw prompt [--project <path> ...] [--projects <p1,p2>] [--separate] [--npx]
@@ -42,6 +51,8 @@ Examples:
   avw ensure --project ../api --project ../web
   avw list
   avw hooks install --project ../my-app --autostart
+  avw hooks install --project ../my-app --guard --read-usage
+  avw proxy --project ../my-app --budget 5 --daily-budget 25 --max-rpm 60
   avw emit --project ../my-app --provider chatgpt --event PreToolUse --tool Edit --path src/app.ts
   avw prompt --project ../api --project ../web
 
@@ -52,8 +63,45 @@ Options:
   --port <num|auto>   Port number or "auto" to pick the next free localhost port (default: 4319)
   --background        Start serve detached in the background and exit
   --autostart         With hooks install, start Agent Village automatically on SessionStart
+  --guard             With hooks install, make PreToolUse wait while a session is paused, over its
+                      budget, or held for a loop / conflict, until you press Approve or Block
+  --guard-timeout <s> Seconds a held tool call waits before it is blocked (default 600, 10-3600)
+  --read-usage        With hooks install, add up token usage from the Claude Code transcript
+                      (numbers and model names only)
   --separate          With prompt, generate separate per-project localhost prompts
   --npx               With prompt, use "npx -y ultronsworld" instead of local file path
+
+Run "avw proxy --help" for the usage proxy options.
+`;
+
+const PROXY_HELP = `avw proxy — opt-in local usage proxy for model APIs (127.0.0.1 only).
+
+Requests and responses pass through unchanged. The proxy reads only the numeric usage and model of
+each response, sends those numbers to Agent Village, and answers HTTP 429 when a cap is reached.
+Prompts, completions, headers and API keys are never stored, logged, or sent to the village.
+
+Usage:
+  avw proxy [--port 4320] [--budget <usd>] [--daily-budget <usd>] [--max-rpm <n>]
+            [--project <path>] [--village-port <n>] [--pricing <file.json>]
+            [--anthropic-upstream <url>] [--openai-upstream <url>]
+
+Then point your tools at it:
+  ANTHROPIC_BASE_URL=http://127.0.0.1:4320/anthropic
+  OPENAI_BASE_URL=http://127.0.0.1:4320/openai/v1
+
+Options:
+  --budget <usd>        Stop a session's API calls once it has spent this much
+  --daily-budget <usd>  Stop all API calls once this much is spent today (local time)
+  --max-rpm <n>         Runaway-loop kill switch: at most n calls per session per minute
+  --project <path>      Project whose village receives usage (default: current folder)
+  --village-port <n>    Village port (default: the running village for --project, else its config)
+  --pricing <file>      JSON price overrides: { "<model>": { "input": 3, "output": 15 } } (USD per 1M tokens)
+  --anthropic-upstream  Anthropic API base (default ${DEFAULT_UPSTREAMS.anthropic})
+  --openai-upstream     OpenAI API base (default ${DEFAULT_UPSTREAMS.openai})
+
+Sessions: send the header "x-avw-session: <id>" to label a session (Claude Code:
+ANTHROPIC_CUSTOM_HEADERS="x-avw-session: myrun1"). Use either the proxy or "hooks install
+--read-usage" for a given agent, not both, or its spend is counted twice.
 `;
 
 function readFlag(argv, name) {
@@ -312,7 +360,7 @@ async function cmdHooks(argv) {
   const action = argv[0];
   if (!action || action === "--help" || action === "-h") {
     console.log(
-      "Usage:\n  avw hooks install --project <path> [--autostart]\n  avw hooks remove --project <path>",
+      "Usage:\n  avw hooks install --project <path> [--autostart] [--guard [--guard-timeout <sec>]] [--read-usage]\n  avw hooks remove --project <path>",
     );
     return action ? 0 : 1;
   }
@@ -323,7 +371,15 @@ async function cmdHooks(argv) {
   const projectRoot = await assertProjectDir(readFlag(rest, "project"));
   const remove = action === "remove";
   const autostart = rest.includes("--autostart");
-  const r = await installHooks(projectRoot, { remove, autostart });
+  const guard = rest.includes("--guard");
+  const rawTimeout = readFlag(rest, "guard-timeout");
+  if (rawTimeout !== undefined && !guard) {
+    throw new Error("--guard-timeout only applies with --guard.");
+  }
+  const guardTimeout =
+    rawTimeout === undefined ? GUARD_TIMEOUT.default : checkGuardTimeout(rawTimeout);
+  const readUsage = rest.includes("--read-usage");
+  const r = await installHooks(projectRoot, { remove, autostart, guard, guardTimeout, readUsage });
   if (remove) {
     console.log(
       r.removed.length
@@ -339,9 +395,116 @@ async function cmdHooks(argv) {
       console.log("Agent Village hooks were already set up. Nothing changed.");
     }
     console.log(`Hook target: ${r.hookCommand}`);
+    if (r.guard) {
+      console.log(
+        `Guard mode: PreToolUse now waits (up to ${r.guardTimeout}s) while a session is paused, over budget, or held for a loop or conflict. Approve or Block it in the village.`,
+      );
+    }
+    if (r.readUsage) {
+      console.log(
+        "Usage reading: token counts and model names are read from the Claude Code transcript (never its text).",
+      );
+    }
     console.log("Your other settings were kept. .claude/settings.json was not touched.");
     console.log("Restart Claude Code to load hooks, then run: avw serve --project " + projectRoot);
   }
+  return 0;
+}
+
+function parseUsdFlag(argv, name) {
+  const raw = readFlag(argv, name);
+  if (raw === undefined) return null;
+  const v = Number(raw);
+  if (!Number.isFinite(v) || v <= 0 || v > USAGE_LIMITS.maxBudgetUsd) {
+    throw new Error(
+      `--${name} must be a dollar amount above 0 and up to ${USAGE_LIMITS.maxBudgetUsd}.`,
+    );
+  }
+  return v;
+}
+
+function parseWholeFlag(argv, name, { min, max, fallback }) {
+  const raw = readFlag(argv, name);
+  if (raw === undefined) return fallback;
+  const v = Number(raw);
+  if (!Number.isInteger(v) || v < min || v > max) {
+    throw new Error(`--${name} must be a whole number from ${min} to ${max}.`);
+  }
+  return v;
+}
+
+async function cmdProxy(argv) {
+  if (argv.includes("--help") || argv.includes("-h")) {
+    console.log(PROXY_HELP);
+    return 0;
+  }
+  const projectRoot = await assertProjectDir(readFlag(argv, "project"));
+  const config = await loadConfigOrThrow(projectRoot);
+  const port = parseWholeFlag(argv, "port", { min: 1, max: 65535, fallback: DEFAULT_PROXY_PORT });
+  const budgetUsd = parseUsdFlag(argv, "budget");
+  const dailyBudgetUsd = parseUsdFlag(argv, "daily-budget");
+  const maxCallsPerMin = parseWholeFlag(argv, "max-rpm", { min: 1, max: 100_000, fallback: 0 });
+  let villagePort = parseWholeFlag(argv, "village-port", { min: 1, max: 65535, fallback: 0 });
+  if (!villagePort) {
+    const found = await findInstanceForProject(projectRoot);
+    villagePort = found?.port ?? config.port ?? 4319;
+  }
+  let pricing = MODEL_PRICING;
+  const pricingFile = readFlag(argv, "pricing");
+  if (pricingFile) {
+    let raw;
+    try {
+      raw = JSON.parse(await readFile(path.resolve(pricingFile), "utf8"));
+    } catch {
+      throw new Error(`Could not read ${pricingFile} as JSON pricing.`);
+    }
+    const merged = mergePricing(raw);
+    for (const e of merged.errors) console.warn(`Pricing: ${e}`);
+    pricing = merged.table;
+  }
+  const upstreams = {
+    anthropic: readFlag(argv, "anthropic-upstream") ?? DEFAULT_UPSTREAMS.anthropic,
+    openai: readFlag(argv, "openai-upstream") ?? DEFAULT_UPSTREAMS.openai,
+  };
+  const client = createVillageClient({ port: villagePort, project: projectKey(projectRoot) });
+  const proxy = createUsageProxy({
+    port,
+    budgetUsd,
+    dailyBudgetUsd,
+    maxCallsPerMin,
+    upstreams,
+    pricing,
+    emit: client.emit,
+    holdCheck: client.holdCheck,
+  });
+  let actual;
+  try {
+    actual = await proxy.listen();
+  } catch (err) {
+    console.error(
+      `Agent Village usage proxy could not start on port ${port}: ${err?.code ?? err}. Pass --port <number>.`,
+    );
+    return 1;
+  }
+  const limits = [
+    budgetUsd ? `$${budgetUsd.toFixed(2)} per session` : null,
+    dailyBudgetUsd ? `$${dailyBudgetUsd.toFixed(2)} per day` : null,
+    maxCallsPerMin ? `${maxCallsPerMin} calls per minute per session` : null,
+  ].filter(Boolean);
+  console.log(`Agent Village usage proxy on http://127.0.0.1:${actual} (Ctrl+C to stop)
+Point your tools at it (prompts, completions and keys pass straight through and are never sent to the village):
+  ANTHROPIC_BASE_URL=http://127.0.0.1:${actual}/anthropic
+  OPENAI_BASE_URL=http://127.0.0.1:${actual}/openai/v1
+Limits: ${limits.length ? limits.join(" · ") : "none (pass --budget, --daily-budget or --max-rpm)"}
+Reporting usage to Agent Village on http://127.0.0.1:${villagePort} (${config.projectName}). Prices as of ${PRICING_AS_OF}.`);
+
+  await new Promise((resolve) => {
+    const shutdown = () => {
+      proxy.close().then(resolve);
+    };
+    process.once("SIGINT", shutdown);
+    process.once("SIGTERM", shutdown);
+  });
   return 0;
 }
 
@@ -457,6 +620,7 @@ export async function main(argv = process.argv.slice(2)) {
   if (cmd === "ensure") return cmdEnsure(argv.slice(1));
   if (cmd === "list") return cmdList();
   if (cmd === "hooks") return cmdHooks(argv.slice(1));
+  if (cmd === "proxy") return cmdProxy(argv.slice(1));
   if (cmd === "emit") return cmdEmit(argv.slice(1));
   if (cmd === "msg") return runMsg(argv.slice(1));
   if (cmd === "prompt") return cmdPrompt(argv.slice(1));

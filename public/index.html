@@ -32,6 +32,11 @@
         <button id="btn-fullscreen" class="btn" type="button" aria-pressed="false">
           Full screen
         </button>
+        <p id="burn" class="pill burn" data-level="normal" hidden>
+          <span class="burn-label">Burn</span>
+          <span id="burn-total" class="burn-total">$0.00</span>
+          <span id="burn-rate" class="burn-rate">$0.00/min</span>
+        </p>
         <p id="conn" class="pill" role="status" aria-live="polite" data-mode="connecting">
           Connecting
         </p>
@@ -50,6 +55,15 @@
       <button id="fs-theme" class="btn btn-sm" type="button">Night mode</button>
       <button id="btn-exit-fs" class="btn btn-sm" type="button">Exit full screen</button>
     </div>
+
+    <div
+      id="alert-banner"
+      class="alert-banner"
+      role="region"
+      aria-label="Agent alerts"
+      aria-live="polite"
+      hidden
+    ></div>
 
     <div id="boot-note" class="boot-note" hidden></div>
 
@@ -153,7 +167,8 @@
         <p id="map-help" class="map-help">
           Drag to orbit, right-drag to pan, scroll or pinch to zoom toward the cursor, double-click
           to fly in, click any robot or building to inspect. Keys: V camera view, C cinematic, R
-          rotate, + / - zoom, 0 fit, F full screen.
+          rotate, + / - zoom, 0 fit, F full screen. The ring under each robot shows its token burn:
+          teal while spending, amber when burning fast, flashing red for a loop or edit conflict.
         </p>
       </section>
 
@@ -173,6 +188,7 @@
             <span class="chip tone-warn">Question</span>
             <span class="chip tone-ag">Answer</span>
             <span class="chip tone-stop">Blocker</span>
+            <span class="chip tone-stop">Conflict</span>
             <span class="chip tone-ok">Done</span>
           </div>
         </div>

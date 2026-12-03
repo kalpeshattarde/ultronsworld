@@ -1,34 +1,133 @@
 # Session Handoff & Continuation (`CONTINUATION.md`)
 
 > Last synced across **Claude Code (`[claude-code]`)** and **Antigravity (`[antigravity]`)** sessions.
+> Last update: 2026-12-03 `[claude-code]`, part way through **Phase 1** of the AI Agent Control Plane upgrade.
 
 ---
 
 ## 1. Current Repository State
 - **GitHub Repository:** `https://github.com/kalpeshattarde/ultronsworld.git` (`branch: main`)
 - **NPM Package Name:** `ultronsworld` (`bin`: `avw`, `ultronsworld`, version `0.1.0`)
-- **Latest Clean Code State:**
-  - `248c8af` — Sculpted 3D Ultron Prime units, Follow Bot 3/4 portrait & unobstructed angle, instant Night init, scrollable Founder-centered Agents org chart, and updated `examples/village-preview.html` + `examples/agents-village.config.json` (`"growth": "auto"`).
-  - `ea0cf40` — Renamed package, CLI prompts, docs, URLs, and server traversal tests to `ultronsworld`; updated GitHub `origin` remote and provisioned clean local clone at `d:\Kalpesh\akceleratehq-cold-email-engine\ultronsworld`.
+- **Tests:** `23` Vitest files, `251` tests passing; `npm run format:check` clean.
+- **Latest Code State:**
+  - `feat(control): Phase 1 ...` (the commit after `2c8c779`): Phase 1 backend for the agent control plane, the panel and header UI pieces, and these handoff notes. Section 3 lists what is done and what is left.
+  - `2c8c779`: Documentation suite from the Claude Code and Antigravity sessions.
+  - `248c8af`: Sculpted 3D Ultron Prime units, Follow Bot portrait angle, scrollable Agents org chart, updated `examples/village-preview.html`.
 
 ---
 
 ## 2. Active Local Workspace Note (Windows)
-- Both sibling copies exist temporarily on disk until the legacy Antigravity IDE window is switched:
-  1. **Target renamed clone (ready & verified):** `d:\Kalpesh\akceleratehq-cold-email-engine\ultronsworld`
-  2. **Legacy locked workspace:** `d:\Kalpesh\akceleratehq-cold-email-engine\agents-virtual-world` (held open on Windows by `agy.exe` `--add-dir` for the current session; cannot be deleted/renamed until the IDE switches workspace to `ultronsworld`).
-- After closing the legacy `agents-virtual-world` IDE window, delete the legacy folder and work exclusively from `d:\Kalpesh\akceleratehq-cold-email-engine\ultronsworld`.
+- Three working copies exist on disk. **Pull before you edit in any of them**, because Phase 1 was written in the third one:
+  1. `d:\Kalpesh\akceleratehq-cold-email-engine\ultronsworld` (renamed clone)
+  2. `d:\Kalpesh\akceleratehq-cold-email-engine\agents-virtual-world` (legacy folder; delete it once no IDE window holds it open)
+  3. `d:\Kalpesh\ultronsworld`: Phase 1 work was done and pushed from here.
+- Run one AI coding session per working copy. Shared files such as `public/scene3d.mjs`, `public/village.mjs` and `README.md` get overwritten otherwise.
 
 ---
 
-## 3. Recommended Next Actions
-1. **Switch IDE Workspace:** Reopen `d:\Kalpesh\akceleratehq-cold-email-engine\ultronsworld` in your editor/terminal and remove the stale `d:\Kalpesh\akceleratehq-cold-email-engine\agents-virtual-world` folder.
-2. **Optional npm Publish:** When ready to publish `ultronsworld` so `npx -y ultronsworld` works globally from anywhere:
+## 3. Control Plane Upgrade (Phases 1-4)
+
+The goal is an **AI Agent Control Plane + 120-Person Team Village + Online Repo Tracker**, built in order. Run `npm run format:check` and `npm test` after every phase, and do not move on until both pass.
+
+### Phase 1: local agent control, loop and conflict detection, live token and cost burn
+
+**Done (backend, all tested):**
+- `src/pricing.mjs` (new): model price table (`PRICING_AS_OF = "2026-11-03"`), `priceFor`, `estimateCostUsd`, `mergePricing` (used by `avw proxy --pricing <file.json>`).
+- `src/contract.mjs`:
+  - New `Usage` event.
+  - Optional bounded event fields `owner {id,name}`, `usage {model, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, costUsd}` and `control {callId, gatePending, waitMs}`.
+  - Control actions, `USAGE_LIMITS` and `GUARD_TIMEOUT`.
+- `src/event-model.mjs`:
+  - Per-session and per-building tokens and cost, plus a rolling 5-minute `costPerMin`.
+  - Loop detector: 3 failures in a row, or the same tool and target 5 times in 60s.
+  - Conflict detector: 2 or more sessions writing the same path within 120s. It also adds a red `conflict` link.
+  - Session pause, resume, approve, block and budget; pending guarded calls; `alerts`; `publicState()`.
+- `src/server.mjs`:
+  - `GET/POST /control/session` and `GET /control/decision`.
+  - A guarded `PreToolUse` gets `200 {decision: "allow" | "hold"}`.
+  - Control POSTs reject a non-local `Origin` with `403`.
+- `src/hook.mjs`:
+  - `--guard`: a synchronous PreToolUse that waits for Approve or Block. On Block it exits `2` with a plain reason on stderr. It lets the call through when the village is down.
+  - `--read-usage`: reads only model names and token counts from the transcript.
+  - `AVW_OWNER` / `AVW_OWNER_ID`.
+- `src/install-hooks.mjs`: `avw hooks install --guard [--guard-timeout 600] [--read-usage]`. The default install is unchanged (async, timeout 5).
+- `src/proxy.mjs` (new) and `avw proxy` (port `4320`, `127.0.0.1` only):
+  - Anthropic and OpenAI reverse proxy that reads only response `usage` and `model`.
+  - Per-session budget (`--budget`), daily budget (`--daily-budget`) and a runaway kill switch (`--max-rpm`).
+  - Answers with 429 JSON and alerts the village.
+- `src/demo.mjs`: demo robots now spend tokens and stage one deliberate edit conflict.
+
+**Done (UI pieces, not yet wired into `village.mjs`):**
+- `public/render-model.mjs`: `formatUsd`, `formatTokens`, `heatLevel`, `usageLine`, `burnView`, `combinedMetrics`, `sessionOfId`, `controlView`, `alertItems` (tested in `test/render-model.test.ts`).
+- `public/panel.mjs`:
+  - Header burn pill and alert banner, with a Show button that focuses the robot.
+  - Per-builder usage line, alert reason and waiting calls.
+  - Pause/Resume, Approve, Block and budget-cap controls. These render only when `renderPanel` gets `onControl`.
+- `public/index.html`: `#burn` pill, `#alert-banner`, Conflict legend chip, heat-ring help text.
+
+**Left to do for Phase 1 (resume here, in order):**
+1. `public/village.mjs`:
+   - `activeVillages()` single-village entry: add `links: state.links ?? []`, `metrics`, `sessions` and `alerts`. This is an existing bug: server-recorded links never render in single-project mode.
+   - `panelStateFor()` "All" view: merge `sessions`, tag alerts with `villageId`, and set `metrics: combinedMetrics(vList)`.
+   - `renderAll()`: pass `onControl: model.mode === "live" ? sendControl : undefined` and `banner: { metrics, alerts }` (all villages, newest alert first).
+   - Add `sendControl(cmd)`: `fetch("/control/session", { method: "POST", headers: { "content-type": "application/json" }, body })`. Show a failure briefly in the `#updated` line.
+   - `buildFrameVillages()`: add `heat: heatLevel(bot)`, `alert`, and `conflictWith` (`${v.id}:${bot.alertWith}` when `bot.alert === "conflict"`).
+   - Fix `selectBuilderByKey()`. Villager ids contain `:`, so raw ids from single-village panel rows are never given the village prefix and the robot is never focused. Add the prefix unless the key exactly matches a known `${v.id}:${bot.id}`.
+2. `public/village.css`, using `hsl()` only:
+   - `.burn` pill, with `[data-level="high"]` in amber.
+   - `.alert-banner` / `.alert-item`, `.row-controls`, `.btn-xs`, `.budget-input`, `.row-usage`, `.row-alert`.
+   - `k-conflict` variants for `.l3d-link`, `.ag-link`, `.ag-packet` and `.ag-arrow`.
+3. `public/scene3d.mjs` (do not change `buildUltron`'s design):
+   - `LINK_COLORS.conflict` (crimson) and `LINK_LABEL.conflict`.
+   - A heat ring per robot, created lazily in `poseRobot`: radius about 0.74 to 0.88, teal for normal, amber for high, flashing crimson for alert. It stays steady under reduced motion and is hidden for `none`.
+   - A pool of crimson warning beams between `conflictWith` pairs, deduped.
+4. `public/scene.mjs`: a heat ellipse in `drawUltronRobot`, and a dashed crimson beam between conflict pairs in `drawScene`.
+5. `public/agents-model.mjs`: add `"conflict"` to `LINK_KINDS`. `public/agents-view.mjs`: `KIND_LABEL.conflict = "Conflict"`, and `toneFor` maps conflict to `tone-stop`.
+6. Tests for any new pure helpers, then `npm run format:check` and `npm test`.
+7. Docs: UI controls in `README.md`, `USER-GUIDE.md` and `APP-FLOWS.md`.
+
+### Phase 2: scale rendering for big repos and teams of 11 to 120 people
+- Make `growth`, `MAX_FEATURES` and `MAX_VILLAGERS` configurable.
+- Grow the grid from 11x11 to 15x15 to 21x21 while canonical building positions stay fixed.
+- Repo and Squad districts. Org chart: Org → Repo/Squad → Devs → Agents → Subagents.
+- Shared robot materials.
+- 3-tier LOD: beacons, `InstancedMesh` crowds, and full `buildUltron` up close.
+- Crowd pooling: a building with more than 6 bots shows 6 plus a `+N bots · $X.XX` badge.
+- Limit `updateLabels` to about 15 labels.
+- SSE delta streaming.
+- A 120-person / 300-bot benchmark test.
+
+### Phase 3: team hub (opt-in only)
+- `avw hub --port --bind [--data-dir]` with multi-tenant workspaces.
+  - API-key ingest at `POST /api/hub/events`; viewer auth for `/api/hub/stream` and `/api/hub/state`.
+  - JSONL persistence, cross-developer conflicts, team red gates, Slack/Discord webhooks.
+  - Dockerfile and `docker-compose`.
+- `avw link --hub --token [--user] [--privacy strict|standard]`.
+  - The token comes from `AVW_HUB_TOKEN` or a user config outside git.
+  - Sanitized events are relayed in batches, with a bounded retry queue that drops the oldest.
+- E2E tests: auth rejection, cross-developer conflict, privacy.
+
+### Phase 4: GitHub integration and docs
+- `POST /webhooks/github` with an HMAC check of `X-Hub-Signature-256`. Handle `push`, `pull_request`, `check_run` and `workflow_run`.
+- Profile repos with the Trees API (paths and sizes only).
+- Add a `team` config (`org`, `repoSlug`, `hubUrl`) to `ALLOWED_KEYS`, and merge webhook data with link streams.
+- Mock-payload tests.
+- Update `README.md`, `CONTEXT.md` and `PROJECT-STRUCTURE.md`.
+
+### Notes for whoever resumes
+- Count an agent's spend with either `avw proxy` or `hooks install --read-usage`, not both, or it is counted twice.
+- The proxy never rewrites request bodies. OpenAI streaming chat calls only report usage when the client sends `stream_options: { include_usage: true }`. Without it the response is still forwarded, but its tokens and cost are not counted.
+- On Windows, run Vitest from PowerShell. Under Git Bash the `D:` vs `d:` path casing loads Vitest twice and every suite fails.
+- `test/hook.test.ts` "exits 0 quickly" has a 2s budget. It can fail on a cold first run with 23 parallel workers, so rerun it before assuming a regression. The hook itself takes about 175 ms with the server down.
+
+---
+
+## 4. Other Next Actions
+1. **Clean up the legacy folder:** close any IDE window on `agents-virtual-world`, then delete it.
+2. **Optional npm publish**, so `npx -y ultronsworld` works from anywhere:
    ```bash
    npm pack --dry-run
    npm login
    npm publish --access public
    ```
-3. **Ongoing Maintenance Rules:**
-   - Run one AI coding session per branch/working copy to avoid overwriting shared edits (`public/scene3d.mjs`, `public/agents-view.mjs`, `README.md`).
-   - Run `npm run format:check` and `npm test` after every change.
+3. **Ongoing rules:** run `npm run format:check` and `npm test` after every change, and follow `AGENTS.md`.

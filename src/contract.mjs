@@ -61,6 +61,164 @@ export const MESSAGE_LIMITS = Object.freeze({
 
 export const COVERAGE_STATUSES = /** @type {const} */ (["built", "partial", "gap", "not_needed"]);
 
+// ------------------------------------------------------------------ guardrails & usage contract
+
+/** Event types accepted on POST /events in addition to the Claude Code hook events. */
+export const EXTRA_EVENTS = Object.freeze(["Usage"]);
+/** Agent alerts shown in the village (loop and conflict detectors, budget caps). */
+export const ALERT_KINDS = Object.freeze(["loop", "conflict", "budget"]);
+/** Alerts a usage proxy may raise for a session when it cuts off API spend. */
+export const PROXY_ALERTS = Object.freeze(["budget", "loop"]);
+/** Actions accepted on POST /control/session. */
+export const CONTROL_ACTIONS = Object.freeze(["pause", "resume", "approve", "block", "budget"]);
+export const SESSION_RE = /^[A-Za-z0-9]{1,12}$/;
+export const CALL_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+export const USAGE_LIMITS = Object.freeze({
+  /** Largest token count accepted for one field of one usage report. */
+  maxTokens: 50_000_000,
+  /** Largest dollar amount accepted for one usage report. */
+  maxCostUsd: 10_000,
+  /** Largest per-session budget cap accepted from the UI. */
+  maxBudgetUsd: 100_000,
+  modelMax: 64,
+});
+
+/** How long (seconds) a guarded PreToolUse hook may wait for Approve / Block. */
+export const GUARD_TIMEOUT = Object.freeze({ min: 10, max: 3600, default: 600 });
+
+const TOKEN_FIELDS = ["inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens"];
+const isPlain = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+const roundUsd = (n) => Math.round(n * 1e8) / 1e8;
+
+/** Clean a model id down to the characters model names actually use. */
+export function cleanModel(value) {
+  return typeof value === "string"
+    ? value.replace(/[^A-Za-z0-9_.:/@[\]-]/g, "").slice(0, USAGE_LIMITS.modelMax)
+    : "";
+}
+
+/**
+ * Validate a numeric usage report. Token fields and `costUsd` must be finite, non-negative numbers
+ * within USAGE_LIMITS (missing token fields count as 0). Returns null when anything is invalid so the
+ * whole event is rejected rather than silently miscounted.
+ * @param {unknown} raw
+ * @returns {null | { model?: string, inputTokens: number, outputTokens: number, cacheReadTokens: number, cacheWriteTokens: number, costUsd?: number }}
+ */
+export function sanitizeUsage(raw) {
+  if (!isPlain(raw)) return null;
+  /** @type {Record<string, any>} */
+  const out = {};
+  const model = cleanModel(raw.model);
+  if (model) out.model = model;
+  for (const key of TOKEN_FIELDS) {
+    const v = raw[key];
+    if (v === undefined || v === null) {
+      out[key] = 0;
+      continue;
+    }
+    if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > USAGE_LIMITS.maxTokens) {
+      return null;
+    }
+    out[key] = Math.floor(v);
+  }
+  if (raw.costUsd !== undefined && raw.costUsd !== null) {
+    const c = raw.costUsd;
+    if (typeof c !== "number" || !Number.isFinite(c) || c < 0 || c > USAGE_LIMITS.maxCostUsd) {
+      return null;
+    }
+    out.costUsd = roundUsd(c);
+  }
+  return /** @type {any} */ (out);
+}
+
+/**
+ * Optional developer label for team mode. Display text only: ids keep letters, digits, ".", "_", "-".
+ * @param {unknown} raw
+ * @returns {null | { id: string, name: string }}
+ */
+export function sanitizeOwner(raw) {
+  if (!isPlain(raw)) return null;
+  const name =
+    typeof raw.name === "string"
+      ? raw.name
+          .replace(/[^A-Za-z0-9 _.'-]/g, "")
+          .trim()
+          .slice(0, 40)
+      : "";
+  let id = typeof raw.id === "string" ? raw.id.replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 64) : "";
+  if (!id && name) {
+    id = name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 64);
+  }
+  if (!id) return null;
+  return { id, name: name || id };
+}
+
+/**
+ * Pending-approval marker sent by a guarded PreToolUse hook. `waitMs` is how long the hook will keep
+ * waiting for a decision, so the village can drop the request once nobody is waiting on it.
+ * @param {unknown} raw
+ * @returns {null | { callId: string, gatePending: boolean, waitMs?: number }}
+ */
+export function sanitizeControl(raw) {
+  if (!isPlain(raw) || typeof raw.callId !== "string" || !CALL_ID_RE.test(raw.callId)) return null;
+  /** @type {{ callId: string, gatePending: boolean, waitMs?: number }} */
+  const out = { callId: raw.callId, gatePending: raw.gatePending === true };
+  const w = raw.waitMs;
+  if (typeof w === "number" && Number.isInteger(w) && w > 0 && w <= GUARD_TIMEOUT.max * 1000) {
+    out.waitMs = w;
+  }
+  return out;
+}
+
+/**
+ * Validate a POST /control/session body.
+ * @param {unknown} raw
+ * @returns {{ ok: true, command: { session: string, action: string, budgetUsd?: number | null, callId?: string } } | { ok: false, error: { code: string, message: string } }}
+ */
+export function sanitizeControlCommand(raw) {
+  const fail = (code, message) => ({ ok: /** @type {const} */ (false), error: { code, message } });
+  if (!isPlain(raw)) return fail("bad_body", "Send a JSON object.");
+  if (typeof raw.session !== "string" || !SESSION_RE.test(raw.session)) {
+    return fail("bad_session", '"session" must be the 1-12 letter or digit session id.');
+  }
+  if (typeof raw.action !== "string" || !CONTROL_ACTIONS.includes(raw.action)) {
+    return fail("bad_action", `"action" must be one of: ${CONTROL_ACTIONS.join(", ")}.`);
+  }
+  /** @type {{ session: string, action: string, budgetUsd?: number | null, callId?: string }} */
+  const command = { session: raw.session, action: raw.action };
+  if (raw.budgetUsd !== undefined) {
+    const b = raw.budgetUsd;
+    if (
+      b !== null &&
+      (typeof b !== "number" || !Number.isFinite(b) || b < 0 || b > USAGE_LIMITS.maxBudgetUsd)
+    ) {
+      return fail(
+        "bad_budget",
+        `"budgetUsd" must be null or a dollar amount from 0 to ${USAGE_LIMITS.maxBudgetUsd}.`,
+      );
+    }
+    command.budgetUsd = b === null ? null : roundUsd(b);
+  }
+  if (raw.action === "budget" && command.budgetUsd === undefined) {
+    return fail(
+      "bad_budget",
+      'The "budget" action needs "budgetUsd" (a number, or null to clear).',
+    );
+  }
+  if (raw.callId !== undefined) {
+    if (typeof raw.callId !== "string" || !CALL_ID_RE.test(raw.callId)) {
+      return fail("bad_call", '"callId" must be 1-64 letters, digits, "_" or "-".');
+    }
+    command.callId = raw.callId;
+  }
+  return { ok: /** @type {const} */ (true), command };
+}
+
 /** Build a generic sample VillageState for offline ?sample=1 previews and tests. */
 export function buildSampleState(config = DEFAULT_CONFIG) {
   const buildings = config?.buildings?.length ? config.buildings : DEFAULT_BUILDINGS;
@@ -97,7 +255,23 @@ export function buildSampleState(config = DEFAULT_CONFIG) {
       active: i < 3 || b.id === "proving_ground",
       lastActivityAt: i < 5 ? "2026-12-02T16:39:00.000Z" : null,
       tasks: { done: (i * 2 + 1) % 6, review: i % 3, inProgress: i % 2, todo: (i * 3 + 1) % 5 },
+      costUsd: i === 1 ? 1.84 : i === 2 ? 0.47 : 0,
+      tokens: i === 1 ? 412_000 : i === 2 ? 133_000 : 0,
     })),
+    metrics: {
+      costUsd: 2.31,
+      tokens: 545_000,
+      inputTokens: 96_000,
+      outputTokens: 41_000,
+      cacheReadTokens: 389_000,
+      cacheWriteTokens: 19_000,
+      calls: 49,
+      unpricedCalls: 0,
+      costPerMin: 0.73,
+      tokensPerMin: 18_400,
+    },
+    sessions: {},
+    alerts: [],
     villagers: [
       {
         id: "lead:1",
@@ -109,6 +283,8 @@ export function buildSampleState(config = DEFAULT_CONFIG) {
         activity: "Editing service.ts",
         status: "working",
         lastSeenAt: "2026-12-02T16:39:55.000Z",
+        usage: { costUsd: 1.84, tokens: 412_000, calls: 37, model: "claude-opus-5-5" },
+        costPerMin: 0.62,
       },
       {
         id: "agent:chatgpt:c1",
@@ -120,6 +296,8 @@ export function buildSampleState(config = DEFAULT_CONFIG) {
         activity: "Editing migrations.sql",
         status: "working",
         lastSeenAt: "2026-12-02T16:39:50.000Z",
+        usage: { costUsd: 0.47, tokens: 133_000, calls: 12, model: "gpt-5-codex" },
+        costPerMin: 0.11,
       },
       {
         id: "agent:local:l1",

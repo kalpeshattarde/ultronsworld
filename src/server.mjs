@@ -20,9 +20,29 @@ import {
   validateMessage,
 } from "./board.mjs";
 import { DEFAULT_CONFIG, DEFAULT_GATES, loadConfigOrThrow } from "./config.mjs";
-import { DEFAULT_SAMPLE_SQUADS, serializeContractModule } from "./contract.mjs";
+import {
+  CALL_ID_RE,
+  DEFAULT_SAMPLE_SQUADS,
+  EXTRA_EVENTS,
+  PROXY_ALERTS,
+  SESSION_RE,
+  sanitizeControl,
+  sanitizeControlCommand,
+  sanitizeOwner,
+  sanitizeUsage,
+  serializeContractModule,
+} from "./contract.mjs";
 import { startDemo } from "./demo.mjs";
-import { applyEvent, applyRepoScan, createVillage, prune } from "./event-model.mjs";
+import {
+  applyControl,
+  applyEvent,
+  applyRepoScan,
+  createVillage,
+  gateDecision,
+  pendingCall,
+  prune,
+  publicState,
+} from "./event-model.mjs";
 import { HOOK_EVENTS } from "./hook.mjs";
 import {
   projectKey,
@@ -74,6 +94,9 @@ const SCAN_EVERY_MS = 10_000;
 const PRUNE_EVERY_MS = 2_000;
 const DEMO_MESSAGE_EVERY_MS = 6_000;
 const PROFILE_EVERY_MS = 30_000;
+/** How long an Approve / Block answer stays available to the guarded hook polling for it. */
+const DECISION_TTL_MS = 30 * 60_000;
+const MAX_DECISIONS = 500;
 
 const BUILTIN_CATEGORIES = ["git_commit", "git_push", "git_other", "npm_other", "other"];
 
@@ -103,13 +126,16 @@ const clean = (v, max, re) =>
 
 /**
  * Validate a posted hook or agent event and strip all unknown fields.
+ * Optional `owner`, `usage` (numbers only), `control` (guarded hooks) and `alert` (usage proxy) are
+ * checked against the contract; a malformed `usage` or `alert` rejects the whole event.
  * @param {any} body
  * @param {Array<{ id: string }>} [gates]
  * @returns {Record<string, any> | null}
  */
 export function validateEvent(body, gates = DEFAULT_GATES) {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
-  if (body.v !== 1 || !HOOK_EVENTS.includes(body.event)) return null;
+  if (body.v !== 1) return null;
+  if (!HOOK_EVENTS.includes(body.event) && !EXTRA_EVENTS.includes(body.event)) return null;
   const session = clean(body.session, 12, /[^A-Za-z0-9]/g);
   if (!session) return null;
   /** @type {Record<string, any>} */
@@ -133,6 +159,24 @@ export function validateEvent(body, gates = DEFAULT_GATES) {
   if (b && typeof b === "object" && allowedCats.has(b.category)) {
     ev.bash = { program: clean(b.program, 20, /[^A-Za-z0-9_.-]/g) ?? "", category: b.category };
   }
+  if (body.owner !== undefined && body.owner !== null) {
+    const owner = sanitizeOwner(body.owner);
+    if (owner) ev.owner = owner;
+  }
+  if (body.usage !== undefined && body.usage !== null) {
+    const usage = sanitizeUsage(body.usage);
+    if (!usage) return null;
+    ev.usage = usage;
+  }
+  if (body.control !== undefined && body.control !== null) {
+    const control = sanitizeControl(body.control);
+    if (control) ev.control = control;
+  }
+  if (body.alert !== undefined && body.alert !== null) {
+    if (!PROXY_ALERTS.includes(body.alert)) return null;
+    ev.alert = body.alert;
+  }
+  if (ev.event === "Usage" && !ev.usage && !ev.alert) return null;
   return ev;
 }
 
@@ -239,13 +283,13 @@ export function createVillageServer({
       ? `${primary.name} + ${villages.length - 1} ${villages.length === 2 ? "neighbor" : "neighbors"}`
       : primary.state.projectName;
     return {
-      ...primary.state,
+      ...publicState(primary.state),
       projectId: primary.id,
       projectKey: primary.key,
       projectKeys: villages.map((v) => v.key),
       projectName: summaryTitle,
       villages: multi
-        ? villages.map((v) => ({ id: v.id, key: v.key, name: v.name, ...v.state }))
+        ? villages.map((v) => ({ id: v.id, key: v.key, name: v.name, ...publicState(v.state) }))
         : [{ id: primary.id, key: primary.key, name: primary.name }],
     };
   }
@@ -376,10 +420,14 @@ export function createVillageServer({
   }
 
   const tick = () => {
-    const cutoff = Date.parse(now()) - ACTIVE_WINDOW_MS;
+    const nowMs = Date.parse(now());
+    const cutoff = nowMs - ACTIVE_WINDOW_MS;
     for (const entry of villages) {
       for (const [id, t] of entry.seen) if (t < cutoff) entry.seen.delete(id);
       entry.state = prune(entry.state, now());
+    }
+    for (const [callId, d] of decisions) {
+      if (!(nowMs - d.at <= DECISION_TTL_MS)) decisions.delete(callId);
     }
     syncState();
   };
@@ -434,6 +482,10 @@ export function createVillageServer({
     });
   }
 
+  const sendJson = (res, code, body) => send(res, code, JSON.stringify(body), JSON_HEADERS);
+  const fail = (res, code, errCode, message) =>
+    sendJson(res, code, { ok: false, error: { code: errCode, message } });
+
   function handleEvents(req, res) {
     if (req.method !== "POST") return send(res, 405, "", { allow: "POST" });
     return readJson(req, res, (parsed) => {
@@ -443,8 +495,118 @@ export function createVillageServer({
       noteEvent(entry, ev);
       entry.state = applyEvent(entry.state, ev, now(), entry.config);
       syncState();
+      // A guarded PreToolUse hook waits for this answer: hold (then poll /control/decision) or allow.
+      if (ev.event === "PreToolUse" && ev.control?.gatePending) {
+        const waiting = pendingCall(entry.state, ev.session, ev.control.callId);
+        return sendJson(
+          res,
+          200,
+          waiting
+            ? { ok: true, decision: "hold", kind: waiting.kind, reason: waiting.reason }
+            : { ok: true, decision: "allow" },
+        );
+      }
       send(res, 204);
     });
+  }
+
+  // ---------------------------------------------------------------- agent control (pause, approve...)
+
+  /** @type {Map<string, { decision: string, reason: string, session: string, at: number }>} */
+  const decisions = new Map();
+  function rememberDecision(session, r) {
+    decisions.delete(r.callId);
+    decisions.set(r.callId, {
+      decision: r.decision,
+      reason: r.reason,
+      session,
+      at: Date.parse(now()),
+    });
+    while (decisions.size > MAX_DECISIONS) decisions.delete(decisions.keys().next().value);
+  }
+
+  const hasSession = (entry, session) =>
+    Boolean(entry.state.sessions) && Object.hasOwn(entry.state.sessions, session);
+
+  /** Browsers send Origin on POST: only this village's own page may press Pause / Approve. */
+  const originOk = (origin) =>
+    origin === undefined ||
+    origin === `http://127.0.0.1:${boundPort}` ||
+    origin === `http://localhost:${boundPort}`;
+
+  function sessionSummary(entry, session) {
+    const rec = entry.state.sessions[session];
+    const gate = gateDecision(entry.state, session);
+    return {
+      ok: true,
+      session,
+      project: entry.key,
+      paused: Boolean(rec.paused),
+      budgetUsd: typeof rec.budgetUsd === "number" ? rec.budgetUsd : null,
+      costUsd: rec.costUsd ?? 0,
+      costPerMin: rec.costPerMin ?? 0,
+      hold: gate.hold ? { kind: gate.kind, reason: gate.reason } : null,
+      pending: (rec.pending ?? []).length,
+    };
+  }
+
+  function handleControlSession(req, res, url) {
+    if (req.method === "GET") {
+      const session = url.searchParams.get("session") ?? "";
+      if (!SESSION_RE.test(session)) {
+        return fail(res, 400, "bad_session", '"session" must be the 1-12 letter or digit id.');
+      }
+      const entry = villages.find((v) => hasSession(v, session));
+      if (!entry) return fail(res, 404, "unknown_session", "No live session with that id.");
+      return sendJson(res, 200, sessionSummary(entry, session));
+    }
+    if (req.method !== "POST") return send(res, 405, "", { allow: "GET, POST" });
+    if (!originOk(req.headers.origin)) {
+      return fail(res, 403, "bad_origin", "Control requests must come from this village page.");
+    }
+    return readJson(req, res, (parsed) => {
+      const checked = sanitizeControlCommand(parsed);
+      if (!checked.ok) return sendJson(res, 400, checked);
+      const { command } = checked;
+      const targets = villages.filter((v) => hasSession(v, command.session));
+      if (targets.length === 0) {
+        return fail(res, 404, "unknown_session", "No live session with that id.");
+      }
+      let resolved = 0;
+      for (const entry of targets) {
+        const result = applyControl(entry.state, command, now());
+        entry.state = result.state;
+        for (const r of result.resolved) rememberDecision(command.session, r);
+        resolved += result.resolved.length;
+      }
+      syncState(true);
+      sendJson(res, 200, { ...sessionSummary(targets[0], command.session), resolved });
+    });
+  }
+
+  function handleControlDecision(req, res, url) {
+    if (req.method !== "GET") return send(res, 405, "", { allow: "GET" });
+    const session = url.searchParams.get("session") ?? "";
+    const callId = url.searchParams.get("callId") ?? "";
+    if (!SESSION_RE.test(session) || !CALL_ID_RE.test(callId)) {
+      return fail(res, 400, "bad_query", 'Pass a valid "session" and "callId".');
+    }
+    const done = decisions.get(callId);
+    if (done && done.session === session) {
+      return sendJson(res, 200, { ok: true, decision: done.decision, reason: done.reason });
+    }
+    for (const entry of villages) {
+      const waiting = pendingCall(entry.state, session, callId);
+      if (waiting) {
+        return sendJson(res, 200, {
+          ok: true,
+          decision: "pending",
+          kind: waiting.kind,
+          reason: waiting.reason,
+        });
+      }
+    }
+    return sendJson(res, 404, { ok: false, decision: "unknown" });
   }
 
   function handleFleetMessages(req, res, url) {
@@ -644,6 +806,8 @@ export function createVillageServer({
     const pathname = url.pathname;
     if (pathname === "/events") return handleEvents(req, res);
     if (pathname === "/fleet/messages") return handleFleetMessages(req, res, url);
+    if (pathname === "/control/session") return handleControlSession(req, res, url);
+    if (pathname === "/control/decision") return handleControlDecision(req, res, url);
     if (req.method !== "GET") return send(res, 405, "", { allow: "GET" });
     if (pathname === "/state") return send(res, 200, JSON.stringify(state), JSON_HEADERS);
     if (pathname === "/projects") {
@@ -669,6 +833,8 @@ export function createVillageServer({
   return {
     server,
     getState: () => state,
+    /** Full reducer state of the primary village, detector bookkeeping included (tests, tooling). */
+    getRawState: () => villages[0].state,
     getMessages: () => villages[0].messages,
     getConfig: () => activeConfig,
     getVillages: () => villages.map((v) => ({ id: v.id, key: v.key, name: v.name })),

@@ -29,21 +29,23 @@ ultronsworld/
 ├── vitest.config.mts            # Vitest config (includes test/**/*.test.ts, 20s timeout)
 │
 ├── bin/
-│   └── avw.mjs                  # CLI (`serve`, `ensure`, `list`, `hooks`, `emit`, `msg`, `prompt`, `help`)
+│   └── avw.mjs                  # CLI (`serve`, `ensure`, `list`, `hooks`, `proxy`, `emit`, `msg`, `prompt`, `help`)
 │
 ├── src/                         # Node 22+ backend & CLI runtime (no external runtime deps except three)
 │   ├── board.mjs                # Fleet message validation, secret filter, JSONL persistence, coverage reader
 │   ├── config.mjs               # `agents-village.config.json` loader, defaults, plain-words validation
-│   ├── contract.mjs             # Shared state contract, default squads, limits & sample state builder
-│   ├── demo.mjs                 # Dynamic scripted multi-provider demo step generator
-│   ├── event-model.mjs          # Maps hook/emit events & relative paths to buildings, topics & states
-│   ├── hook.mjs                 # Privacy-preserving stdin hook runner & `classifyBash` segmenter
-│   ├── install-hooks.mjs        # Safely installs/removes `.claude/settings.local.json` hooks
+│   ├── contract.mjs             # Shared state contract, default squads, usage/control limits & sample state builder
+│   ├── demo.mjs                 # Dynamic scripted multi-provider demo (token spend + one staged edit conflict)
+│   ├── event-model.mjs          # Pure reducer: events -> buildings/topics/states, token burn, loop & conflict alerts, session control
+│   ├── hook.mjs                 # Privacy-preserving stdin hook runner, `classifyBash`, opt-in `--guard` & `--read-usage`
+│   ├── install-hooks.mjs        # Safely installs/removes `.claude/settings.local.json` hooks (`--guard`, `--read-usage`)
 │   ├── instances.mjs            # `os.tmpdir()/avw-instances.json` registry, free port & project key helpers
 │   ├── msg.mjs                  # `avw msg send|inbox|thread` CLI client / offline JSONL writer
+│   ├── pricing.mjs              # Pure model price table, model-name matching, cost estimate & price overrides
 │   ├── project-profile.mjs      # Domain scorer + living growth feature folder scanner (MAX_FEATURES = 8)
+│   ├── proxy.mjs                # Opt-in `avw proxy`: 127.0.0.1 Anthropic/OpenAI usage proxy, budgets & kill switch
 │   ├── repo-scan.mjs            # Read-only `TASKS.md` parser, git commit/branch reader, 20s active edits
-│   └── server.mjs               # `127.0.0.1` HTTP server, SSE `/stream`, `/events`, `/fleet/messages`, `/vendor/three`
+│   └── server.mjs               # `127.0.0.1` HTTP server, SSE `/stream`, `/events`, `/control/*`, `/fleet/messages`, `/vendor/three`
 │
 ├── public/                      # Frontend browser assets served from localhost (ESM, no CDN)
 │   ├── agents-model.mjs         # Pure org chart (Founder -> Teams -> Agents -> Subagents) & comm links
@@ -53,12 +55,12 @@ ultronsworld/
 │   ├── fleet-model.mjs          # Pure squad district metrics, coverage bars & message runner state
 │   ├── fleet-scene.mjs          # Fleet canvas district renderer
 │   ├── fleet-squads.mjs         # Default squad layout helpers
-│   ├── index.html               # Accessible HTML shell (`Village`, `Agents`, `Fleet` tabs & controls)
+│   ├── index.html               # Accessible HTML shell (tabs, controls, burn pill & alert banner)
 │   ├── layout.mjs               # Isometric grid layout, neighborhood island placement & path routing
 │   ├── motion.mjs               # Smooth villager walking & interpolated animations
-│   ├── panel.mjs                # DOM side panel (`createElement`/`textContent` only; inline SVG tool icons)
+│   ├── panel.mjs                # DOM side panel (`createElement`/`textContent` only): builders, agent controls, burn pill, alert banner
 │   ├── project-theme.mjs        # 10 project domain definitions, keywords, tool skins & feature shapes
-│   ├── render-model.mjs         # Pure topic/tool/status/level/sorting helpers
+│   ├── render-model.mjs         # Pure topic/tool/status/level/sorting helpers + burn, heat, alert & control views
 │   ├── sample.mjs               # Offline `?sample=1` demo payload
 │   ├── scene.mjs                # Classic 2D Canvas renderer (`?render=2d`), Ultron bots, Day/Night & zoom
 │   ├── scene3d-model.mjs        # Pure 3D coordinates, footprints, camera presets & android pose helpers
@@ -74,20 +76,25 @@ ultronsworld/
 │   ├── village-preview.html     # 100% self-contained single-file `file://` HTML preview
 │   └── village-preview.svg      # Day Mode 3D/Iso SVG preview used in root README
 │
-└── test/                        # Vitest suite (18 files, 152 tests)
+└── test/                        # Vitest suite (23 files, 251 tests)
     ├── agents.test.ts
     ├── board.test.ts
     ├── cli-serve.test.ts        # Full CLI end-to-end spawn & HTTP/hooks verification
     ├── config.test.ts
+    ├── control.test.ts          # Usage events, guarded holds, /control/* endpoints & HTTP rejections
     ├── event-model.test.ts
     ├── fleet-model.test.ts
     ├── fleet.test.ts
+    ├── guardrails.test.ts       # Token burn, loop & conflict detectors, pause/approve/block/budget reducer
+    ├── hook-guard.test.ts       # `--guard` exit codes & stderr, `--read-usage` transcript privacy
     ├── hook.test.ts
     ├── install-hooks.test.ts
     ├── msg.test.ts
     ├── multi-project.test.ts    # Multi-project registry, combined server & port collision checks
     ├── preview.test.ts          # Validates `examples/village-preview.html` (`new Function()`) & SVGs
+    ├── pricing.test.ts          # Model matching, cost estimates & price overrides
     ├── project-profile.test.ts
+    ├── proxy.test.ts            # Anthropic/OpenAI JSON & SSE passthrough, budgets, kill switch, privacy
     ├── render-model.test.ts
     ├── repo-scan.test.ts
     ├── scene.test.ts

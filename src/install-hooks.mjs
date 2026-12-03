@@ -1,8 +1,11 @@
 // Adds or removes Agent Village hooks in the watched project's .claude/settings.local.json.
 // Never touches .claude/settings.json, keeps existing settings/hooks, and points at this tool's absolute hook path.
+// Default hooks are async (never slow Claude Code down). `guard: true` makes only PreToolUse synchronous
+// so the village can hold a tool call until you press Approve or Block.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { GUARD_TIMEOUT } from "./contract.mjs";
 import { HOOK_EVENTS } from "./hook.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -24,9 +27,43 @@ function isOurs(h) {
 }
 
 /**
+ * Validate a guard timeout in seconds (how long a held tool call may wait for Approve / Block).
+ * @param {unknown} value
+ * @returns {number}
+ */
+export function checkGuardTimeout(value) {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < GUARD_TIMEOUT.min || n > GUARD_TIMEOUT.max) {
+    throw new Error(
+      `--guard-timeout must be a whole number of seconds from ${GUARD_TIMEOUT.min} to ${GUARD_TIMEOUT.max}.`,
+    );
+  }
+  return n;
+}
+
+/**
+ * The hook entry for one event.
+ * @param {string} event
+ * @param {{ hookCommand: string, guard: boolean, guardTimeout: number, readUsage: boolean }} opts
+ */
+export function hookEntryFor(event, { hookCommand, guard, guardTimeout, readUsage }) {
+  let command = hookCommand;
+  if (readUsage) command += " --read-usage";
+  if (guard && event === "PreToolUse") {
+    return {
+      type: "command",
+      command: `${command} --guard --guard-timeout ${guardTimeout}`,
+      async: false,
+      timeout: guardTimeout,
+    };
+  }
+  return { type: "command", command, async: true, timeout: 5 };
+}
+
+/**
  * Install or remove hooks in `<projectRoot>/.claude/settings.local.json`.
  * @param {string} projectRoot
- * @param {{ remove?: boolean, autostart?: boolean, hookCommand?: string }} [opts]
+ * @param {{ remove?: boolean, autostart?: boolean, hookCommand?: string, guard?: boolean, guardTimeout?: number, readUsage?: boolean }} [opts]
  */
 export async function installHooks(
   projectRoot,
@@ -34,8 +71,12 @@ export async function installHooks(
     remove = false,
     autostart = false,
     hookCommand = autostart ? HOOK_COMMAND_AUTOSTART : HOOK_COMMAND,
+    guard = false,
+    guardTimeout = GUARD_TIMEOUT.default,
+    readUsage = false,
   } = {},
 ) {
+  const timeout = guard ? checkGuardTimeout(guardTimeout) : GUARD_TIMEOUT.default;
   const file = path.join(path.resolve(projectRoot), ".claude", "settings.local.json");
   let settings = {};
   try {
@@ -56,8 +97,16 @@ export async function installHooks(
 
   for (const event of HOOK_EVENTS) {
     const groups = Array.isArray(hooks[event]) ? hooks[event] : [];
+    const entry = hookEntryFor(event, { hookCommand, guard, guardTimeout: timeout, readUsage });
     const hasExact = groups.some(
-      (g) => Array.isArray(g?.hooks) && g.hooks.some((h) => h?.command === hookCommand),
+      (g) =>
+        Array.isArray(g?.hooks) &&
+        g.hooks.some(
+          (h) =>
+            h?.command === entry.command &&
+            h?.async === entry.async &&
+            h?.timeout === entry.timeout,
+        ),
     );
     const hasOurs = groups.some((g) => Array.isArray(g?.hooks) && g.hooks.some(isOurs));
 
@@ -83,9 +132,7 @@ export async function installHooks(
             }))
             .filter((g) => g.hooks.length > 0)
         : groups;
-      const group = {
-        hooks: [{ type: "command", command: hookCommand, async: true, timeout: 5 }],
-      };
+      const group = { hooks: [entry] };
       if (TOOL_EVENTS.has(event)) group.matcher = "*";
       hooks[event] = [...cleaned, group];
       added.push(event);
@@ -99,5 +146,5 @@ export async function installHooks(
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify(settings, null, 2) + "\n", "utf8");
   }
-  return { file, hookCommand, added, removed, unchanged };
+  return { file, hookCommand, added, removed, unchanged, guard, guardTimeout: timeout, readUsage };
 }

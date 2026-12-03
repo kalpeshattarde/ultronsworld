@@ -25,6 +25,20 @@ const bash = (event, category, who = {}, session = S) => ({
   ...who,
 });
 const plain = (event, who = {}, session = S) => ({ v: 1, event, session, ...who });
+/** Token usage as a usage proxy or `--read-usage` hook would report it (numbers and model only). */
+const usage = (model, tokens, who = {}, session = S) => ({
+  v: 1,
+  event: "Usage",
+  session,
+  usage: {
+    model,
+    inputTokens: tokens[0],
+    outputTokens: tokens[1],
+    cacheReadTokens: tokens[2],
+    cacheWriteTokens: tokens[3],
+  },
+  ...who,
+});
 
 function sampleFileFor(building, fallbackName) {
   const prefix = building?.paths?.[0];
@@ -52,20 +66,29 @@ export function buildDemoSteps(config = DEFAULT_CONFIG) {
   const f3 = sampleFileFor(b3, "guide.md");
   const testFile = f1.replace(/(\.[^.]+)$/, ".test$1");
 
+  const codex = { provider: "chatgpt" };
+  const local = { provider: "local" };
   const steps = [
     plain("SessionStart"),
     plain("UserPromptSubmit"),
+    usage("claude-opus-5-5", [2400, 850, 38_000, 6500]),
     file("PreToolUse", "Read", tasksFile),
-    plain("SessionStart", { provider: "chatgpt" }, S_CODEX),
-    file("PreToolUse", "Edit", f2, { provider: "chatgpt" }, S_CODEX),
-    plain("SessionStart", { provider: "local" }, S_LOCAL),
-    file("PreToolUse", "Read", f3, { provider: "local" }, S_LOCAL),
+    plain("SessionStart", codex, S_CODEX),
+    file("PreToolUse", "Edit", f2, codex, S_CODEX),
+    usage("gpt-5-codex", [9000, 1400, 22_000, 0], codex, S_CODEX),
+    plain("SessionStart", local, S_LOCAL),
+    file("PreToolUse", "Read", f3, local, S_LOCAL),
+    usage("llama-3.3-70b", [4000, 600, 0, 0], local, S_LOCAL),
     file("PreToolUse", "Edit", f1),
+    usage("claude-opus-5-5", [1800, 1200, 52_000, 2000]),
     plain("SubagentStart", A1),
     plain("SubagentStart", A2),
     plain("SubagentStart", A3),
     file("PreToolUse", "Edit", f0, A1),
+    usage("claude-sonnet-5-5", [3000, 900, 18_000, 4000], A1),
+    // The Codex agent edited this file a moment ago, so this lights up the conflict detector.
     file("PreToolUse", "Write", f2, A2),
+    usage("claude-sonnet-5-5", [2500, 1100, 16_000, 3000], A2),
     file("PreToolUse", "Read", f0, A3),
   ];
 
@@ -77,6 +100,7 @@ export function buildDemoSteps(config = DEFAULT_CONFIG) {
   if (failGate) {
     steps.push(bash("PreToolUse", failGate.id));
     steps.push(bash("PostToolUseFailure", failGate.id));
+    steps.push(usage("claude-opus-5-5", [1500, 700, 60_000, 1000]));
     steps.push(file("PreToolUse", "Edit", testFile));
     steps.push(bash("PreToolUse", failGate.id));
     steps.push(bash("PostToolUse", failGate.id));

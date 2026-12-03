@@ -7,9 +7,14 @@ import {
   squadViews,
 } from "./fleet-model.mjs";
 import {
+  alertItems,
+  alertView,
   buildingLevel,
+  burnView,
   commitByLabel,
+  controlView,
   formatAgo,
+  formatUsd,
   gateRows,
   providerRoleLabel,
   sortLog,
@@ -19,6 +24,7 @@ import {
   toolLabelForTopic,
   topicForVillager,
   truncate,
+  usageLine,
 } from "./render-model.mjs";
 
 const LOG_LIMIT = 50;
@@ -96,9 +102,80 @@ function byId(root, id) {
   return root.getElementById(id);
 }
 
-function renderBuilders(doc, state, now, onSelectBuilder) {
+function controlButton(label, title, onPress) {
+  const btn = el("button", "btn btn-xs", label);
+  btn.type = "button";
+  btn.title = title;
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onPress();
+  });
+  return btn;
+}
+
+/** Pause / Resume, Approve / Block for waiting calls, and a per-session budget cap. */
+function renderControls(v, cv, onControl) {
+  const box = el("div", "row-controls");
+  box.setAttribute("role", "group");
+  box.setAttribute("aria-label", `Controls for ${v.name}`);
+  // Clicks and keys inside the controls must not also select the robot.
+  box.addEventListener("click", (e) => e.stopPropagation());
+  box.addEventListener("keydown", (e) => e.stopPropagation());
+  const send = (action, extra = {}) => onControl({ session: cv.session, action, ...extra });
+  box.append(
+    cv.paused
+      ? controlButton("Resume", `Let ${v.name} continue`, () => send("resume"))
+      : controlButton("Pause", `Hold ${v.name}'s next tool call (guarded hooks)`, () =>
+          send("pause"),
+        ),
+  );
+  if (cv.canApprove) {
+    box.append(
+      controlButton("Approve", `Let ${v.name}'s waiting tool calls run`, () => send("approve")),
+    );
+  }
+  if (cv.canBlock) {
+    box.append(
+      controlButton("Block", `Refuse ${v.name}'s waiting tool calls`, () => send("block")),
+    );
+  }
+  const input = el("input", "budget-input");
+  input.type = "number";
+  input.min = "0";
+  input.step = "0.5";
+  input.inputMode = "decimal";
+  input.placeholder = "Budget $";
+  input.value = cv.budgetUsd === null ? "" : String(cv.budgetUsd);
+  input.setAttribute("aria-label", `Budget cap in US dollars for ${v.name}`);
+  const setCap = () => {
+    const raw = input.value.trim();
+    const value = raw === "" ? null : Number(raw);
+    if (value !== null && !(Number.isFinite(value) && value >= 0)) return;
+    send("budget", { budgetUsd: value });
+  };
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      setCap();
+    }
+  });
+  box.append(
+    input,
+    controlButton(
+      cv.budgetUsd === null ? "Set cap" : "Update cap",
+      "Hold guarded tool calls once this session has spent this much (empty clears it)",
+      setCap,
+    ),
+  );
+  return box;
+}
+
+function renderBuilders(doc, state, now, onSelectBuilder, onControl) {
   const list = byId(doc, "builders");
   const empty = byId(doc, "builders-empty");
+  // Do not rebuild under someone typing a budget cap.
+  const active = doc.activeElement;
+  if (active && active.tagName === "INPUT" && list.contains(active)) return;
   const buildings = new Map((state.buildings ?? []).map((b) => [b.id, b]));
   const villagers = [...(state.villagers ?? [])];
   list.replaceChildren();
@@ -108,10 +185,13 @@ function renderBuilders(doc, state, now, onSelectBuilder) {
     const item = el("li", onSelectBuilder ? "row row-btn" : "row");
     const head = el("div", "row-head");
     head.append(el("span", "row-name", truncate(v.name, 48)), chip(status.token, status.label));
+    const alert = alertView(v.alert);
+    if (alert) head.append(chip(alert.token, alert.label));
     const where = v._villageName
       ? `${v._villageName} / ${v._buildingName ?? buildings.get(v.at)?.name ?? v.at}`
       : (buildings.get(v.at)?.name ?? v.at);
-    const role = providerRoleLabel(v);
+    const owner = typeof v.owner?.name === "string" && v.owner.name ? ` (${v.owner.name})` : "";
+    const role = `${providerRoleLabel(v)}${truncate(owner, 44)}`;
     const topic = topicForVillager(v);
     const tool = toolLabelForTopic(topic, v._villageTheme ?? state.theme?.id);
     const meta = el("p", "row-meta row-tool-meta");
@@ -127,12 +207,30 @@ function renderBuilders(doc, state, now, onSelectBuilder) {
     else
       meta.textContent = `${role} · ${tool} · at ${truncate(where, 44)} · seen ${formatAgo(v.lastSeenAt, now)}`;
     const activity = el("p", "row-text", truncate(v.activity, 160));
-    item.append(head, meta, activity);
+    item.append(head, meta);
+    const spend = usageLine(v);
+    if (spend) item.append(el("p", "row-meta row-usage", spend));
+    item.append(activity);
+    if (alert && v.alertReason) {
+      item.append(el("p", `row-alert tone-${alert.token}`, truncate(v.alertReason, 160)));
+    }
+    const cv = controlView(v, state.sessions);
+    if (cv) {
+      // Every waiting call in the session (subagents' too) is answered from the main agent's row.
+      for (const p of cv.pending) {
+        const target = p.target ? ` ${p.target}` : "";
+        item.append(
+          el("p", "row-alert tone-warn", truncate(`Waiting: ${p.tool}${target} (${p.kind})`, 120)),
+        );
+      }
+      if (onControl) item.append(renderControls(v, cv, onControl));
+    }
     if (onSelectBuilder) {
       item.tabIndex = 0;
       item.setAttribute("role", "button");
       item.addEventListener("click", () => onSelectBuilder(v._hitId ?? String(v.id)));
       item.addEventListener("keydown", (e) => {
+        if (e.target !== item) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           onSelectBuilder(v._hitId ?? String(v.id));
@@ -171,7 +269,12 @@ function renderProgress(doc, state) {
     bar.max = Math.max(1, total);
     bar.value = Math.min(total, Math.max(0, Number(b.tasks?.done) || 0));
     bar.setAttribute("aria-label", `${b.name}: ${taskSummary(b.tasks)}`);
-    const counts = el("p", "row-meta", taskSummary(b.tasks) + (b.active ? " · active now" : ""));
+    const spent = Number(b.costUsd) > 0 ? ` · ${formatUsd(b.costUsd)} spent` : "";
+    const counts = el(
+      "p",
+      "row-meta",
+      taskSummary(b.tasks) + spent + (b.active ? " · active now" : ""),
+    );
     item.append(head, bar, counts);
     list.append(item);
   }
@@ -265,13 +368,63 @@ function renderFleetMessages(doc, state, now, squads) {
   }
 }
 
+/** Header pill: total spend and the rolling burn rate. */
+function renderBurn(doc, metrics) {
+  const pill = byId(doc, "burn");
+  if (!pill) return;
+  const view = burnView(metrics);
+  pill.hidden = !view.show;
+  pill.dataset.level = view.level;
+  pill.title = view.title;
+  byId(doc, "burn-total").textContent = view.total;
+  byId(doc, "burn-rate").textContent = view.rate;
+}
+
+/**
+ * Loop / conflict / budget / approval banner. Rebuilt only when its content changes so buttons keep
+ * focus while the village streams updates.
+ */
+function renderAlertBanner(doc, alerts, onSelectBuilder) {
+  const banner = byId(doc, "alert-banner");
+  if (!banner) return;
+  const items = alertItems(alerts);
+  const sig = JSON.stringify(items.map((a) => [a.id, a.text, a.villager]));
+  banner.hidden = items.length === 0;
+  if (banner.dataset.sig === sig) return;
+  banner.dataset.sig = sig;
+  banner.replaceChildren();
+  for (const a of items) {
+    const row = el("div", `alert-item tone-${a.token}`);
+    row.append(chip(a.token, a.label), el("span", "alert-text", truncate(a.text, 180)));
+    if (onSelectBuilder && a.villager) {
+      const key = a.villageId ? `${a.villageId}:${a.villager}` : a.villager;
+      const show = el("button", "btn btn-xs", "Show");
+      show.type = "button";
+      show.title = "Find this robot in the village";
+      show.addEventListener("click", () => onSelectBuilder(key));
+      row.append(show);
+    }
+    banner.append(row);
+  }
+}
+
 /** Re-render every Village and Fleet panel section from `state`. */
 export function renderPanel(
   doc,
   state,
-  { now = Date.now(), names = {}, squads = [], updatedText = "", onSelectBuilder } = {},
+  {
+    now = Date.now(),
+    names = {},
+    squads = [],
+    updatedText = "",
+    onSelectBuilder,
+    onControl,
+    banner,
+  } = {},
 ) {
-  renderBuilders(doc, state, now, onSelectBuilder);
+  renderBurn(doc, banner?.metrics ?? state.metrics);
+  renderAlertBanner(doc, banner?.alerts ?? state.alerts, onSelectBuilder);
+  renderBuilders(doc, state, now, onSelectBuilder, onControl);
   renderGates(doc, state, now, names);
   renderProgress(doc, state);
   renderGit(doc, state);

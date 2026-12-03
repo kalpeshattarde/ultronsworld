@@ -10,6 +10,8 @@ Key lessons and fixes recorded across **Claude Code (`[claude-code]`)** and **An
 - **Git Identity & Stale Locks:** Set per-command author with `-c user.name="kalpeshattarde" -c user.email="kalpeshattarde2468@gmail.com"` when global git identity is unset. Check `Get-Process -Name "*git*"` before removing any 0-byte `.git\index.lock`.
 - **Workspace Directory Locks:** Running `agy.exe` with `--add-dir` holds a Windows file handle on the workspace folder, causing `Rename-Item` to fail (`The process cannot access the file because it is being used by another process.`). Clone into the target folder or close the IDE window first before renaming.
 - **Temp Directory Resolution:** Node on Windows maps `"/tmp"` to `C:\tmp`; always use `os.tmpdir()` (`avw-instances.json`, Vitest scratch folders, hook cooldown files).
+- **Vitest under Git Bash:** Git Bash can hand Vitest `D:/...` and `d:/...` for the same folder, so it loads twice and every suite fails with `Cannot read properties of undefined (reading 'config')`. Run `npm test` / `npx vitest run` from PowerShell.
+- **Timing Assertions Under Load:** `test/hook.test.ts` gives the hook process 2s with the server down. A cold first run with 23 parallel workers can exceed that, so rerun before treating it as a regression (the hook itself takes about 175 ms).
 
 ---
 
@@ -29,3 +31,23 @@ Key lessons and fixes recorded across **Claude Code (`[claude-code]`)** and **An
 - **Agents Tab Hidden Layout Timing (`public/agents-view.mjs`):** Measuring `wrap.clientWidth` while `#agents-stage` is `hidden` returns `0`. Guard `svg.dataset.centred` with `wrap.clientWidth > 0` so centering runs on the first visible render (and reset `dataset.centred` when toggling multi-village layout).
 - **Zero-Server `examples/village-preview.html`:** Do NOT introduce ES module imports (`<script type="module">`) or external `<script src=...>`; `test/preview.test.ts` parses the inline `<script>` body with `new Function()` so double-clicking via `file://` always works.
 - **Multi-Agent Concurrency:** Running two coding sessions simultaneously against the same working tree can overwrite uncommitted edits in shared files (`public/scene3d.mjs`, `public/agents-view.mjs`, `README.md`). Use one active agent per working copy or isolate branches.
+- **Bot Keys:** 3D and 2D robots are keyed `${villageId}:${villagerId}`, and villager ids already contain `:` (`lead:S`, `agent:<provider>:S`, `sub:S:<agent>`). Checking `key.includes(":")` cannot tell a raw id from a full key; match against the known keys instead.
+
+---
+
+## 4. Agent Control Plane Lessons (Phase 1)
+- **Claude Code Hook Semantics:**
+  - A `PreToolUse` hook that exits `2` blocks the tool call, and its stderr is shown to the agent.
+  - Hook `timeout` is in **seconds**. A guard hook must be `async: false`, and it answers 3s before its own timeout so the verdict always lands.
+  - Default installs stay `async: true` with a 5s timeout, so a missing village never slows the agent.
+- **Abandoned Approvals:** a guarded hook sends `waitMs`, so the server drops its pending call when the hook has stopped waiting. A hold is kept while calls are still pending, so a waiting robot never loses its gate.
+- **Anthropic Usage:**
+  - `message_start.message.usage` carries input and cache counts.
+  - The `message_delta.usage` counts are **cumulative**, so merge them with `max`, never `+`.
+  - In transcripts one assistant message spans several lines with the same `message.id`, so count only the growth per id.
+- **OpenAI Usage:**
+  - Chat: `prompt_tokens` includes `prompt_tokens_details.cached_tokens`, so subtract the cached part before pricing.
+  - Responses API: usage arrives on `response.completed`.
+  - Streaming chat reports usage only when the client sets `stream_options.include_usage`. The proxy never rewrites requests, so such streams pass through uncounted.
+- **Proxy Reading:** the proxy asks upstream for `accept-encoding: identity` so usage can be read without decompressing. It stops parsing SSE text deltas once the model is known, and only parses events that contain `"usage"`.
+- **Budget 429s:** stop responses send `x-should-retry: false` and the provider's own error shape, so SDKs stop instead of retrying in a loop.
