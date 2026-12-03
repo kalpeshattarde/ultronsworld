@@ -1,0 +1,46 @@
+# Validation & Test Report (`VALIDATION-REPORT.md`)
+
+> Verified across clean local clones on commit `ea0cf40` (code/package/docs rename to `ultronsworld`), `248c8af` (3D Ultron Prime + example preview), and re-verified after adding the documentation suite.
+
+---
+
+## 1. Code Formatting & Automated Test Suite
+
+| Check | Command | Latest Observed Result |
+| :--- | :--- | :--- |
+| **Prettier Style Check** | `npm run format:check` | `All matched files use Prettier code style!` |
+| **Vitest Full Suite** | `npm test` (`vitest run`) | `18 passed (18)` test files, `152 passed (152)` tests |
+
+### Automated Suite Breakdown (18 Files / 152 Tests)
+- `test/agents.test.ts` (2 tests) — Org hierarchy (`buildOrg`), subagent job titles (`orgTitle`), agent comms links
+- `test/board.test.ts` (15 tests) — Message validation, secret filtering (`looksLikeSecret`), JSONL storage, coverage reads
+- `test/cli-serve.test.ts` (2 tests) — Real CLI spawn (`serve --demo`), repo task/git scanning, hooks install/remove, invalid config exits
+- `test/config.test.ts` (6 tests) — Config schema defaults, `"growth"` validation, strict error messages
+- `test/event-model.test.ts` (21 tests) — Path classification, bash gate matching, provider/topic mapping
+- `test/fleet-model.test.ts` (5 tests) — Squad district metrics & message runner state
+- `test/fleet.test.ts` (6 tests) — `/fleet/messages` HTTP validation, filtering, in-memory `--demo` isolation
+- `test/hook.test.ts` (27 tests) — `hook.mjs` process isolation, stdin parsing, secret sanitization, exit 0 guarantees
+- `test/install-hooks.test.ts` (7 tests) — Safe `.claude/settings.local.json` updates & legacy hook upgrades
+- `test/msg.test.ts` (6 tests) — `avw msg send|inbox|thread` both live (HTTP) and offline (JSONL)
+- `test/multi-project.test.ts` (4 tests) — Config `neighbors`, combined server routing, auto-port collision avoidance
+- `test/preview.test.ts` (2 tests) — Zero-server `examples/village-preview.html` `new Function()` syntax validation + SVG integrity checks
+- `test/project-profile.test.ts` (4 tests) — 10-domain detection & feature folder growth rules
+- `test/render-model.test.ts` (22 tests) — Topics, tool labels, status badges, building levels
+- `test/repo-scan.test.ts` (4 tests) — Markdown `TASKS.md` table parsing & git metadata scanning
+- `test/scene.test.ts` (3 tests) — 2D layout projections & Ultron renderer contract checks
+- `test/scene3d-model.test.ts` (7 tests) — 3D world placement, footprints, `extraFloors`, camera coordinates
+- `test/server.test.ts` (9 tests) — HTTP `127.0.0.1` security guards (`421`, `415`, `413`, `400`, `405`), `/stream` SSE, vendored `/vendor/three` import rewriting & path traversal blocking
+
+---
+
+## 2. Live Browser & Visual Verification Results
+- **3D WebGL Live App (`http://127.0.0.1:4391/` via headless Chrome DevTools WebSocket):**
+  - Inspected Ultron Prime 3D hero close-up in Day Mode (`Follow Bot` 3/4 portrait) and Night Mode, confirming sculpted head crests/mandibles/visor, layered chest core, Follow Bot framing, and 0 console errors.
+  - Inspected `Agents` org chart tab with `.agents-scroll` verifying horizontal scroll-centering on `You · Founder & CEO`.
+- **Standalone Offline Preview (`file:///.../examples/village-preview.html`):**
+  - Rendered both `Follow Bot` zoomed close-up (`DrawUltronRobot` chrome/crimson details & welding animations) and `3 Neighbor Villages` → `Agents` hierarchy tab cleanly via headless Chrome CDP with zero runtime exceptions.
+
+---
+
+## 3. Clean Sibling Clone Verification (`d:\Kalpesh\akceleratehq-cold-email-engine\ultronsworld`)
+- Verified `git clone https://github.com/kalpeshattarde/ultronsworld.git`, `npm ci` (`added 38 packages`, `0 vulnerabilities`), `npm run format:check`, and `npm test` (`18 passed`, `152 passed`) directly inside the clean renamed checkout.

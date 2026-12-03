@@ -244,6 +244,25 @@ npm run format:check
 
 ---
 
+## Documentation Index
+
+| Document | Audience & Purpose |
+| :--- | :--- |
+| [USER-GUIDE.md](USER-GUIDE.md) | End-user guide for views, camera controls, Offline preview & troubleshooting |
+| [AGENT-SETUP.md](AGENT-SETUP.md) | Configuring Claude Code hooks, Antigravity/Codex/Gemini `avw emit` & multi-project hubs |
+| [PROMPT-GUIDE.md](PROMPT-GUIDE.md) & [PROMPTS.md](PROMPTS.md) | Copy-paste auto-start prompts & `avw prompt` CLI guide |
+| [APP-FLOWS.md](APP-FLOWS.md) | Runtime architecture, HTTP/SSE endpoints, profiling & rendering flows |
+| [PROJECT-STRUCTURE.md](PROJECT-STRUCTURE.md) | Annotated directory & file map across `bin/`, `src/`, `public/`, `examples/`, and `test/` |
+| [AGENTS.md](AGENTS.md) & [GEMINI.md](GEMINI.md) | Core developer/AI agent engineering rules and Windows/Antigravity guidelines |
+| [SKILL.md](SKILL.md) | Reusable AI skill workflow for operating & extending `ultronsworld` |
+| [CONTEXT.md](CONTEXT.md) | Stack, config schema & security boundary summary |
+| [CHANGES.md](CHANGES.md) | Unified changelog covering both Claude Code and Antigravity sessions |
+| [CONTINUATION.md](CONTINUATION.md) | Current repository state, workspace transition & next actions |
+| [MEMORY.md](MEMORY.md) | Windows PowerShell, `schannel` TLS, Three.js & Chrome DevTools gotchas |
+| [VALIDATION-REPORT.md](VALIDATION-REPORT.md) | Verified Prettier, Vitest (18 files / 152 tests) & browser check results |
+
+---
+
 ## Credit and licence
 
 Inspired by `paulrobello/claude-office` (MIT); original code and art.
