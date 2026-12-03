@@ -13,8 +13,6 @@ import { OutputPass } from "/vendor/three/examples/jsm/postprocessing/OutputPass
 import { mergeGeometries } from "/vendor/three/examples/jsm/utils/BufferGeometryUtils.js";
 import { DECOR_LANTERNS, DECOR_TREES, GRID_SIZE, STREAM_ROW, tileFor } from "./layout.mjs";
 import {
-  PANO_EYE,
-  PANO_FOV,
   clampFov,
   clampPitch,
   compassHeading,
@@ -23,16 +21,18 @@ import {
   nearestNode,
   nearestPlace,
   normalizeYaw,
+  PANO_EYE,
+  PANO_FOV,
   panoZoomPercent,
   pathLength,
   pathPoint,
   routePath,
-  segmentClear,
   segmentOnGround,
+  sightClear,
   streetChevrons,
   streetGraph,
-  walkStreet,
   walkablePoint,
+  walkStreet,
   yawPitchTo,
   zoomFov,
 } from "./pano-model.mjs";
@@ -62,6 +62,8 @@ import {
 } from "./scene3d-model.mjs";
 
 const TAU = Math.PI * 2;
+/** Distance of the follow camera from the robot it frames (100% on the zoom readout). */
+const FOLLOW_RADIUS = 5.4;
 const HIT_LAYER = 1;
 const SLAB = 0.45; // grass slab thickness above the island cliff body
 
@@ -3435,6 +3437,11 @@ export function createScene3D(opts) {
     frameVillages: [],
     placement: neighborhoodPlacement([]),
     fit: 60,
+    // Follow camera: next sight-line check, blocked checks in a row, and a pause after a drag.
+    followCheckAt: 0,
+    followBlocked: 0,
+    camHoldUntil: 0,
+    dragging: false,
   };
 
   // ------------------------------------------------------------------ world building
@@ -4589,7 +4596,7 @@ export function createScene3D(opts) {
         state.followPending = false;
         const s = presetSpherical(preset);
         // Three-quarter view: looks clearly over trees/walls at Ultron's face, torso core, and tool.
-        s.radius = 5.4;
+        s.radius = FOLLOW_RADIUS;
         s.phi = 0.88;
         s.theta = clearThetaForBot(key, heroThetaForBot(key, s.theta), s.radius, s.phi);
         flyTo(pos, s, instant ? 0 : 1100, key);
@@ -4695,7 +4702,7 @@ export function createScene3D(opts) {
     const pos = botWorld(key);
     if (pos) {
       const s = currentSpherical();
-      s.radius = 5.4;
+      s.radius = FOLLOW_RADIUS;
       s.phi = 0.85;
       s.theta = clearThetaForBot(key, heroThetaForBot(key, s.theta), s.radius, s.phi);
       flyTo(pos, s, 900, key);
@@ -4710,9 +4717,43 @@ export function createScene3D(opts) {
     const pos = key ? botWorld(key) : null;
     if (!pos) return;
     const k = state.reduced ? 1 : 1 - Math.exp(-dt * 10);
-    const delta = pos.sub(controls.target).multiplyScalar(k);
+    const delta = pos.clone().sub(controls.target).multiplyScalar(k);
     controls.target.add(delta);
     camera.position.add(delta);
+    keepFollowInSight(key, pos);
+  }
+
+  /**
+   * The followed robot walks and hops, so trees and buildings drift between it and the camera.
+   * A few times a second, check the sight line; when it stays blocked, swing round to a clear
+   * side, or rise to look down over the obstacle. Never while the user is steering.
+   */
+  function keepFollowInSight(key, target) {
+    const now = performance.now();
+    if (now < state.followCheckAt || state.dragging || now < state.camHoldUntil) return;
+    state.followCheckAt = now + 400;
+    const canopy = { treePad: 0.5, treeRise: 0.6 };
+    if (clearView(camera.position, target, canopy)) {
+      state.followBlocked = 0;
+      return;
+    }
+    // Two blocked checks in a row, so a branch brushing past does not swing the camera.
+    state.followBlocked += 1;
+    if (state.followBlocked < 2) return;
+    state.followBlocked = 0;
+    const s = currentSpherical();
+    const from = new THREE.Vector3();
+    let theta = null;
+    for (const off of [0.6, -0.6, 1.2, -1.2, 1.9, -1.9, Math.PI]) {
+      from.setFromSpherical(new THREE.Spherical(s.radius, s.phi, s.theta + off)).add(target);
+      if (clearView(from, target, canopy)) {
+        theta = s.theta + off;
+        break;
+      }
+    }
+    if (theta === null) s.phi = Math.max(controls.minPolarAngle + 0.05, s.phi - 0.3);
+    else s.theta = theta;
+    flyTo(target, s, 800, key);
   }
 
   function updateCinematic(now) {
@@ -4749,9 +4790,10 @@ export function createScene3D(opts) {
 
   function emitCamera(force = false) {
     const street = state.mode === "pano";
+    const base = state.mode === "follow" ? FOLLOW_RADIUS : state.fit;
     const zoom = street
       ? panoZoomPercent(pano.fov)
-      : zoomPercent(state.fit, camera.position.distanceTo(controls.target));
+      : zoomPercent(base, camera.position.distanceTo(controls.target));
     const az = street
       ? compassHeading(pano.yaw).deg
       : Math.round(((((currentSpherical().theta * 180) / Math.PI) % 360) + 360) % 360);
@@ -4762,12 +4804,18 @@ export function createScene3D(opts) {
   }
 
   controls.addEventListener("start", () => {
+    state.dragging = true;
     state.flight = null;
     if (state.mode === "cinematic") {
       state.mode = "orbit";
       applyModeLimits();
       emitCamera(true);
     }
+  });
+
+  controls.addEventListener("end", () => {
+    state.dragging = false;
+    state.camHoldUntil = performance.now() + 2500;
   });
 
   // ------------------------------------------------------------------ picking
@@ -5000,12 +5048,16 @@ export function createScene3D(opts) {
 
   /** A good spot to look at a robot from: in front of it with nothing in the way. */
   /** True when no building, prop or tree stands between an eye point and a target point. */
-  function clearView(from, to) {
+  /**
+   * Nothing solid between two points? Trees by their footprint and height (pad and rise widen
+   * them toward the canopy), buildings by a raycast against the ones near the line.
+   */
+  function clearView(from, to, { treePad = 0.02, treeRise = 0 } = {}) {
     const w = state.world;
     const len = from.distanceTo(to);
     if (!w || len < 1e-3) return true;
     const trees = w.panoObstacles.filter((o) => o.shape === "tree");
-    if (!segmentClear(from, to, trees, 0.02)) return false;
+    if (!sightClear(from, to, trees, treePad, treeRise)) return false;
     const mx = (from.x + to.x) / 2;
     const mz = (from.z + to.z) / 2;
     const near = [];

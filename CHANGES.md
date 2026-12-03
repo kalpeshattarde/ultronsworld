@@ -4,6 +4,14 @@ Chronological record of work across both **Claude Code (`[claude-code]`)** and *
 
 ---
 
+## Follow Camera Keeps Its Robot in Sight (`[claude-code]`)
+- **Follow Bot (`public/scene3d.mjs`):** A few times a second the follow camera checks its sight line to the robot. When a tree or building stays in the way, it swings round to a clear side, or rises to look down over the obstacle. It never does this while you drag, or for a moment after.
+- **Sight lines (`public/pano-model.mjs`):** New `sightClear` tests trees by footprint and height, so a raised camera can look over them. The 360° view uses it too.
+- **Readouts:** In Follow mode the zoom readout counts from the follow distance (100%) instead of the overview (it showed 1346%). The inspector and hover tooltip name the building (for example "Database") instead of its id ("vault").
+- **Tests:** `test/pano-model.test.ts` covers `sightClear` (19 files, 181 tests).
+
+---
+
 ## App Shell UI/UX Overhaul, 360° HUD & Inspector (`[claude-code]`)
 - **Full-window map (`public/index.html`, `public/village.css`):** The header holds the brand, the Village/Agents/Fleet tabs, a live status pill, Night mode and Full screen. The map fills the rest next to a scrolling side panel. On narrow screens the panel moves under the map, and phones get an icon-only header.
 - **On-map controls:** Camera buttons (now including **360° View**) at top left, the village picker at top right, a zoom stack and Rotate on the right, and **View options** (3D/2D, quality, agent links) and **Controls** (keys for the current view) popovers at bottom left. A short hint per camera mode fades after a few seconds.

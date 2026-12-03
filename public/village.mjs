@@ -615,8 +615,9 @@ function renderInspector() {
     sub = `${providerRoleLabel(bot)} · ${orgTitle(bot)}`;
     chip = status;
     facts.push(...fact("Doing", bot.activity || "Standing by"));
-    const where = activeVillages().length > 1 ? `${bot._villageName} / ${bot.at}` : bot.at;
-    facts.push(...fact("Where", where ?? "Out and about"));
+    const place = bot._buildingName ?? bot.at;
+    const where = place && activeVillages().length > 1 ? `${bot._villageName} / ${place}` : place;
+    facts.push(...fact("Where", where || "Out and about"));
     facts.push(...fact("Tool", toolLabelForTopic(topic, bot.theme ?? model.state?.theme?.id)));
     const botKey = bot._botKey;
     if (three) {
@@ -1422,6 +1423,7 @@ function buildFrameVillages(now) {
     }));
     const m = motionFor(v.id);
     const villagers = [];
+    const placeNames = new Map((v.buildings ?? []).map((b) => [b.id, b.name]));
     for (const bot of v.villagers ?? []) {
       const pos = m.frame(String(bot.id), now, reduced());
       if (!pos) continue;
@@ -1442,6 +1444,7 @@ function buildFrameVillages(now) {
         activity: bot.activity,
         status: statusView(bot.status).status,
         at: bot.at,
+        _buildingName: placeNames.get(bot.at) ?? bot.at,
         col: pos.col,
         row: pos.row,
         walking: pos.walking,
@@ -1668,8 +1671,8 @@ function showBotTip(botKey, frameVillages = null) {
   els.tipLevel.textContent = `Tool rig: ${toolLabelForTopic(topic, bot.theme ?? model.state?.theme?.id)}`;
   els.tipTasks.textContent =
     activeVillages().length > 1
-      ? `Location: ${bot._villageName} / ${bot.at}`
-      : `Location: ${bot.at}`;
+      ? `Location: ${bot._villageName} / ${bot._buildingName ?? bot.at}`
+      : `Location: ${bot._buildingName ?? bot.at}`;
   els.tipActivity.textContent = bot.activity || "Standing by";
   els.tip.hidden = false;
   if (model.renderer === "3d" && scene3d) {

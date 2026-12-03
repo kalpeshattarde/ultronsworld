@@ -392,6 +392,41 @@ export function segmentClear(a, b, obstacles = [], pad = 0.2) {
 }
 
 /**
+ * Like segmentClear, but in 3D: an obstacle with a `top` height blocks only where the segment
+ * passes through its footprint below `top + rise`, so a raised camera can look over a tree.
+ * Obstacles without a `top` block at any height. Points are {x, y, z}. Pure.
+ */
+export function sightClear(a, b, obstacles = [], pad = 0.2, rise = 0) {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const ay = Number(a.y) || 0;
+  const dy = (Number(b.y) || 0) - ay;
+  const dd = dx * dx + dz * dz;
+  return obstacles.every((o) => {
+    const r = (Number(o.radius) || 0) + pad;
+    const ox = a.x - o.x;
+    const oz = a.z - o.z;
+    const c = ox * ox + oz * oz - r * r;
+    // Where along the segment (0..1) it is inside the obstacle's circular footprint.
+    let lo = 0;
+    let hi = 1;
+    if (dd < 1e-12) {
+      if (c > 0) return true;
+    } else {
+      const half = ox * dx + oz * dz;
+      const disc = half * half - dd * c;
+      if (disc <= 0) return true;
+      const root = Math.sqrt(disc);
+      lo = Math.max(0, (-half - root) / dd);
+      hi = Math.min(1, (-half + root) / dd);
+      if (lo > hi) return true;
+    }
+    if (!Number.isFinite(Number(o.top))) return false;
+    return Math.min(ay + dy * lo, ay + dy * hi) > Number(o.top) + rise;
+  });
+}
+
+/**
  * A walking route from `from` to `to` ({x, z}) for the 360° view: straight when nothing is in the
  * way, otherwise along the street graph (A*) and then string-pulled so it cuts corners only where
  * the way is clear. Always starts at `from` and ends at `to`. Pass the walkable `world` to keep

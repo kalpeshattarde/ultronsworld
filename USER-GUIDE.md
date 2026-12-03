@@ -45,7 +45,7 @@ The camera buttons sit on the map (top left). **View options** (bottom left) swi
 | **Drag / right-drag / scroll** | Orbit, pan, and zoom toward the cursor |
 | **Double-click** | Fly in to the building or robot under the cursor |
 | **Click a robot or building** | Open its inspector card (what it is doing, where, tool, level, tasks) |
-| `V` / Camera buttons | Cycle **Orbit**, **Top-Down**, **Street**, **360° View**, **Follow Bot**, **Cinematic** |
+| `V` / Camera buttons | Cycle **Orbit**, **Top-Down**, **Street**, **360° View**, **Follow Bot**, **Cinematic**. Follow Bot swings round on its own when a tree or building hides the robot |
 | `C` | Toggle Cinematic tour |
 | `R` / **Rotate** button | Rotate the camera 90° |
 | `+` / `-` / `0` | Zoom in, zoom out, fit everything |

@@ -261,7 +261,7 @@ npm run format:check
 | [CHANGES.md](CHANGES.md) | Unified changelog covering both Claude Code and Antigravity sessions |
 | [CONTINUATION.md](CONTINUATION.md) | Current repository state, workspace transition & next actions |
 | [MEMORY.md](MEMORY.md) | Windows PowerShell, `schannel` TLS, Three.js & Chrome DevTools gotchas |
-| [VALIDATION-REPORT.md](VALIDATION-REPORT.md) | Verified Prettier, Vitest (19 files / 179 tests) & browser check results |
+| [VALIDATION-REPORT.md](VALIDATION-REPORT.md) | Verified Prettier, Vitest (19 files / 181 tests) & browser check results |
 
 ---
 

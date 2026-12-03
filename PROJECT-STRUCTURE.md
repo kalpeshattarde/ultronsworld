@@ -76,7 +76,7 @@ ultronsworld/
 │   ├── village-preview.html     # 100% self-contained single-file `file://` HTML preview
 │   └── village-preview.svg      # Day Mode 3D/Iso SVG preview used in root README
 │
-└── test/                        # Vitest suite (19 files, 179 tests)
+└── test/                        # Vitest suite (19 files, 181 tests)
     ├── agents.test.ts
     ├── board.test.ts
     ├── cli-serve.test.ts        # Full CLI end-to-end spawn & HTTP/hooks verification

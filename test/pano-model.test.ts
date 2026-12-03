@@ -2,9 +2,6 @@
 import { describe, expect, it } from "vitest";
 import { STREAM_ROW, TILES } from "../public/layout.mjs";
 import {
-  PANO_EYE,
-  PANO_FOV,
-  PANO_PITCH,
   clampFov,
   clampPitch,
   compassHeading,
@@ -18,18 +15,22 @@ import {
   nearestPlace,
   normalizeYaw,
   onGround,
+  PANO_EYE,
+  PANO_FOV,
+  PANO_PITCH,
   panoZoomPercent,
   pathLength,
   pathPoint,
   routePath,
   segmentClear,
   segmentOnGround,
+  sightClear,
   streetChevrons,
   streetGraph,
   toMinimap,
   viewCone,
-  walkStreet,
   walkablePoint,
+  walkStreet,
   yawPitchTo,
   zoomFov,
 } from "../public/pano-model.mjs";
@@ -301,6 +302,26 @@ describe("pano-model walking routes", () => {
     expect(turn.z).toBeCloseTo(2, 9);
     expect(pathPoint(pts, 2)).toMatchObject({ x: 3, z: 4 });
     expect(pathPoint([], 0.5)).toMatchObject({ x: 0, z: 0 });
+  });
+});
+
+describe("pano-model sight lines", () => {
+  const tree = { x: 5, z: 0, radius: 0.5, top: 2.2 };
+  it("lets a raised camera look over a tree but not through it", () => {
+    const robot = { x: 10, y: 1, z: 0 };
+    expect(sightClear({ x: 0, y: 1.6, z: 0 }, robot, [tree], 0)).toBe(false);
+    expect(sightClear({ x: 0, y: 6, z: 0 }, robot, [tree], 0)).toBe(true);
+    // The canopy margin (`rise`) and footprint padding make the same view count as blocked.
+    expect(sightClear({ x: 0, y: 6, z: 0 }, robot, [tree], 0.5, 1.5)).toBe(false);
+    expect(sightClear({ x: 0, y: 1.6, z: 3 }, { x: 10, y: 1, z: 3 }, [tree], 0.5)).toBe(true);
+  });
+
+  it("treats obstacles without a height as walls and handles a zero-length segment", () => {
+    const wall = { x: 5, z: 0, radius: 0.5 };
+    expect(sightClear({ x: 0, y: 30, z: 0 }, { x: 10, y: 30, z: 0 }, [wall], 0)).toBe(false);
+    expect(sightClear({ x: 5, y: 1, z: 0 }, { x: 5, y: 1, z: 0 }, [tree], 0)).toBe(false);
+    expect(sightClear({ x: 9, y: 1, z: 9 }, { x: 9, y: 1, z: 9 }, [tree], 0)).toBe(true);
+    expect(sightClear({ x: 0, y: 1, z: 0 }, { x: 10, y: 1, z: 0 }, [])).toBe(true);
   });
 });
 

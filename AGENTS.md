@@ -6,7 +6,7 @@
 
 ## 1. Ground Rules
 
-1. **Verify Before Declaring Done:** Always run `npm run format:check` and `npm test` (`19` test files, `179` tests via Vitest) before committing or reporting completion.
+1. **Verify Before Declaring Done:** Always run `npm run format:check` and `npm test` (`19` test files, `181` tests via Vitest) before committing or reporting completion.
 2. **Localhost & Security Boundaries (`src/server.mjs`, `src/hook.mjs`, `src/board.mjs`):**
    - Bind HTTP strictly to `127.0.0.1` only; keep non-local `Host` rejection (`421`), `8 KB` body caps (`413`), `application/json` checks (`415`), CSP `default-src 'self'`, `Cache-Control: no-store`, and `X-Content-Type-Options: nosniff`.
    - Never log or accept secrets (`SECRET_PATTERNS` in `src/board.mjs`), file contents, full shell commands, or prompts. Only sanitised metadata (`event`, `session` hash, `provider`, `tool`, relative `path`, bash `program`/`category`) is emitted.
@@ -31,7 +31,7 @@
 
 | Command | Purpose |
 | :--- | :--- |
-| `npm test` | Run all 19 Vitest suites (179 tests across Node & CLI E2E) |
+| `npm test` | Run all 19 Vitest suites (181 tests across Node & CLI E2E) |
 | `npm run format` | Format JS, MJS, TS, CSS, HTML, and JSON files with Prettier |
 | `npm run format:check` | Verify Prettier code formatting across matched files |
 | `npm run demo` | Serve the current repo in demo mode (`node bin/avw.mjs serve --demo`) |

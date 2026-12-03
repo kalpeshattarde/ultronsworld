@@ -9,9 +9,9 @@
 | Check | Command | Latest Observed Result |
 | :--- | :--- | :--- |
 | **Prettier Style Check** | `npm run format:check` | `All matched files use Prettier code style!` |
-| **Vitest Full Suite** | `npm test` (`vitest run`) | `19 passed (19)` test files, `179 passed (179)` tests |
+| **Vitest Full Suite** | `npm test` (`vitest run`) | `19 passed (19)` test files, `181 passed (181)` tests |
 
-### Automated Suite Breakdown (19 Files / 179 Tests)
+### Automated Suite Breakdown (19 Files / 181 Tests)
 - `test/agents.test.ts` (6 tests) — Org hierarchy (`buildOrg`), subagent job titles (`orgTitle`), agent comms links, row wrapping (`splitRows`, `layoutOrg` with a box), spine edge routing (`orgEdgePath`), card-edge clipping (`clipToCard`) and fit scale (`chartScale`)
 - `test/board.test.ts` (15 tests) — Message validation, secret filtering (`looksLikeSecret`), JSONL storage, coverage reads
 - `test/cli-serve.test.ts` (2 tests) — Real CLI spawn (`serve --demo`), repo task/git scanning, hooks install/remove, invalid config exits
@@ -23,7 +23,7 @@
 - `test/install-hooks.test.ts` (7 tests) — Safe `.claude/settings.local.json` updates & legacy hook upgrades
 - `test/msg.test.ts` (6 tests) — `avw msg send|inbox|thread` both live (HTTP) and offline (JSONL)
 - `test/multi-project.test.ts` (4 tests) — Config `neighbors`, combined server routing, auto-port collision avoidance
-- `test/pano-model.test.ts` (14 tests) — 360° look/zoom limits, look directions, drag-to-look, compass headings, view cone, walkable ground (buildings, stream, bridges, sea), street network & chevrons, walking routes and minimap round trips
+- `test/pano-model.test.ts` (16 tests) — 360° look/zoom limits, look directions, drag-to-look, compass headings, view cone, walkable ground (buildings, stream, bridges, sea), street network & chevrons, walking routes, height-aware sight lines (`sightClear`) and minimap round trips
 - `test/preview.test.ts` (2 tests) — Zero-server `examples/village-preview.html` `new Function()` syntax validation + SVG integrity checks
 - `test/project-profile.test.ts` (4 tests) — 10-domain detection & feature folder growth rules
 - `test/render-model.test.ts` (22 tests) — Topics, tool labels, status badges, building levels
