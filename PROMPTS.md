@@ -1,22 +1,22 @@
 # Agent Village Auto-Start Prompts (`PROMPTS.md`)
 
-- **GitHub Repository:** https://github.com/kalpeshattarde/agents-virtual-world
-- **npm Package:** `agents-virtual-world` (`avw` CLI) — once published to npm, run from any folder without cloning:
+- **GitHub Repository:** https://github.com/kalpeshattarde/ultronsworld
+- **npm Package:** `ultronsworld` (`avw` CLI) — once published to npm, run from any folder without cloning:
   ```bash
-  npx -y agents-virtual-world serve --project . --demo
+  npx -y ultronsworld serve --project . --demo
   # or install globally:
-  npm install -g agents-virtual-world
+  npm install -g ultronsworld
   avw serve --project . --demo
   ```
 
-Ready-to-paste prompts that tell any AI coding assistant (Antigravity, Claude Code, ChatGPT/Codex, Gemini CLI, Cursor, Copilot, Aider, or local LLMs/Ollama) to automatically start Agent Village on `127.0.0.1` and stream live work updates.
+Ready-to-paste prompts that tell any AI coding assistant (Antigravity, Claude Code, ChatGPT/Codex, Gemini CLI, Cursor, Copilot, Aider, or local LLMs/Ollama) to automatically start Agent Village (`ultronsworld`) on `127.0.0.1` and stream live work updates.
 
 Once started for any repository, Agent Village automatically:
 - Profiles the codebase context (`video`, `audio`, `game`, `ai`, `email`, `commerce`, `data`, `mobile`, `web`, or `software`) to adapt agent tool rigs, UI screens, and domain landmarks.
 - Grows new feature folders (`src/features/...`, etc.) into machinery and multi-storey buildings as the project expands (`"growth": "auto"`).
 - Tracks company hierarchy (`Founder & CEO` -> Teams -> Agents -> Subagents) and live agent-to-agent communication in both **3D Orbit** and the **Agents** tab (`?view=agents`).
 
-> **Command prefix:** If you installed globally via `npm install -g agents-virtual-world`, replace `npx -y agents-virtual-world` with `avw` (or if running from a local git clone, use `node /path/to/agents-virtual-world/bin/avw.mjs`). Run `avw prompt --project <your-project> --npx` to print a pre-filled prompt automatically.
+> **Command prefix:** If you installed globally via `npm install -g ultronsworld`, replace `npx -y ultronsworld` with `avw` (or if running from a local git clone, use `node /path/to/ultronsworld/bin/avw.mjs`). Run `avw prompt --project <your-project> --npx` to print a pre-filled prompt automatically.
 
 ---
 
@@ -42,11 +42,11 @@ Paste this at the start of any chat or task in **Antigravity, Claude Code, ChatG
 
 ```text
 Before starting work on this project, ensure the Agent Village 3D visualizer is running locally:
-1. Run `npx -y agents-virtual-world ensure --project . --port auto` in the background (or `node /path/to/agents-virtual-world/bin/avw.mjs ensure --project . --port auto`) and note the `http://127.0.0.1:<port>` URL it prints.
+1. Run `npx -y ultronsworld ensure --project . --port auto` in the background (or `node /path/to/ultronsworld/bin/avw.mjs ensure --project . --port auto`) and note the `http://127.0.0.1:<port>` URL it prints.
 2. Emit a SessionStart ping once:
-   `npx -y agents-virtual-world emit --project . --provider <your-tool-name> --event SessionStart --name "<your-name>"`
+   `npx -y ultronsworld emit --project . --provider <your-tool-name> --event SessionStart --name "<your-name>"`
 3. As you read/edit files or run checks/tests, send lightweight `emit` pings:
-   `npx -y agents-virtual-world emit --project . --provider <your-tool-name> --event PreToolUse --tool Edit --path <relative-file>`
+   `npx -y ultronsworld emit --project . --provider <your-tool-name> --event PreToolUse --tool Edit --path <relative-file>`
 4. When you finish or run tests, emit `PostToolUse` (or `Stop`) so my 3D village updates live.
 ```
 
@@ -58,24 +58,24 @@ Add this section to a project's `AGENTS.md`, `GEMINI.md`, or `CLAUDE.md` so AI a
 
 ```markdown
 ## Agent Village Live Visualizer
-- Repo: https://github.com/kalpeshattarde/agents-virtual-world
+- Repo: https://github.com/kalpeshattarde/ultronsworld
 - At the beginning of every coding session, ensure Agent Village is running for this repo:
-  `npx -y agents-virtual-world ensure --project . --port auto`
+  `npx -y ultronsworld ensure --project . --port auto`
 - Send live progress events during major edits, test runs, and commits:
-  - File edit: `npx -y agents-virtual-world emit --project . --provider antigravity --event PreToolUse --tool Edit --path <rel-path>`
-  - Check / test pass or fail: `npx -y agents-virtual-world emit --project . --provider antigravity --event PostToolUse --tool Bash`
-  - End of turn: `npx -y agents-virtual-world emit --project . --provider antigravity --event Stop`
+  - File edit: `npx -y ultronsworld emit --project . --provider antigravity --event PreToolUse --tool Edit --path <rel-path>`
+  - Check / test pass or fail: `npx -y ultronsworld emit --project . --provider antigravity --event PostToolUse --tool Bash`
+  - End of turn: `npx -y ultronsworld emit --project . --provider antigravity --event Stop`
 ```
 
 ---
 
 ### 1C. Claude Code + Auto-Start Hooks Prompt
 
-For Claude Code projects, install the native auto-start hook once (use a permanent global install `npm install -g agents-virtual-world` or cloned repo path so `src/hook.mjs` stays at a stable path):
+For Claude Code projects, install the native auto-start hook once (use a permanent global install `npm install -g ultronsworld` or cloned repo path so `src/hook.mjs` stays at a stable path):
 
 ```text
 Set up Agent Village live tracking for this project:
-1. Run `avw hooks install --project . --autostart` (or `node /path/to/agents-virtual-world/bin/avw.mjs hooks install --project . --autostart`; do not touch `.claude/settings.json`).
+1. Run `avw hooks install --project . --autostart` (or `node /path/to/ultronsworld/bin/avw.mjs hooks install --project . --autostart`; do not touch `.claude/settings.json`).
 2. Run `avw ensure --project . --port auto` and tell me the localhost URL so I can watch the 3D village while you work.
 ```
 
@@ -85,11 +85,11 @@ Set up Agent Village live tracking for this project:
 
 ```text
 Before modifying files, start the local Agent Village monitor:
-1. Run: `npx -y agents-virtual-world ensure --project . --port auto`
+1. Run: `npx -y ultronsworld ensure --project . --port auto`
 2. Before editing any file `<rel_path>`, run:
-   `npx -y agents-virtual-world emit --project . --provider local --name "Local LLM" --event PreToolUse --tool Edit --path "<rel_path>"`
+   `npx -y ultronsworld emit --project . --provider local --name "Local LLM" --event PreToolUse --tool Edit --path "<rel_path>"`
 3. When done, run:
-   `npx -y agents-virtual-world emit --project . --provider local --event Stop`
+   `npx -y ultronsworld emit --project . --provider local --event Stop`
 ```
 
 ---
@@ -105,12 +105,12 @@ Use these prompts when you want **each project on its own separate localhost URL
 ```text
 I am working across multiple independent projects and want a separate Agent Village localhost server for each project:
 1. Start an isolated village server for each project folder using `--port auto`:
-   - `npx -y agents-virtual-world ensure --project /path/to/project-a --port auto`
-   - `npx -y agents-virtual-world ensure --project /path/to/project-b --port auto`
-   - `npx -y agents-virtual-world ensure --project /path/to/project-c --port auto`
-2. Run `npx -y agents-virtual-world list` and show me the localhost URL for every running project.
+   - `npx -y ultronsworld ensure --project /path/to/project-a --port auto`
+   - `npx -y ultronsworld ensure --project /path/to/project-b --port auto`
+   - `npx -y ultronsworld ensure --project /path/to/project-c --port auto`
+2. Run `npx -y ultronsworld list` and show me the localhost URL for every running project.
 3. Whenever you edit files in one of those folders, emit events with `--project <that-folder>` (port auto-discovers automatically):
-   `npx -y agents-virtual-world emit --project <that-folder> --provider <your-tool-name> --event PreToolUse --tool Edit --path <relative-file>`
+   `npx -y ultronsworld emit --project <that-folder> --provider <your-tool-name> --event PreToolUse --tool Edit --path <relative-file>`
 ```
 
 ---
@@ -122,9 +122,9 @@ Use this when you want predictable URLs per project (e.g. API always on `:4319`,
 ```text
 Ensure separate Agent Village servers are running on dedicated ports:
 - Project A (API) on `http://127.0.0.1:4319`:
-  `npx -y agents-virtual-world ensure --project /path/to/api-repo --port 4319`
+  `npx -y ultronsworld ensure --project /path/to/api-repo --port 4319`
 - Project B (Web) on `http://127.0.0.1:4320`:
-  `npx -y agents-virtual-world ensure --project /path/to/web-repo --port 4320`
+  `npx -y ultronsworld ensure --project /path/to/web-repo --port 4320`
 
 When working in `/path/to/api-repo`, emit to `--port 4319`. When working in `/path/to/web-repo`, emit to `--port 4320`.
 ```
@@ -140,11 +140,11 @@ Use these prompts when you want **multiple projects rendered side-by-side as con
 ```text
 Start Agent Village in combined neighbour-villages mode so I can watch all projects together on one 3D map:
 1. Ensure the combined localhost world is running on port 4319:
-   `npx -y agents-virtual-world ensure --project /path/to/frontend --project /path/to/backend --project /path/to/worker --port 4319`
+   `npx -y ultronsworld ensure --project /path/to/frontend --project /path/to/backend --project /path/to/worker --port 4319`
    (Or pass `--projects /path/to/frontend,/path/to/backend,/path/to/worker`.)
 2. Tell me to open `http://127.0.0.1:4319` where all projects appear as connected neighbour villages (I can zoom, rotate, switch between 3D Iso / Top-Down / Follow Bot, or click any village pill).
 3. Whenever you read or edit files in ANY of the projects, pass that project's folder to `--project` in `emit` so your Ultron robot moves inside the matching neighbour village:
-   `npx -y agents-virtual-world emit --project <edited-project-folder> --provider <your-tool-name> --event PreToolUse --tool Edit --path <relative-file>`
+   `npx -y ultronsworld emit --project <edited-project-folder> --provider <your-tool-name> --event PreToolUse --tool Edit --path <relative-file>`
 ```
 
 ---
@@ -169,7 +169,7 @@ Then paste this prompt:
 ```text
 This workspace defines its neighbour projects in `agents-village.config.json` (`neighbors`).
 1. Ensure the combined Agent Village neighborhood is running:
-   `npx -y agents-virtual-world ensure --project .`
+   `npx -y ultronsworld ensure --project .`
 2. As you or subagents work across the main repo or any neighbour directory, emit live events with `--project <directory-path>` so every robot appears on the right neighbour island at `http://127.0.0.1:4319`.
 ```
 
@@ -182,7 +182,7 @@ Use this when coordinating multiple AI tools (or subagents) across several repos
 ```text
 We have multiple AI builders working across our repos (`frontend`, `backend`, `docs`).
 1. Boot the combined neighbour-villages world in demo/live mode:
-   `npx -y agents-virtual-world ensure --project ./frontend --project ./backend --project ./docs --port 4319`
+   `npx -y ultronsworld ensure --project ./frontend --project ./backend --project ./docs --port 4319`
 2. Have each agent/subagent identify itself with `--provider` and `--agent-type` so each shows up with its matching Ultron unit, realistic tool icon, and engineering animation:
    - UI Designer (`frontend`): `--provider antigravity --agent-type ui-designer --tool Edit --path src/App.tsx`
    - Backend Mechanic (`backend`): `--provider chatgpt --agent-type backend-mechanic --tool Edit --path src/server.ts`
@@ -224,7 +224,7 @@ Useful URL query parameters when opening `http://127.0.0.1:4319`:
 
 ---
 
-## 5. Publishing to npm (So Any User Can Run `npx agents-virtual-world` or `avw`)
+## 5. Publishing to npm (So Any User Can Run `npx ultronsworld` or `avw`)
 
 1. Check package contents locally:
    ```bash
@@ -237,8 +237,8 @@ Useful URL query parameters when opening `http://127.0.0.1:4319`:
    ```
 3. Users worldwide can then launch Agent Village directly via npm:
    ```bash
-   npx -y agents-virtual-world serve --project . --demo
+   npx -y ultronsworld serve --project . --demo
    # or install globally:
-   npm install -g agents-virtual-world
+   npm install -g ultronsworld
    avw serve --project .
    ```

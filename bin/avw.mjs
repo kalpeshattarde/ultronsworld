@@ -53,7 +53,7 @@ Options:
   --background        Start serve detached in the background and exit
   --autostart         With hooks install, start Agent Village automatically on SessionStart
   --separate          With prompt, generate separate per-project localhost prompts
-  --npx               With prompt, use "npx -y agents-virtual-world" instead of local file path
+  --npx               With prompt, use "npx -y ultronsworld" instead of local file path
 `;
 
 function readFlag(argv, name) {
@@ -391,7 +391,7 @@ async function cmdPrompt(argv) {
   const portSpec = parsePortOverride(argv);
   const separate = argv.includes("--separate");
   const useNpx = argv.includes("--npx");
-  const runner = useNpx ? "npx -y agents-virtual-world" : `node "${NORMALIZED_SELF}"`;
+  const runner = useNpx ? "npx -y ultronsworld" : `node "${NORMALIZED_SELF}"`;
   const { primaryConfig, dirs } = await loadPrimaryAndExpand(rawDirs, portSpec.port);
   const basePort = portSpec.port ?? primaryConfig.port ?? 4319;
 

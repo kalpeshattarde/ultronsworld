@@ -1792,20 +1792,17 @@ async function main() {
   });
 
   els.copyCmd.addEventListener("click", () =>
-    copyText(
-      "node ../agents-virtual-world/bin/avw.mjs ensure --project . --port auto",
-      "Start command",
-    ),
+    copyText("node ../ultronsworld/bin/avw.mjs ensure --project . --port auto", "Start command"),
   );
   els.copyPrompt.addEventListener("click", () =>
     copyText(
-      "Before starting work, ensure Agent Village is running locally: check http://127.0.0.1:4319/state (or run `node ../agents-virtual-world/bin/avw.mjs ensure --project . --port auto`) and ping `avw emit --project .` as you edit files or run checks.",
+      "Before starting work, ensure Agent Village is running locally: check http://127.0.0.1:4319/state (or run `node ../ultronsworld/bin/avw.mjs ensure --project . --port auto`) and ping `avw emit --project .` as you edit files or run checks.",
       "Single-project prompt",
     ),
   );
   els.copyMultiPrompt.addEventListener("click", () =>
     copyText(
-      "Ensure the combined Agent Village neighbor world is running locally via `node ../agents-virtual-world/bin/avw.mjs ensure --project ../project-a --project ../project-b --port 4319` and emit events with `--project <project-path>` from whichever project you edit.",
+      "Ensure the combined Agent Village neighbor world is running locally via `node ../ultronsworld/bin/avw.mjs ensure --project ../project-a --project ../project-b --port 4319` and emit events with `--project <project-path>` from whichever project you edit.",
       "Multi-project prompt",
     ),
   );

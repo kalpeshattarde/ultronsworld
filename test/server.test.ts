@@ -153,7 +153,7 @@ describe("static files and contract", () => {
     ]) {
       const r = await req("GET", p);
       expect([400, 403, 404]).toContain(r.status);
-      expect(r.text).not.toContain("agents-virtual-world");
+      expect(r.text).not.toContain("ultronsworld");
     }
     expect((await req("GET", "/server.mjs")).status).toBe(404);
     expect((await req("POST", "/contract.mjs", { headers: json, body: "{}" })).status).toBe(405);

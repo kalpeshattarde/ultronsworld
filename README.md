@@ -1,4 +1,4 @@
-# Agent Village (`agents-virtual-world`)
+# Agent Village (`ultronsworld`)
 
 A local developer tool that watches any project's AI builders (Claude Code, ChatGPT/Codex, Gemini, Antigravity, Cursor, Copilot, Aider, or local LLMs like Ollama) inside an interactive **Realistic 3D Three.js village** (plus **Classic 2D** fallback), an **Agents org chart & live communication graph**, and a **Fleet view**. Features **Ultron-style articulated chrome robot agents**, domain-adapted tools & landmarks, living village growth as your codebase expands, zoom & pan, five 3D camera views, and **multi-project neighbour villages**. Each building represents an area of your repository, its level tracks finished tasks, folder size grows machinery and floors, and checks light up at the Proving Ground.
 
@@ -11,7 +11,7 @@ Built with Node 22+ built-ins, locally vendored **Three.js** (served offline fro
 Want to see Agent Village immediately with **zero Node server or installation**? Open the self-contained standalone HTML preview directly in any browser:
 
 - **Local file:** Open [examples/village-preview.html](examples/village-preview.html) (`file://` works directly — dummy Ultron AI agents walk, weld sparks, scan lasers, draft UI, grow new feature machinery, adapt context themes across **Software / Video / Email / AI / Game**, and switch between single/3-neighbour villages, **3D Iso / Top-Down / Street / Follow Bot / Cinematic** views, **Agents** hierarchy org chart, rotation, zoom, Full screen, and Day/Night mode).
-- **Online GitHub preview:** [Launch standalone HTML preview](https://htmlpreview.github.io/?https://github.com/kalpeshattarde/agents-virtual-world/blob/main/examples/village-preview.html)
+- **Online GitHub preview:** [Launch standalone HTML preview](https://htmlpreview.github.io/?https://github.com/kalpeshattarde/ultronsworld/blob/main/examples/village-preview.html)
 
 | 3D Isometric Village (Day Mode) | Combined Neighbour Villages (Night Mode) |
 | :---: | :---: |
@@ -27,20 +27,20 @@ Requires **Node.js 22+**. Runs strictly locally on `127.0.0.1` (`npm install` in
 
 ```bash
 # Run immediately without cloning
-npx -y agents-virtual-world serve --project . --demo
+npx -y ultronsworld serve --project . --demo
 
 # Or install globally for persistent `avw` commands & Claude Code hooks
-npm install -g agents-virtual-world
+npm install -g ultronsworld
 avw serve --project ../my-project
 ```
 
 ### Option B — Clone from GitHub
 
-Repository: https://github.com/kalpeshattarde/agents-virtual-world
+Repository: https://github.com/kalpeshattarde/ultronsworld
 
 ```bash
-git clone https://github.com/kalpeshattarde/agents-virtual-world.git
-cd agents-virtual-world
+git clone https://github.com/kalpeshattarde/ultronsworld.git
+cd ultronsworld
 ```
 
 Try the included generic example project in demo mode:
@@ -205,7 +205,7 @@ Switch to the **Fleet** tab to view squad districts, member counts, coverage bar
 
 ## Publishing to npm
 
-`package.json` is configured with both `avw` and `agents-virtual-world` binaries plus a strict `files` allowlist (`bin/`, `src/`, `public/`, `examples/`, `README.md`, `PROMPTS.md`, `LICENSE`).
+`package.json` is configured with both `avw` and `ultronsworld` binaries plus a strict `files` allowlist (`bin/`, `src/`, `public/`, `examples/`, `README.md`, `PROMPTS.md`, `LICENSE`).
 
 1. Preview the exact tarball contents:
    ```bash
@@ -213,7 +213,7 @@ Switch to the **Fleet** tab to view squad districts, member counts, coverage bar
    ```
 2. Check package name availability on npm and sign in:
    ```bash
-   npm view agents-virtual-world || echo "Name is available"
+   npm view ultronsworld || echo "Name is available"
    npm login
    ```
 3. Verify tests & formatting, then publish publicly:
@@ -224,13 +224,13 @@ Switch to the **Fleet** tab to view squad districts, member counts, coverage bar
    ```
 4. Once published, anyone can run it immediately with:
    ```bash
-   npx -y agents-virtual-world serve --project . --demo
+   npx -y ultronsworld serve --project . --demo
    # or:
-   npm install -g agents-virtual-world
+   npm install -g ultronsworld
    avw ensure --project . --port auto
    ```
 
-> **Note on persistent Claude Code hooks:** `avw hooks install` stores the absolute path to `src/hook.mjs`. For permanent hooks across sessions, install globally (`npm install -g agents-virtual-world`) or clone from GitHub rather than relying on a temporary `npx` cache folder.
+> **Note on persistent Claude Code hooks:** `avw hooks install` stores the absolute path to `src/hook.mjs`. For permanent hooks across sessions, install globally (`npm install -g ultronsworld`) or clone from GitHub rather than relying on a temporary `npx` cache folder.
 
 ---
 

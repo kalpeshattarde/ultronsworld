@@ -1,16 +1,16 @@
 {
-  "name": "agents-virtual-world",
+  "name": "ultronsworld",
   "version": "0.1.0",
   "description": "Local 3D isometric developer tool that watches any project's AI builders as Ultron-style robots across single or neighbour villages.",
   "license": "MIT",
   "author": "kalpeshattarde",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/kalpeshattarde/agents-virtual-world.git"
+    "url": "git+https://github.com/kalpeshattarde/ultronsworld.git"
   },
-  "homepage": "https://github.com/kalpeshattarde/agents-virtual-world#readme",
+  "homepage": "https://github.com/kalpeshattarde/ultronsworld#readme",
   "bugs": {
-    "url": "https://github.com/kalpeshattarde/agents-virtual-world/issues"
+    "url": "https://github.com/kalpeshattarde/ultronsworld/issues"
   },
   "keywords": [
     "ai-agents",
@@ -27,7 +27,7 @@
   "type": "module",
   "bin": {
     "avw": "./bin/avw.mjs",
-    "agents-virtual-world": "./bin/avw.mjs"
+    "ultronsworld": "./bin/avw.mjs"
   },
   "files": [
     "bin/",

@@ -9,7 +9,12 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const HOOK_FILE = path.resolve(HERE, "hook.mjs").split(path.sep).join("/");
 export const HOOK_COMMAND = `node "${HOOK_FILE}"`;
 export const HOOK_COMMAND_AUTOSTART = `node "${HOOK_FILE}" --autostart`;
-const LEGACY_MARKERS = [HOOK_FILE, "agents-virtual-world/src/hook.mjs", "agent-village/hook.mjs"];
+const LEGACY_MARKERS = [
+  HOOK_FILE,
+  "ultronsworld/src/hook.mjs",
+  "agents-virtual-world/src/hook.mjs",
+  "agent-village/hook.mjs",
+];
 const TOOL_EVENTS = new Set(["PreToolUse", "PostToolUse", "PostToolUseFailure"]);
 
 function isOurs(h) {
