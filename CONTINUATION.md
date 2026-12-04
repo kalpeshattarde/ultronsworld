@@ -31,6 +31,17 @@
 
 The goal is an **AI Agent Control Plane + 120-Person Team Village + Online Repo Tracker**, built in order. Run `npm run format:check` and `npm test` after every phase, and do not move on until both pass.
 
+**Status, checked against the code on 2026-12-04 (`main` at `22286b6`):**
+
+| Phase | State | Done |
+| :--- | :--- | :--- |
+| 1 | Backend finished and tested. The UI pieces are built but not wired in or styled, and nothing is drawn in the 3D and 2D scenes yet. | 10 of 16 spec items, 4 more partly; roughly 70% of the work |
+| 2 | Not started. Only the `growth` setting exists, and it predates the plan. | About 10% |
+| 3 | Not started. | 0% |
+| 4 | Not started. | 0% |
+
+Overall, about a quarter of the plan is done.
+
 ### Phase 1: local agent control, loop and conflict detection, live token and cost burn
 
 **Done (backend, all tested):**
@@ -66,6 +77,10 @@ The goal is an **AI Agent Control Plane + 120-Person Team Village + Online Repo 
   - Per-builder usage line, alert reason and waiting calls.
   - Pause/Resume, Approve, Block and budget-cap controls. These render only when `renderPanel` gets `onControl`.
 - `public/index.html`: `#burn` pill, `#alert-banner`, Conflict legend chip, heat-ring help text.
+- What the live page shows today:
+  - The burn pill and the alert banner render from `state.metrics` and `state.alerts`, but they are unstyled.
+  - With several projects, the "All" view shows only the first project's numbers and alerts.
+  - The Pause / Resume / Approve / Block / budget controls never show, because `renderAll()` does not pass `onControl`.
 
 **Left to do for Phase 1 (resume here, in order):**
 1. `public/village.mjs`:
@@ -81,10 +96,10 @@ The goal is an **AI Agent Control Plane + 120-Person Team Village + Online Repo 
    - `k-conflict` variants for `.l3d-link`, `.ag-link`, `.ag-packet` and `.ag-arrow`.
 3. `public/scene3d.mjs` (do not change `buildUltron`'s design):
    - `LINK_COLORS.conflict` (crimson) and `LINK_LABEL.conflict`.
-   - A heat ring per robot, created lazily in `poseRobot`: radius about 0.74 to 0.88, teal for normal, amber for high, flashing crimson for alert. It stays steady under reduced motion and is hidden for `none`.
+   - A heat ring per robot, created lazily in `poseRobot`: radius about 0.74 to 0.88, teal for normal, amber for high, flashing crimson for alert. It stays steady under reduced motion and is hidden for `none`. It must work for Prime units (`buildPrime`, the default) and for the procedural robot (`buildUltron`, `?bot=classic`).
    - A pool of crimson warning beams between `conflictWith` pairs, deduped.
 4. `public/scene.mjs`: a heat ellipse in `drawUltronRobot`, and a dashed crimson beam between conflict pairs in `drawScene`.
-5. `public/agents-model.mjs`: add `"conflict"` to `LINK_KINDS`. `public/agents-view.mjs`: `KIND_LABEL.conflict = "Conflict"`, and `toneFor` maps conflict to `tone-stop`.
+5. `public/agents-model.mjs`: add `"conflict"` to `LINK_KINDS`. Today a conflict link falls back to the plain `note` kind. `public/agents-view.mjs`: `KIND_LABEL.conflict = "Conflict"`, and `toneFor` maps conflict to `tone-stop`.
 6. Tests for any new pure helpers, then `npm run format:check` and `npm test`.
 7. Docs: UI controls in `README.md`, `USER-GUIDE.md` and `APP-FLOWS.md`.
 
@@ -98,6 +113,11 @@ The goal is an **AI Agent Control Plane + 120-Person Team Village + Online Repo 
 - Limit `updateLabels` to about 15 labels.
 - SSE delta streaming.
 - A 120-person / 300-bot benchmark test.
+- Starting points in today's code:
+  - **Settings:** `growth` is already a config key (`"auto"` or `"off"`). `MAX_FEATURES = 8` (`src/project-profile.mjs`) and `MAX_VILLAGERS = 30` (`src/event-model.mjs`) are fixed constants.
+  - **Grid:** `GRID_SIZE = 11` and the canonical tiles are fixed in `public/layout.mjs`.
+  - **Org chart:** today it is You → project teams → main agents → subagents (`buildOrg()` in `public/agents-model.mjs`). Phase 1's `owner {id, name}` field can supply the Devs level.
+  - **Labels and streaming:** `updateLabels()` in `public/scene3d.mjs` has no cap. `/stream` sends the whole state, at most every 250 ms (`SSE_MIN_GAP_MS`).
 
 ### Phase 3: team hub (opt-in only)
 - `avw hub --port --bind [--data-dir]` with multi-tenant workspaces.
@@ -108,6 +128,8 @@ The goal is an **AI Agent Control Plane + 120-Person Team Village + Online Repo 
   - The token comes from `AVW_HUB_TOKEN` or a user config outside git.
   - Sanitized events are relayed in batches, with a bounded retry queue that drops the oldest.
 - E2E tests: auth rejection, cross-developer conflict, privacy.
+- Starting points: none of this exists yet. There is no `hub` or `link` command and no Dockerfile. `src/instances.mjs` and the neighbour villages only combine local projects.
+- Before you start: `AGENTS.md` says to bind HTTP to `127.0.0.1` only. The hub's `--bind` would be the one exception, so first add an explicit rule for it to `AGENTS.md`. Keep the local server, hook and proxy on `127.0.0.1`.
 
 ### Phase 4: GitHub integration and docs
 - `POST /webhooks/github` with an HMAC check of `X-Hub-Signature-256`. Handle `push`, `pull_request`, `check_run` and `workflow_run`.
@@ -115,6 +137,7 @@ The goal is an **AI Agent Control Plane + 120-Person Team Village + Online Repo 
 - Add a `team` config (`org`, `repoSlug`, `hubUrl`) to `ALLOWED_KEYS`, and merge webhook data with link streams.
 - Mock-payload tests.
 - Update `README.md`, `CONTEXT.md` and `PROJECT-STRUCTURE.md`.
+- Starting points: none of this exists yet. `ALLOWED_KEYS` in `src/config.mjs` has no `team` key.
 
 ### Notes for whoever resumes
 - Count an agent's spend with either `avw proxy` or `hooks install --read-usage`, not both, or it is counted twice.
