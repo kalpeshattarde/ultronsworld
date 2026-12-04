@@ -19,6 +19,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { compileCommandPattern, DEFAULT_GATES, loadConfigSafe } from "./config.mjs";
 import { GUARD_TIMEOUT, USAGE_LIMITS } from "./contract.mjs";
+import { isEntryPoint } from "./entry.mjs";
 import {
   findFreePort,
   findInstanceForProject,
@@ -752,6 +753,6 @@ async function main() {
   process.exit(0);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isEntryPoint(import.meta.url)) {
   main();
 }

@@ -6,7 +6,7 @@
 
 ## 1. Ground Rules
 
-1. **Verify Before Declaring Done:** Run `npm run format`, `npm run format:check`, and `npm test` via PowerShell after every milestone until 100% green (`30` test files, `428` tests via Vitest). On macOS or Linux, run the same commands in your shell. Always run `npm run format:check` and `npm test` before committing or reporting completion. When you touch `tools/blender/`, also run `python3 -m unittest discover -s tools/blender/tests`.
+1. **Verify Before Declaring Done:** Run `npm run format`, `npm run format:check`, and `npm test` via PowerShell after every milestone until 100% green (`30` test files, `430` tests via Vitest). On macOS or Linux, run the same commands in your shell. Always run `npm run format:check` and `npm test` before committing or reporting completion. When you touch `tools/blender/`, also run `python3 -m unittest discover -s tools/blender/tests`.
 2. **Localhost & Security Boundaries (`src/server.mjs`, `src/hook.mjs`, `src/proxy.mjs`, `src/board.mjs`, `src/prompt-dispatch.mjs`, `src/steer.mjs`):**
    - Preserve `127.0.0.1`-only binding, `421`/`413`/`415` guards, CSP `default-src 'self'`, `no-store`, `nosniff`, and strict zero-code/zero-prompt/zero-secret guarantees on `src/server.mjs`, `src/hook.mjs`, and `src/proxy.mjs`. Control POSTs (`/control/session`, `/control/prompt`) and the usage proxy also reject non-local `Origin` headers (`403`).
    - Never log or accept secrets (`SECRET_PATTERNS` in `src/board.mjs`), file contents, full shell commands, or prompts. Only sanitised metadata (`event`, `session` hash, `provider`, `tool`, relative `path`, bash `program`/`category`, neighbour `target` key and relative path, and numeric `usage` with a model name) is emitted.
@@ -41,7 +41,7 @@
 
 | Command | Purpose |
 | :--- | :--- |
-| `npm test` | Run all 30 Vitest suites (428 tests across Node & CLI E2E) |
+| `npm test` | Run all 30 Vitest suites (430 tests across Node & CLI E2E) |
 | `npm run format` | Format JS, MJS, TS, CSS, HTML, and JSON files with Prettier |
 | `npm run format:check` | Verify Prettier code formatting across matched files |
 | `npm run demo` | Serve the current repo in demo mode (`node bin/avw.mjs serve --demo`) |

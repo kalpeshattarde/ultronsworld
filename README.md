@@ -327,7 +327,7 @@ python3 -m unittest discover -s tools/blender/tests
 | [CHANGES.md](CHANGES.md) | Unified changelog covering both Claude Code and Antigravity sessions |
 | [CONTINUATION.md](CONTINUATION.md) | Current repository state, workspace transition & next actions |
 | [MEMORY.md](MEMORY.md) | Windows PowerShell, `schannel` TLS, Three.js & Chrome DevTools gotchas |
-| [VALIDATION-REPORT.md](VALIDATION-REPORT.md) | Verified Prettier, Vitest (30 files / 428 tests) & browser check results |
+| [VALIDATION-REPORT.md](VALIDATION-REPORT.md) | Verified Prettier, Vitest (30 files / 430 tests) & browser check results |
 
 ---
 

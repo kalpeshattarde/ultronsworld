@@ -4,6 +4,13 @@ Chronological record of work across both **Claude Code (`[claude-code]`)** and *
 
 ---
 
+## `avw` Starts Through npm's Links (`[claude-code]`)
+- **Bug:** started through the link npm makes for a global install on macOS and Linux, or through a linked package folder (`npm install -g .`), `avw` exited at once and printed nothing. Its entry check compared `process.argv[1]`, which keeps links, with `import.meta.url`, which Node resolves to the real file.
+- **Fix:** `isEntryPoint` (`src/entry.mjs`) resolves both paths before comparing. `bin/avw.mjs`, `src/hook.mjs` and `src/msg.mjs` use it.
+- **Tests:** two in `test/cli-serve.test.ts`: the helper, and `avw help` through a linked folder and an `avw` link, run on a throwaway copy so no link points into the repo. 30 files, 430 tests.
+
+---
+
 ## License: MIT Removed (`[claude-code]`)
 - **`LICENSE`:** deleted. `package.json` and `package-lock.json` now say `"license": "UNLICENSED"` (no rights granted), and the `files` list no longer ships it.
 - **Docs:** README's licence line reads "All rights reserved". `AGENTS.md` rule 7 says not to add an open-source license back. `CONTINUATION.md` no longer calls the repository private (it was public on 2026-12-04) and lists making it private, and choosing how buyers get the code, as owner decisions.

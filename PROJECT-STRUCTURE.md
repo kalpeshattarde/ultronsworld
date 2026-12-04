@@ -35,6 +35,7 @@ ultronsworld/
 │   ├── config.mjs               # `agents-village.config.json` loader, defaults, plain-words validation
 │   ├── contract.mjs             # Shared state contract, default squads, usage/control limits & sample state builder
 │   ├── demo.mjs                 # 20-second scripted demo loop: edit conflict, costly retry loop, circuit breaker, a helper visiting next door
+│   ├── entry.mjs                # `isEntryPoint`: did Node start this file (also through npm's links) or import it?
 │   ├── event-model.mjs          # Pure reducer: events -> buildings/topics/states, token burn, loop & conflict alerts, session control, neighbour-village visits, private active files, command log lines
 │   ├── hook.mjs                 # Privacy-preserving stdin hook runner, `classifyBash`, visit targets, signed steering notes, opt-in `--guard` & `--read-usage`
 │   ├── install-hooks.mjs        # Safely installs/removes `.claude/settings.local.json` hooks (`--guard`, `--read-usage`)
@@ -112,10 +113,10 @@ ultronsworld/
 │       ├── test_geometry.py     # Vectors, skull frame, curves & frames
 │       └── test_web.py          # Loft, layout, budget & glb writer
 │
-└── test/                        # Vitest suite (30 files, 428 tests)
+└── test/                        # Vitest suite (30 files, 430 tests)
     ├── agents.test.ts
     ├── board.test.ts
-    ├── cli-serve.test.ts        # Full CLI end-to-end spawn & HTTP/hooks verification
+    ├── cli-serve.test.ts        # Full CLI end-to-end spawn & HTTP/hooks verification, and starting through npm-style links
     ├── config.test.ts
     ├── control-prompt.test.ts   # /control/prompt security & routing, spawn without a shell, scoped runs, signed steering notes, composer model
     ├── control.test.ts          # Usage events, guarded holds, /control/* endpoints & HTTP rejections

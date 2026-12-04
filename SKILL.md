@@ -45,5 +45,5 @@ Use this skill when launching, wiring up, customizing, or modifying `ultronsworl
    ```powershell
    npm run format:check; if ($LASTEXITCODE -eq 0) { npm test }
    ```
-   All `30` test files (`428` tests) and Prettier checks must pass cleanly before committing.
+   All `30` test files (`430` tests) and Prettier checks must pass cleanly before committing.
 5. Keep `POST /control/prompt` safe: `spawn` with an argument array and `shell: false`, the prompt on stdin, a registered village root only, and never log or store the command (see `AGENTS.md`).

@@ -1,9 +1,9 @@
 // Fleet message board CLI. Works with the Agent Village server up (posts over 127.0.0.1) or down
 // (validates and appends directly to the configured messageLog).
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { loadConfigOrThrow } from "./config.mjs";
 import { MESSAGE_KINDS } from "./contract.mjs";
+import { isEntryPoint } from "./entry.mjs";
 import { findInstanceForProject, projectKey } from "./instances.mjs";
 import {
   appendToLog,
@@ -255,7 +255,7 @@ export async function run(argv, io = {}) {
   return 1;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isEntryPoint(import.meta.url)) {
   run(process.argv.slice(2)).then(
     (code) => {
       process.exitCode = code;

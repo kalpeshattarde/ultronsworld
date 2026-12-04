@@ -9,12 +9,12 @@
 | Check | Command | Latest Observed Result |
 | :--- | :--- | :--- |
 | **Prettier Style Check** | `npm run format:check` | `All matched files use Prettier code style!` |
-| **Vitest Full Suite** | `npm test` (`vitest run`) | `30 passed (30)` test files, `428 passed (428)` tests |
+| **Vitest Full Suite** | `npm test` (`vitest run`) | `30 passed (30)` test files, `430 passed (430)` tests |
 
-### Automated Suite Breakdown (30 Files / 428 Tests)
+### Automated Suite Breakdown (30 Files / 430 Tests)
 - `test/agents.test.ts` (6 tests) — Org hierarchy (`buildOrg`), subagent job titles (`orgTitle`), agent comms links, row wrapping (`splitRows`, `layoutOrg` with a box), spine edge routing (`orgEdgePath`), card-edge clipping (`clipToCard`) and fit scale (`chartScale`)
 - `test/board.test.ts` (15 tests) — Message validation, secret filtering (`looksLikeSecret`), JSONL storage, coverage reads
-- `test/cli-serve.test.ts` (2 tests) — Real CLI spawn (`serve --demo`), repo task/git scanning, hooks install/remove, invalid config exits
+- `test/cli-serve.test.ts` (4 tests) — Real CLI spawn (`serve --demo`), repo task/git scanning, hooks install/remove, invalid config exits, and starting through npm-style links (a linked package folder and the global `avw` link)
 - `test/config.test.ts` (6 tests) — Config schema defaults, `"growth"` validation, strict error messages
 - `test/control-prompt.test.ts` (67 tests) — `POST /control/prompt`: strict request checks (`sanitizePromptRequest`), CLI arguments and environment (`cliArgs`, `childEnv` with `AVW_SESSION`), CLI lookup with no shell including Windows `.cmd` shims (`resolveCli`), `startRun` with the prompt on stdin and late errors handled, HTTP guards (`405`, `421`, `403`, `415`, `413`, `400`, `404`), unregistered, symlinked and missing village roots, runs (argv, cwd, environment, stdin, file edits, Codex, scoped helpers, the 4-run cap also for simultaneous commands, missing CLI), steering notes (queue, signed delivery once, cap also for simultaneous notes, expiry, resume, the real hook printing a signed note and ignoring a forged one), private active files, and the Command Composer view model including a robot that leaves while picked
 - `test/control.test.ts` (18 tests) — Guardrail fields in `validateEvent` (usage, cost, alerts, owner, control), `/state` burn over HTTP, guarded tool calls and `/control/session` Pause, Resume, Approve, Block and budget cap, bad control requests refused

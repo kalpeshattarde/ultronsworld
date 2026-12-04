@@ -1,12 +1,13 @@
 // @ts-nocheck
 import { execFile, spawn } from "node:child_process";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
+import { isEntryPoint } from "../src/entry.mjs";
 
 const execFileAsync = promisify(execFile);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -153,5 +154,62 @@ describe("avw CLI end-to-end against a temp sample project", () => {
     }
     expect(code).toBe(1);
     expect(errText).toMatch(/port/i);
+  });
+});
+
+/** A throwaway copy of the files `avw help` loads, so no link made by these tests points into the repo. */
+async function copyCli(into: string): Promise<string> {
+  await cp(path.join(ROOT, "bin"), path.join(into, "bin"), { recursive: true });
+  await cp(path.join(ROOT, "src"), path.join(into, "src"), { recursive: true });
+  await mkdir(path.join(into, "public"), { recursive: true });
+  await cp(
+    path.join(ROOT, "public", "project-theme.mjs"),
+    path.join(into, "public", "project-theme.mjs"),
+  );
+  return into;
+}
+
+describe("starting avw through the links an npm install makes", () => {
+  it("tells the module Node started, also through a linked folder, from any other file", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "avw-entry-"));
+    dirs.push(dir);
+    const real = path.join(dir, "real");
+    await mkdir(real);
+    const file = path.join(real, "start.mjs");
+    await writeFile(file, "");
+    await writeFile(path.join(real, "other.mjs"), "");
+    // A junction on Windows, which needs no extra rights; a folder link elsewhere.
+    await symlink(real, path.join(dir, "linked"), "junction");
+    const url = pathToFileURL(file).href;
+
+    expect(isEntryPoint(url, file)).toBe(true);
+    expect(isEntryPoint(url, path.join(dir, "linked", "start.mjs"))).toBe(true);
+    expect(isEntryPoint(url, path.join(real, "other.mjs"))).toBe(false);
+    expect(isEntryPoint(url, path.join(real, "missing.mjs"))).toBe(false);
+    expect(isEntryPoint(url, "")).toBe(false);
+  });
+
+  it("runs avw through a linked package folder and through npm's avw link", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "avw-link-"));
+    dirs.push(dir);
+    const pkg = await copyCli(path.join(dir, "pkg"));
+
+    // `npm install -g .` links the package folder (a junction on Windows).
+    const linked = path.join(dir, "linked");
+    await symlink(pkg, linked, "junction");
+    const viaFolder = await execFileAsync(
+      process.execPath,
+      [path.join(linked, "bin", "avw.mjs"), "help"],
+      { timeout: 20_000 },
+    );
+    expect(viaFolder.stdout).toContain("Usage:");
+
+    // A global install on macOS and Linux starts `avw`, a link to bin/avw.mjs. Windows starts a .cmd shim.
+    if (process.platform !== "win32") {
+      const bin = path.join(dir, "avw");
+      await symlink(path.join(pkg, "bin", "avw.mjs"), bin);
+      const viaLink = await execFileAsync(process.execPath, [bin, "help"], { timeout: 20_000 });
+      expect(viaLink.stdout).toContain("Usage:");
+    }
   });
 });

@@ -8,7 +8,7 @@
 ## 1. Current Repository State
 - **GitHub Repository:** `https://github.com/kalpeshattarde/ultronsworld.git`. It was still **public** on 2026-12-04 (no forks, stars or releases yet); see "Before selling" below. `main` holds all the work below: it was fast-forwarded from `c6123c6` to the tip of `claude/gallant-bohr-kysqvk`, with no merge commit.
 - **Package:** `ultronsworld`, version `0.1.0`, `"private": true` (never published to npm), with the `avw` and `ultronsworld` binaries. No open-source license: no `LICENSE` file, and `"license": "UNLICENSED"`.
-- **Tests:** `30` Vitest files, `428` tests passing; `npm run format:check` clean. Blender model: 41 Python tests (`python3 -m unittest discover -s tools/blender/tests`).
+- **Tests:** `30` Vitest files, `430` tests passing; `npm run format:check` clean. Blender model: 41 Python tests (`python3 -m unittest discover -s tools/blender/tests`).
 - **Commits added to `main`:**
   - `3e81abc` Milestone 1: the Phase 1 UI wired in (burn pill, alert banner, row and card controls, 3D heat rings and conflict beams, the 2D mirror), the Polar.sh license gate (`avw activate | deactivate | status`), `avw quickstart`, the 20-second demo, and the private package.
   - `2b70bb7` Milestone 2A: villages grow from a 9x9 clearing to 13, 17 and 21. It also fixes a blank 3D view at high quality (NaN pixels in the bloom pass).
@@ -60,6 +60,7 @@ Sold through Polar.sh as the **Agent Village Control Plane — Lifetime License:
   - A robot's active file is kept in `state.tracking.files`, which `publicState()` strips; the public state must never carry full paths (the guardrail tests check it). Note counts are added to the public state from the server's queue (`publicVillage`), never the text.
   - The composer's target logic is pure (`nextComposerPick`, `composerView` in `public/composer-model.mjs`): a picked robot that leaves stays the target, marked gone, until you pick again.
 - `avw emit` without `--session` uses one session per provider and project (or `AVW_SESSION` inside a village-started run).
+- `avw`, the hook and `avw msg` use `isEntryPoint` (`src/entry.mjs`) to tell whether Node started them. It resolves links: npm's global `avw` is a link on macOS and Linux, and comparing the raw paths made `avw` exit without doing anything. Use it in any new entry point.
 - The burn pill adds up spend across demo loops, so a long demo shows a growing total.
 - Headless checks use SwiftShader WebGL, which makes animation look slow; judge timing in a real browser.
 - `examples/village-preview.html` (the offline preview) does not show grid growth, flights or the Command Composer yet.

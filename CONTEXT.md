@@ -25,7 +25,7 @@ Watch AI coding assistants (Claude Code, Antigravity, ChatGPT/Codex, Gemini, Cur
 | **2D Fallback & Previews** | HTML5 Canvas 2D (`public/scene.mjs`, `examples/village-preview.html`) | Works with `?render=2d` or zero-server `file://` |
 | **HTTP & Realtime** | `node:http` + Server-Sent Events (`/stream`) | `127.0.0.1` only; max 10 SSE clients; no external network calls |
 | **Robot model** | Binary glTF `public/models/prime_unit.glb` (`model/gltf-binary`) | Built in Blender by `tools/blender/`; about 1 MB, no textures, `KHR_mesh_quantization`; loaded with the vendored `GLTFLoader` |
-| **Testing & Style** | Vitest `^5.1.2`, Prettier `^3.10.1` | 30 test files, 428 tests, Node-only test environment (`AVW_PRO=1` set by `vitest.config.mts`) |
+| **Testing & Style** | Vitest `^5.1.2`, Prettier `^3.10.1` | 30 test files, 430 tests, Node-only test environment (`AVW_PRO=1` set by `vitest.config.mts`) |
 
 ---
 

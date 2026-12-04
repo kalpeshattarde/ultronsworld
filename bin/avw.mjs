@@ -8,6 +8,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { CONFIG_FILENAME, loadConfigOrThrow } from "../src/config.mjs";
 import { GUARD_TIMEOUT, USAGE_LIMITS } from "../src/contract.mjs";
+import { isEntryPoint } from "../src/entry.mjs";
 import { sessionFromEnv } from "../src/hook.mjs";
 import { checkGuardTimeout, installHooks } from "../src/install-hooks.mjs";
 import {
@@ -957,7 +958,7 @@ export async function main(argv = process.argv.slice(2)) {
   return 1;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isEntryPoint(import.meta.url)) {
   main().then(
     (code) => {
       process.exitCode = code;
