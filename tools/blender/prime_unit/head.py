@@ -497,13 +497,13 @@ def _neck(ctx):
 
 
 def build(spec: HeadSpec, mats: dict, collection: bpy.types.Collection,
-          unit_root: bpy.types.Object) -> dict:
-    """Build Part 1 into ``collection``. Returns the pivots and parts by name."""
+          parent: bpy.types.Object) -> dict:
+    """Build Part 1 into ``collection`` under ``parent`` (the neck joint). Returns pivots and parts."""
     sk = Skull(spec)
     hinge = sk.at(spec.hinge_theta, spec.hinge_psi, 0.0)
     nodes = {}
     nodes["root"] = mk.empty("PU_Head_Root", (0.0, spec.neck_axis_y, spec.neck_base_z),
-                             collection=collection, parent=unit_root, size=0.08, shape="CIRCLE")
+                             collection=collection, parent=parent, size=0.08, shape="CIRCLE")
     nodes["head"] = mk.empty("PU_Head_Pivot", spec.head_pivot, collection=collection,
                              parent=nodes["root"], size=0.05)
     nodes["jaw"] = mk.empty("PU_Jaw_Pivot", (0.0, hinge[1], hinge[2]), collection=collection,
@@ -532,6 +532,8 @@ def build(spec: HeadSpec, mats: dict, collection: bpy.types.Collection,
      rod_len) = _pistons(ctx)
     (parts["neck_core"], parts["vertebrae"], parts["throat_bands"], parts["conduits"],
      parts["heat_pipe"], parts["pipe_clamps"]) = _neck(ctx)
+    parts["visor_lens"]["pu_tag"] = "eye"  # the web export gives it the village's eye glow
+    parts["radiator_core"]["pu_tag"] = "core"  # and these the unit's role colour
     root["piston_sleeve_len"] = sleeve_len
     root["piston_rod_len"] = rod_len
     return {"nodes": nodes, "parts": parts}

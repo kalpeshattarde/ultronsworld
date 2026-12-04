@@ -7,9 +7,9 @@ Each part is built as a low-density bmesh cage. A modifier stack then gives the 
 | Part | Status | Contents |
 | :--- | :--- | :--- |
 | **1. Head & faceplate** | Done | Skull plates, brow shelf, louvered visor, vented muzzle, hinged chin guard, cheek pistons, crest, radiators, neck. Also the three PBR materials. |
-| 2. Torso & shoulders | Planned | V-taper chest shell, collar, spine, shoulder mounts |
-| 3. Arms & hands | Planned | Pauldrons, elbow and wrist pistons, articulated fingers |
-| 4. Pelvis & legs | Planned | Hip block, knees, feet on Z = 0. Finishes the A-pose at 2.31 m. |
+| **2. Torso & shoulders** | Done | Squared chest shell with split pectoral plates and crimson seams, louvered core window, shingled ribs, dorsal heat channel and vents, yoke and collar, shoulder sockets, ribbed waist with abdominal plates, lumbar lames and conduits. |
+| **3. Arms & hands** | Done | Three-band pauldrons with a pole vent, ribbed upper arms, elbow drums, five-piece gauntlets with vents, wrists, palms, knuckle guards and three-jointed fingers. |
+| **4. Pelvis & legs** | Done | Hip block and belt, hip vents, plated thighs, knee drums and caps, keeled greaves, calf pistons, plated feet on Z = 0. |
 
 ## Run it
 
@@ -23,13 +23,13 @@ Arguments after `--` go to the builder:
 
 | Option | Default | Meaning |
 | :--- | :--- | :--- |
-| `--parts head` | `head` | Comma-separated parts to build. |
+| `--parts head,torso` | all four | Comma-separated parts to build: `head`, `torso`, `arms`, `legs`. |
 | `--reset` | off | Start from an empty file. Without it the build goes into the open file, and objects with the same names are replaced. |
 | `--jaw 0.5` | `0` | Save the file with the chin guard part-open, from 0 to 1. |
 | `--blend PATH` | — | Save a `.blend` file. |
 | `--glb PATH` | — | Export a binary glTF for the web. Modifiers are applied and the materials are flattened to plain PBR values. |
 | `--render DIR` | — | Render the preview PNGs with Cycles. |
-| `--views a,b` | all | Pick from `front`, `three_quarter`, `profile`, `back_three_quarter` and `jaw_open`. |
+| `--views a,b` | all | Head close-ups: `front`, `three_quarter`, `profile`, `back_three_quarter`, `jaw_open`. Full body: `body_front`, `body_three_quarter`, `body_profile`, `body_back_three_quarter`. |
 | `--samples N` | `96` | Cycles samples for each preview. |
 | `--resolution N` | `1024` | Size of each square preview, in pixels. |
 

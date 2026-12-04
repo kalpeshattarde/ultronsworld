@@ -3,8 +3,7 @@
 Command line (Blender 3.6 LTS to 4.x)::
 
     blender -b --factory-startup -P tools/blender/build_prime_unit.py -- \
-        --reset --blend tools/blender/out/prime_unit.blend \
-        --glb tools/blender/out/prime_unit_head.glb --render tools/blender/out/renders
+        --reset --blend tools/blender/out/prime_unit.blend --render tools/blender/out/renders
 
 Inside Blender: open this file in the Text Editor and press Run Script; it
 builds the head into the open file without other options.
@@ -34,11 +33,13 @@ def _package_dir() -> str:
 
 def _args(argv: list[str]):
     parser = argparse.ArgumentParser(prog="build_prime_unit", description=__doc__.split("\n\n")[0])
-    parser.add_argument("--parts", default="head", help="comma-separated parts to build (default: head)")
+    parser.add_argument("--parts", default="head,torso,arms,legs",
+                        help="comma-separated parts to build (default: all four)")
     parser.add_argument("--reset", action="store_true", help="start from an empty file")
     parser.add_argument("--jaw", type=float, default=0.0, help="jaw_open pose, 0 to 1")
     parser.add_argument("--blend", help="save the result as this .blend file")
-    parser.add_argument("--glb", help="export a binary glTF (.glb) for web use")
+    parser.add_argument("--glb", help="export a full-detail binary glTF (.glb)")
+    parser.add_argument("--web-glb", help="export the light, village-scale .glb the 3D view loads")
     parser.add_argument("--render", help="render preview PNGs into this folder")
     parser.add_argument("--views", help="comma-separated preview views (default: all)")
     parser.add_argument("--samples", type=int, default=96, help="Cycles samples per preview")
@@ -64,10 +65,11 @@ def main() -> dict:
         jaw_open=max(0.0, min(1.0, args.jaw)),
         blend=args.blend,
         glb=args.glb,
+        web_glb=args.web_glb,
         render_dir=args.render,
         samples=args.samples,
         resolution=args.resolution,
-        views=tuple(v.strip() for v in args.views.split(",")) if args.views else tuple(studio.VIEWS),
+        views=tuple(v.strip() for v in args.views.split(",")) if args.views else tuple(studio.ALL_VIEWS),
     )
     info = build.run(opts)
     for key, value in info.items():

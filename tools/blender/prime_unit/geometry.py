@@ -271,3 +271,120 @@ def frame_to_world(origin: Vec, axes: tuple[Vec, Vec, Vec], local: Vec) -> Vec:
     """Map a point from a local (x, y, z) frame given by three unit axes into world space."""
     ax, ay, az = axes
     return add(origin, add(add(mul(ax, local[0]), mul(ay, local[1])), mul(az, local[2])))
+
+
+# --- lofts: the body frame ----------------------------------------------------------------
+
+
+def spow(t: float, p: float) -> float:
+    """Signed power: ``sign(t) * |t| ** p``."""
+    return math.copysign(abs(t) ** p, t)
+
+
+@dataclass(frozen=True)
+class Section:
+    """One cross-section of a loft: a superellipse at axial position ``t``.
+
+    ``a`` and ``b`` are the half-widths along the loft's ``u`` and ``v`` axes,
+    ``(cu, cv)`` its centre, and ``n`` the exponent (2 is an ellipse; higher
+    squares it off).
+    """
+
+    t: float
+    cu: float
+    cv: float
+    a: float
+    b: float
+    n: float = 2.5
+
+
+@dataclass(frozen=True)
+class Frame:
+    """Where a loft sits: ``origin`` plus three unit axes (``w`` runs along the loft)."""
+
+    origin: Vec = (0.0, 0.0, 0.0)
+    u: Vec = (1.0, 0.0, 0.0)
+    v: Vec = (0.0, -1.0, 0.0)
+    w: Vec = (0.0, 0.0, 1.0)
+
+    def to_world(self, pu: float, pv: float, pw: float) -> Vec:
+        return add(self.origin, add(add(mul(self.u, pu), mul(self.v, pv)), mul(self.w, pw)))
+
+
+UPRIGHT = Frame()  # u = +X, v = front (-Y), w = up: torso and hanging limbs
+
+
+class Loft:
+    """A body volume: superellipse sections stacked along an axis, smoothly interpolated.
+
+    ``phi`` turns around the axis: 0 faces ``+u``, pi/2 faces ``+v``. In the
+    default upright frame that is +X at 0, the front (-Y) at pi/2, -X at pi and
+    the back (+Y) at -pi/2, so a panel that reaches phi = +-pi/2 on a loft
+    centred on x = 0 meets its X-mirror exactly. Plates are panels in
+    (t, phi) pushed out along the section's normal, as on the skull frame.
+    """
+
+    def __init__(self, sections: Sequence[Section], frame: Frame = UPRIGHT):
+        secs = sorted(sections, key=lambda s: s.t)
+        if len(secs) < 2:
+            raise ValueError("a loft needs at least two sections")
+        self.frame = frame
+        self.t0, self.t1 = secs[0].t, secs[-1].t
+        self._curves = {
+            key: monotone_curve([(s.t, getattr(s, key)) for s in secs]) for key in ("cu", "cv", "a", "b", "n")
+        }
+
+    def section(self, t: float) -> tuple[float, float, float, float, float]:
+        c = self._curves
+        return c["cu"](t), c["cv"](t), c["a"](t), c["b"](t), c["n"](t)
+
+    def local(self, t: float, phi: float, offset: float = 0.0) -> tuple[float, float]:
+        """(u, v) of the surface point, pushed ``offset`` along the section normal."""
+        cu, cv, a, b, n = self.section(t)
+        x, y = spow(math.cos(phi), 2.0 / n), spow(math.sin(phi), 2.0 / n)
+        pu, pv = cu + a * x, cv + b * y
+        if offset:
+            nu, nv = spow(x, n - 1.0) / a, spow(y, n - 1.0) / b
+            ln = math.hypot(nu, nv)
+            pu += offset * nu / ln
+            pv += offset * nv / ln
+        return pu, pv
+
+    def point(self, t: float, phi: float, offset: float = 0.0) -> Vec:
+        pu, pv = self.local(t, phi, offset)
+        return self.frame.to_world(pu, pv, t)
+
+    def normal(self, t: float, phi: float) -> Vec:
+        """Outward unit normal of the section curve (ignores the loft's taper)."""
+        _, _, a, b, n = self.section(t)
+        x, y = spow(math.cos(phi), 2.0 / n), spow(math.sin(phi), 2.0 / n)
+        nu, nv = spow(x, n - 1.0) / a, spow(y, n - 1.0) / b
+        ln = math.hypot(nu, nv)
+        return normalize(add(mul(self.frame.u, nu / ln), mul(self.frame.v, nv / ln)))
+
+    def phi_at_u(self, t: float, pu: float) -> float:
+        """The phi in [0, pi/2] where the section reaches ``u = pu`` (clamped to the section)."""
+        cu, _, a, _, n = self.section(t)
+        x = clamp((pu - cu) / a, 0.0, 1.0)
+        return math.acos(x ** (n / 2.0))
+
+    def patch(self, nu: int, nv: int, fn: Callable[[float, float], tuple[float, float, float]]) -> list[list[Vec]]:
+        """A panel grid: ``fn(s, r)`` for s, r in [0, 1] returns ``(t, phi, offset)``."""
+        if nu < 2 or nv < 2:
+            raise ValueError("a patch needs at least 2 x 2 points")
+        return [[self.point(*fn(i / (nu - 1), j / (nv - 1))) for j in range(nv)] for i in range(nu)]
+
+    def rows(self, t0: float, t1: float, nu: int, phi, nv: int, offset=0.0) -> list[list[Vec]]:
+        """A panel grid: t from ``t0`` to ``t1``; ``phi`` is (lo, hi) or f(t) -> (lo, hi).
+
+        ``offset`` is a number or f(t, phi).
+        """
+
+        def fn(s: float, r: float) -> tuple[float, float, float]:
+            t = lerp(t0, t1, s)
+            lo, hi = phi(t) if callable(phi) else phi
+            ph = lerp(lo, hi, r)
+            off = offset(t, ph) if callable(offset) else offset
+            return t, ph, off
+
+        return self.patch(nu, nv, fn)
