@@ -15,7 +15,6 @@ ultronsworld/
 ├── CONTEXT.md                   # Architecture, stack, schema & security snapshot
 ├── CONTINUATION.md              # Session handoff status & workspace notes
 ├── GEMINI.md                    # Antigravity & Gemini CLI rules extending AGENTS.md
-├── LICENSE                      # MIT License (kalpeshattarde)
 ├── MEMORY.md                    # Solved Windows, Three.js, headless Chrome & multi-agent gotchas
 ├── PROJECT-STRUCTURE.md         # This repository file guide
 ├── PROMPT-GUIDE.md              # Agent auto-start & orchestration prompt index (links PROMPTS.md)

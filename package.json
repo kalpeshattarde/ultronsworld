@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Agent Village Control Plane: a local 3D village where you watch, budget, pause and steer Claude Code, Codex and other AI coding agents.",
-  "license": "MIT",
+  "license": "UNLICENSED",
   "author": "kalpeshattarde",
   "repository": {
     "type": "git",
@@ -36,8 +36,7 @@
     "public/",
     "examples/",
     "README.md",
-    "PROMPTS.md",
-    "LICENSE"
+    "PROMPTS.md"
   ],
   "engines": {
     "node": ">=22.0.0"

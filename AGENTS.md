@@ -27,6 +27,7 @@
    - Avoid all Marvel/comic-book references in UI strings, CLI output, and docs. Existing code identifiers (`buildUltron`, `drawUltronRobot`) and the repository and package name stay as they are.
 7. **Paid Product:**
    - Agent Village is 100% paid, sold through Polar.sh: no free tier and no public npm package (`package.json` stays `"private": true`). The only price text is `LICENSE_OFFER` in `src/license.mjs`: "Agent Village Control Plane — Lifetime License: $29 Early Bird for the first 15 buyers (Reg. $99)". Reuse it verbatim; never add another price.
+   - No open-source license: there is no `LICENSE` file, and `package.json` says `"license": "UNLICENSED"` (all rights reserved). Do not add one back.
    - Every `avw` command except `help`, `list`, `activate`, `deactivate`, `status` and `hooks remove` needs a license. `AVW_PRO=1` is the development override (`vitest.config.mts` sets it for the test suite).
 8. **Windows & PowerShell 5.1 Compatibility:**
    - Use `;` and `$LASTEXITCODE` checks instead of `&&` in Windows PowerShell 5.1.

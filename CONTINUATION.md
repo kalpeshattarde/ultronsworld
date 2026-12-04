@@ -6,8 +6,8 @@
 ---
 
 ## 1. Current Repository State
-- **GitHub Repository:** `https://github.com/kalpeshattarde/ultronsworld.git` (private). `main` holds all the work below: it was fast-forwarded from `c6123c6` to the tip of `claude/gallant-bohr-kysqvk`, with no merge commit.
-- **Package:** `ultronsworld`, version `0.1.0`, `"private": true` (never published to npm), with the `avw` and `ultronsworld` binaries.
+- **GitHub Repository:** `https://github.com/kalpeshattarde/ultronsworld.git`. It was still **public** on 2026-12-04 (no forks, stars or releases yet); see "Before selling" below. `main` holds all the work below: it was fast-forwarded from `c6123c6` to the tip of `claude/gallant-bohr-kysqvk`, with no merge commit.
+- **Package:** `ultronsworld`, version `0.1.0`, `"private": true` (never published to npm), with the `avw` and `ultronsworld` binaries. No open-source license: no `LICENSE` file, and `"license": "UNLICENSED"`.
 - **Tests:** `30` Vitest files, `428` tests passing; `npm run format:check` clean. Blender model: 41 Python tests (`python3 -m unittest discover -s tools/blender/tests`).
 - **Commits added to `main`:**
   - `3e81abc` Milestone 1: the Phase 1 UI wired in (burn pill, alert banner, row and card controls, 3D heat rings and conflict beams, the 2D mirror), the Polar.sh license gate (`avw activate | deactivate | status`), `avw quickstart`, the 20-second demo, and the private package.
@@ -42,8 +42,9 @@ Sold through Polar.sh as the **Agent Village Control Plane — Lifetime License:
 
 **Before selling (owner decisions, not code):**
 1. Set the Polar organization id in `POLAR_ORG_ID` (`src/license.mjs`), or ship with `AVW_POLAR_ORG_ID` set. Until then `avw activate` refuses: "This copy of Agent Village has no Polar organization id."
-2. `LICENSE` is still MIT, which lets anyone who gets the code reuse and share it. Replace it with a commercial license if that is not intended.
-3. `AVW_PRO=1` skips the license check (for development and demo recording). Anyone with the source can use it, as with any license check in shipped JavaScript.
+2. Make the GitHub repository private (Settings → General → Danger Zone → Change visibility). On 2026-12-04 it was still public, so anyone could read and clone the code.
+3. Choose how buyers get the code. Polar can deliver it as a File Downloads benefit (upload the tarball from `npm pack`; buyers run `npm install -g` on it), or as GitHub Repository Access, which invites each buyer to a private repository owned by a GitHub organization (not a personal account).
+4. `AVW_PRO=1` skips the license check (for development and demo recording). Anyone with the source can use it, as with any license check in shipped JavaScript.
 
 ---
 

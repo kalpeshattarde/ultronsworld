@@ -4,6 +4,13 @@ Chronological record of work across both **Claude Code (`[claude-code]`)** and *
 
 ---
 
+## License: MIT Removed (`[claude-code]`)
+- **`LICENSE`:** deleted. `package.json` and `package-lock.json` now say `"license": "UNLICENSED"` (no rights granted), and the `files` list no longer ships it.
+- **Docs:** README's licence line reads "All rights reserved". `AGENTS.md` rule 7 says not to add an open-source license back. `CONTINUATION.md` no longer calls the repository private (it was public on 2026-12-04) and lists making it private, and choosing how buyers get the code, as owner decisions.
+- **Tests:** 30 files, 428 tests.
+
+---
+
 ## Merge: Milestones 1 and 2 into `main` (`[claude-code]`)
 - **What came together:** `main` was fast-forwarded from `c6123c6` to the tip of `claude/gallant-bohr-kysqvk` (`3e81abc`, `2b70bb7`, `bdea5d9`, `92fa2c1`, `b82b69d` and this status update), with no merge commit.
 - **Docs:** `CONTINUATION.md` records the merge and drops it from the "Before selling" list.

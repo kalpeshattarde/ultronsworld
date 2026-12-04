@@ -336,4 +336,4 @@ python3 -m unittest discover -s tools/blender/tests
 Inspired by `paulrobello/claude-office` (MIT); original code and art.
 Subagent role ideas adapted cleanly from the open-source template directory at `aitmpl.com`.
 
-Licensed under the [MIT License](LICENSE).
+Copyright (c) 2026 kalpeshattarde. All rights reserved. Agent Village is paid software with no open-source license: using it needs a purchased license (see [Distribution](#distribution-private-no-public-npm)).
