@@ -6,6 +6,9 @@ import {
   DECOR_TREES,
   GRID_SIZE,
   STREAM_ROW,
+  boardPaths,
+  ringLandmarks,
+  ringTerrain,
   TILE_H,
   TILE_W,
   TILES,
@@ -982,30 +985,28 @@ function cellPts(P, c, r, z = 0) {
   return [P.pt(c, r, z), P.pt(c + 1, r, z), P.pt(c + 1, r + 1, z), P.pt(c, r + 1, z)];
 }
 
-/** Draw the extruded 3D earth/stone plinth beneath an 11x11 village island. */
-function drawIslandPlinth(ctx, P, p, now, reduced) {
+/** Ground cell range of an island: `lo..hi` (0..10 for a compact 9x9 clearing and its rim). */
+function groundOf(isl) {
+  const lo = Number.isFinite(isl?.lo) ? isl.lo : 0;
+  const hi = Number.isFinite(isl?.hi) ? isl.hi : GRID_SIZE - 1;
+  return { lo, hi, end: hi + 1, mid: (lo + hi + 1) / 2 };
+}
+
+/** Draw the extruded 3D earth/stone plinth beneath a village island of any board size. */
+function drawIslandPlinth(ctx, P, p, now, reduced, isl) {
+  const { lo: a, end: b, mid } = groundOf(isl);
   if (P.projection === "top") {
     poly(
       ctx,
-      [P.pt(0, 0, 0), P.pt(GRID_SIZE, 0, 0), P.pt(GRID_SIZE, GRID_SIZE, 0), P.pt(0, GRID_SIZE, 0)],
+      [P.pt(a, a, 0), P.pt(b, a, 0), P.pt(b, b, 0), P.pt(a, b, 0)],
       p.earthDark,
       p.ink,
       1.6,
     );
     return;
   }
-  const corners = [
-    P.pt(0, 0, 0),
-    P.pt(GRID_SIZE, 0, 0),
-    P.pt(GRID_SIZE, GRID_SIZE, 0),
-    P.pt(0, GRID_SIZE, 0),
-  ];
-  const base = [
-    P.pt(0, 0, -24),
-    P.pt(GRID_SIZE, 0, -24),
-    P.pt(GRID_SIZE, GRID_SIZE, -24),
-    P.pt(0, GRID_SIZE, -24),
-  ];
+  const corners = [P.pt(a, a, 0), P.pt(b, a, 0), P.pt(b, b, 0), P.pt(a, b, 0)];
+  const base = [P.pt(a, a, -24), P.pt(b, a, -24), P.pt(b, b, -24), P.pt(a, b, -24)];
   const faces = [];
   for (let i = 0; i < 4; i += 1) {
     const j = (i + 1) % 4;
@@ -1017,17 +1018,17 @@ function drawIslandPlinth(ctx, P, p, now, reduced) {
     });
   }
   faces.sort((a, b) => a.midY - b.midY);
-  const centerX = P.pt(GRID_SIZE / 2, GRID_SIZE / 2, 0)[0];
+  const centerX = P.pt(mid, mid, 0)[0];
   for (const f of faces.slice(2)) {
     const fill = f.midX >= centerX ? p.earthDark : p.earth;
     poly(ctx, [corners[f.i], corners[f.j], base[f.j], base[f.i]], fill, p.ink, 1.1);
   }
   // Cascading waterfall accent at river edges
-  for (const edgeCol of [0, GRID_SIZE]) {
+  for (const edgeCol of [a, b]) {
     const topA = P.pt(edgeCol, STREAM_ROW, 0);
     const topB = P.pt(edgeCol, STREAM_ROW + 1, 0);
     const midY = (topA[1] + topB[1]) / 2;
-    if (midY > P.pt(GRID_SIZE / 2, GRID_SIZE / 2, 0)[1]) {
+    if (midY > P.pt(mid, mid, 0)[1]) {
       const botA = P.pt(edgeCol, STREAM_ROW, -24);
       const botB = P.pt(edgeCol, STREAM_ROW + 1, -24);
       poly(ctx, [topA, topB, botB, botA], p.waterDark, p.ink, 0.7);
@@ -1039,10 +1040,18 @@ function drawIslandPlinth(ctx, P, p, now, reduced) {
   }
 }
 
-function drawGround(ctx, P, p, now, reduced) {
-  const cellFill = (c, r) => (r === STREAM_ROW ? p.water : (c + r) % 2 ? p.grassAlt : p.grass);
-  for (let r = 0; r < GRID_SIZE; r += 1) {
-    for (let c = 0; c < GRID_SIZE; c += 1) {
+function drawGround(ctx, P, p, now, reduced, isl) {
+  const { lo, hi } = groundOf(isl);
+  const cellFill = (c, r) =>
+    r === STREAM_ROW ? p.water : (((c + r) % 2) + 2) % 2 ? p.grassAlt : p.grass;
+  const terrain = new Map(ringTerrain(isl?.board ?? 9).map((t) => [`${t.col},${t.row}`, t]));
+  for (let r = lo; r <= hi; r += 1) {
+    for (let c = lo; c <= hi; c += 1) {
+      const patch = terrain.get(`${c},${r}`);
+      if (patch) {
+        drawTerrainPatch(ctx, P, p, patch);
+        continue;
+      }
       const z = r === STREAM_ROW ? -2 : 0;
       poly(ctx, cellPts(P, c, r, z), cellFill(c, r), p.gridLine, 0.65);
       if (r === STREAM_ROW) {
@@ -1054,21 +1063,52 @@ function drawGround(ctx, P, p, now, reduced) {
   }
 }
 
-function drawPaths(ctx, P, p, buildings, tiles) {
+/** A farmland (crop rows) or meadow cell in a grown village's outer rings. */
+function drawTerrainPatch(ctx, P, p, t) {
+  if (t.kind !== "field") {
+    poly(ctx, cellPts(P, t.col, t.row, 0), p.grassAlt, p.gridLine, 0.65);
+    for (const [u, v, color] of [
+      [-0.25, -0.2, p.sand],
+      [0.2, -0.05, p.awningA],
+      [-0.05, 0.25, p.winLit],
+      [0.28, 0.3, p.sand],
+    ]) {
+      const [x, y] = P.tileAt(t.col, t.row, u, v, 0.5);
+      disc(ctx, x, y, 1.6, color);
+    }
+    return;
+  }
+  poly(ctx, cellPts(P, t.col, t.row, 0), p.earth, p.gridLine, 0.65);
+  for (let i = 0; i < 4; i += 1) {
+    const k = -0.36 + i * 0.24;
+    const a =
+      t.dir === "col"
+        ? P.tileAt(t.col, t.row, k, -0.42, 0.6)
+        : P.tileAt(t.col, t.row, -0.42, k, 0.6);
+    const b =
+      t.dir === "col" ? P.tileAt(t.col, t.row, k, 0.42, 0.6) : P.tileAt(t.col, t.row, 0.42, k, 0.6);
+    line(ctx, a, b, i % 2 ? p.sand : p.grass, 2.2);
+  }
+}
+
+function drawPaths(ctx, P, p, buildings, tiles, board = 0) {
   const seen = new Set();
   const bridgeCell = Object.hasOwn(tiles, "bridge") ? tiles.bridge : null;
   const hub = tileFor("town_square", tiles);
+  const draw = (cell) => {
+    const key = `${cell.col},${cell.row}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    const onWater = cell.row === STREAM_ROW;
+    if (onWater && !(bridgeCell && cell.col === bridgeCell.col && cell.row === bridgeCell.row))
+      return;
+    poly(ctx, cellPts(P, cell.col, cell.row, 0.4), p.path, p.gridLine, 0.7);
+  };
   for (const b of buildings) {
-    for (const cell of routeCells(tileFor(b.id, tiles), hub)) {
-      const key = `${cell.col},${cell.row}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const onWater = cell.row === STREAM_ROW;
-      if (onWater && !(bridgeCell && cell.col === bridgeCell.col && cell.row === bridgeCell.row))
-        continue;
-      poly(ctx, cellPts(P, cell.col, cell.row, 0.4), p.path, p.gridLine, 0.7);
-    }
+    for (const cell of routeCells(tileFor(b.id, tiles), hub)) draw(cell);
   }
+  // A grown village's avenues and landmark lanes
+  for (const cell of boardPaths(board)) draw(cell);
 }
 
 function drawNeighborRoads(ctx, neighborhood, p, angle, projection) {
@@ -1091,9 +1131,35 @@ function drawNeighborRoads(ctx, neighborhood, p, angle, projection) {
   }
 }
 
-function drawDecor(ctx, P, p, tiles, now, reduced) {
+/** Trees along the rim of a grown island, every few cells, clear of buildings and roads. */
+function rimTrees(isl, occupied) {
+  const { lo, hi } = groundOf(isl);
+  if (lo >= 0) return [];
+  const out = [];
+  for (let k = lo; k <= hi; k += 1) {
+    for (const [c, r] of [
+      [k, lo],
+      [k, hi],
+      [lo, k],
+      [hi, k],
+    ]) {
+      if (r === STREAM_ROW || c === 5 || r === 5 || occupied.has(`${c},${r}`)) continue;
+      if ((((c * 7 + r * 13) % 3) + 3) % 3 !== 0) continue;
+      occupied.add(`${c},${r}`);
+      out.push({ col: c, row: r });
+    }
+  }
+  return out;
+}
+
+function drawDecor(ctx, P, p, tiles, now, reduced, isl = null) {
   const occupied = new Set(Object.values(tiles).map((t) => `${t.col},${t.row}`));
-  for (const tree of DECOR_TREES) {
+  const landmarks = ringLandmarks(isl?.board ?? 9);
+  for (const lm of landmarks) occupied.add(`${lm.col},${lm.row}`);
+  for (const t of ringTerrain(isl?.board ?? 9)) {
+    if (t.kind === "field") occupied.add(`${t.col},${t.row}`);
+  }
+  for (const tree of [...DECOR_TREES, ...rimTrees(isl, new Set(occupied))]) {
     if (occupied.has(`${tree.col},${tree.row}`) || tree.row === STREAM_ROW) continue;
     const [tx, ty] = P.tileAt(tree.col, tree.row, 0, 0, 0);
     ctx.save();
@@ -1125,6 +1191,165 @@ function drawDecor(ctx, P, p, tiles, now, reduced) {
       ctx.restore();
     }
     disc(ctx, lx, ly - 18, 3.2, p.isNight ? p.winLit : p.sand, p.ink, 0.8);
+  }
+  for (const lm of landmarks) drawRingLandmark(ctx, P, p, lm, now, reduced);
+}
+
+/** Flat sketches of the growth-ring landmarks (the 3D village builds them in full). */
+function drawRingLandmark(ctx, P, p, lm, now, reduced) {
+  const [x, y] = P.tileAt(lm.col, lm.row, 0, 0, 0);
+  const t = reduced ? 0 : now / 1000;
+  ctx.save();
+  ctx.globalAlpha = 0.22;
+  ctx.beginPath();
+  ctx.ellipse(x + 3, y + 2, 13, 5.5, 0, 0, Math.PI * 2);
+  ctx.fillStyle = p.dark;
+  ctx.fill();
+  ctx.restore();
+  if (lm.id === "wind_turbine") {
+    poly(
+      ctx,
+      [
+        [x - 3, y],
+        [x + 3, y],
+        [x + 1.2, y - 46],
+        [x - 1.2, y - 46],
+      ],
+      p.metalHi,
+      p.ink,
+      0.8,
+    );
+    for (let i = 0; i < 3; i += 1) {
+      const a = t * 1.4 + (i * Math.PI * 2) / 3;
+      line(ctx, [x, y - 46], [x + Math.cos(a) * 19, y - 46 + Math.sin(a) * 19], p.metalHi, 2.2);
+    }
+    disc(ctx, x, y - 46, 2.6, p.metal, p.ink, 0.8);
+  } else if (lm.id === "water_tower") {
+    for (const dx of [-8, 8]) line(ctx, [x + dx, y], [x + dx * 0.6, y - 24], p.metalDark, 1.8);
+    poly(
+      ctx,
+      [
+        [x - 11, y - 24],
+        [x + 11, y - 24],
+        [x + 11, y - 38],
+        [x - 11, y - 38],
+      ],
+      p.metal,
+      p.ink,
+      0.9,
+    );
+    poly(
+      ctx,
+      [
+        [x - 12, y - 38],
+        [x + 12, y - 38],
+        [x, y - 47],
+      ],
+      p.roofDark,
+      p.ink,
+      0.9,
+    );
+  } else if (lm.id === "observatory") {
+    poly(
+      ctx,
+      [
+        [x - 12, y],
+        [x + 12, y],
+        [x + 12, y - 15],
+        [x - 12, y - 15],
+      ],
+      p.stone,
+      p.ink,
+      0.9,
+    );
+    ctx.beginPath();
+    ctx.arc(x, y - 15, 12, Math.PI, 0);
+    ctx.closePath();
+    ctx.fillStyle = p.awningA;
+    ctx.fill();
+    ctx.strokeStyle = p.ink;
+    ctx.lineWidth = 0.9 * PX;
+    ctx.stroke();
+    line(ctx, [x + 2, y - 20], [x + 13, y - 32], p.metalDark, 3);
+  } else if (lm.id === "relay_mast") {
+    poly(
+      ctx,
+      [
+        [x - 7, y],
+        [x + 7, y],
+        [x + 1.5, y - 52],
+        [x - 1.5, y - 52],
+      ],
+      null,
+      p.stop,
+      1.2,
+    );
+    for (let k = 1; k < 6; k += 1) {
+      const yy = y - k * 9;
+      const w = 7 - k * 1.05;
+      line(ctx, [x - w, yy], [x + w, yy], p.metalHi, 0.9);
+    }
+    const on = reduced || Math.sin(t * 2.2) > 0.4;
+    disc(ctx, x, y - 54, 2.6, on ? p.stop : p.metalDark, p.ink, 0.7);
+  } else if (lm.id === "monument") {
+    poly(
+      ctx,
+      [
+        [x - 13, y],
+        [x + 13, y],
+        [x + 9, y - 6],
+        [x - 9, y - 6],
+      ],
+      p.stoneDark,
+      p.ink,
+      0.9,
+    );
+    poly(
+      ctx,
+      [
+        [x - 4.5, y - 6],
+        [x + 4.5, y - 6],
+        [x + 2.4, y - 42],
+        [x - 2.4, y - 42],
+      ],
+      p.stone,
+      p.ink,
+      0.9,
+    );
+    poly(
+      ctx,
+      [
+        [x - 2.4, y - 42],
+        [x + 2.4, y - 42],
+        [x, y - 48],
+      ],
+      p.sand,
+      p.ink,
+      0.8,
+    );
+    line(ctx, [x, y - 10], [x, y - 38], p.stop, 1.4);
+  } else if (lm.id === "solar_farm") {
+    for (const [dx, dy] of [
+      [-9, -3],
+      [9, -3],
+      [-9, 5],
+      [9, 5],
+    ]) {
+      const px = x + dx;
+      const py = y + dy;
+      poly(
+        ctx,
+        [
+          [px - 7, py - 4],
+          [px + 7, py - 4],
+          [px + 5, py - 10],
+          [px - 9, py - 10],
+        ],
+        p.waterDark,
+        p.ink,
+        0.8,
+      );
+    }
   }
 }
 
@@ -1676,8 +1901,9 @@ function drawBackdrop(ctx, world, p, now, reduced) {
   }
 }
 
-function drawIslandBanner(ctx, P, p, village, scale) {
-  const [bx, by] = P.pt(GRID_SIZE / 2, -0.35, 22);
+function drawIslandBanner(ctx, P, p, village, scale, isl = null) {
+  const { lo, mid } = groundOf(isl);
+  const [bx, by] = P.pt(mid, lo - 0.35, 22);
   const activeBots = (village.villagers ?? []).filter((v) => v.status === "working").length;
   const label = activeBots > 0 ? `${village.name} · ${activeBots} active` : village.name;
   chip(ctx, p, label, bx, by, {
@@ -1736,10 +1962,10 @@ export function drawScene(ctx, frame) {
       span: nh.span,
     });
     const vTiles = v.tiles ?? tiles;
-    drawIslandPlinth(ctx, P, p, now, reduced);
-    drawGround(ctx, P, p, now, reduced);
-    drawPaths(ctx, P, p, v.buildings ?? [], vTiles);
-    drawDecor(ctx, P, p, vTiles, now, reduced);
+    drawIslandPlinth(ctx, P, p, now, reduced, isl);
+    drawGround(ctx, P, p, now, reduced, isl);
+    drawPaths(ctx, P, p, v.buildings ?? [], vTiles, isl.board);
+    drawDecor(ctx, P, p, vTiles, now, reduced, isl);
     for (const b of v.buildings ?? []) drawGroundMarks(ctx, P, p, b, vTiles);
   });
 
@@ -1798,7 +2024,7 @@ export function drawScene(ctx, frame) {
       drawBuildingLabel(ctx, p, b, P, tileFor(b.id, vTiles), scale, compact);
     }
     if (list.length > 1 && v.name) {
-      drawIslandBanner(ctx, P, p, v, scale);
+      drawIslandBanner(ctx, P, p, v, scale, isl);
     }
   });
 

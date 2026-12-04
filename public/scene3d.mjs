@@ -12,7 +12,15 @@ import { UnrealBloomPass } from "/vendor/three/examples/jsm/postprocessing/Unrea
 import { OutputPass } from "/vendor/three/examples/jsm/postprocessing/OutputPass.js";
 import { mergeGeometries } from "/vendor/three/examples/jsm/utils/BufferGeometryUtils.js";
 import { GLTFLoader } from "/vendor/three/examples/jsm/loaders/GLTFLoader.js";
-import { DECOR_LANTERNS, DECOR_TREES, GRID_SIZE, STREAM_ROW, tileFor } from "./layout.mjs";
+import {
+  DECOR_LANTERNS,
+  DECOR_TREES,
+  STREAM_ROW,
+  gridBounds,
+  ringLandmarks,
+  ringTerrain,
+  tileFor,
+} from "./layout.mjs";
 import {
   clampFov,
   clampPitch,
@@ -54,6 +62,7 @@ import {
   gridToWorld,
   lerpAngle,
   neighborhoodPlacement,
+  onIsland,
   pathCells,
   planTrip,
   robotPose,
@@ -319,6 +328,9 @@ const UP = new THREE.Vector3(0, 1, 0);
 function strut(g, m, a, b, r = 0.03, seg = 8) {
   const dir = new THREE.Vector3().subVectors(b, a);
   const len = dir.length();
+  // A zero-length strut has no shape, and its zero normals would put NaN pixels into the bloom
+  // pass (which then blanks the whole frame), so it adds nothing.
+  if (len < 1e-4) return null;
   const mesh = P(g, G.cyl(seg), m, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, r, len, r);
   mesh.quaternion.setFromUnitVectors(UP, dir.normalize());
   return mesh;
@@ -359,6 +371,12 @@ function mergeStatic(root) {
     }
     g.clearGroups();
     rel.multiplyMatrices(inv, obj.matrixWorld);
+    // A mesh squashed flat on some axis is invisible, and its normals would turn to NaN.
+    if (Math.abs(rel.determinant()) < 1e-12) {
+      g.dispose();
+      remove.push(obj);
+      return;
+    }
     g.applyMatrix4(rel);
     const key = `${obj.material.uuid}|${obj.castShadow ? 1 : 0}`;
     if (!buckets.has(key))
@@ -482,9 +500,16 @@ function cobble(ctx, x, y, w, h, r) {
   }
 }
 
-function groundTexture(renderer, cells, buildingCells, seed) {
-  const S = 1024;
-  const px = S / GRID_SIZE;
+function groundTexture(
+  renderer,
+  cells,
+  buildingCells,
+  seed,
+  { lo = 0, n = 11, terrain = [] } = {},
+) {
+  // About 93 px per cell (1024 px for the compact 11-cell island), capped at 2048 px.
+  const S = Math.min(2048, Math.ceil((n * 1024) / 11 / 64) * 64);
+  const px = S / n;
   const c = canvas(S, S);
   const ctx = c.getContext("2d");
   const base = valueNoiseCanvas(192, seed * 10, 6, [58, 92, 38], [112, 150, 64]);
@@ -495,11 +520,44 @@ function groundTexture(renderer, cells, buildingCells, seed) {
   // Mown lawn stripes
   ctx.globalAlpha = 0.05;
   ctx.fillStyle = "#ffffff";
-  for (let i = 0; i < GRID_SIZE * 2; i += 2) ctx.fillRect(0, (i * px) / 2, S, px / 2);
+  for (let i = 0; i < n * 2; i += 2) ctx.fillRect(0, (i * px) / 2, S, px / 2);
   ctx.globalAlpha = 1;
+  // Wilder, darker ground in the rim round the clearing
+  ctx.fillStyle = "rgba(24,46,16,0.16)";
+  ctx.fillRect(0, 0, S, px);
+  ctx.fillRect(0, S - px, S, px);
+  ctx.fillRect(0, px, px, S - 2 * px);
+  ctx.fillRect(S - px, px, px, S - 2 * px);
   const r = rng(seed + 0.123);
+  // Texture cells start at the island's first cell (negative once the village has grown).
+  const tc = (cell) => ({ col: cell.col - lo, row: cell.row - lo });
+  // Farmland and meadows in the rings a grown village has added
+  for (const t of terrain) {
+    const { col, row } = tc(t);
+    const x = col * px;
+    const y = row * px;
+    if (t.kind === "field") {
+      ctx.fillStyle = "#7a5a36";
+      ctx.fillRect(x + 2, y + 2, px - 4, px - 4);
+      const rows = 7;
+      for (let i = 0; i < rows; i += 1) {
+        const k = ((i + 0.5) / rows) * (px - 8) + 4;
+        ctx.fillStyle = (col + row) % 3 === 0 ? "#c9a447" : "#6f9a3c";
+        if (t.dir === "col") ctx.fillRect(x + k - 3, y + 5, 6, px - 10);
+        else ctx.fillRect(x + 5, y + k - 3, px - 10, 6);
+      }
+    } else {
+      ctx.fillStyle = "rgba(150,190,90,0.35)";
+      ctx.fillRect(x, y, px, px);
+      for (let i = 0; i < 26; i += 1) {
+        ctx.fillStyle = ["#f1e9c6", "#e6c34a", "#c86aa8", "#9fb7ff"][i % 4];
+        ctx.fillRect(x + r() * px, y + r() * px, 3, 3);
+      }
+    }
+  }
   // Worn earth forecourts under buildings
-  for (const cell of buildingCells) {
+  for (const cell0 of buildingCells) {
+    const cell = tc(cell0);
     const gx = (cell.col + 0.5) * px;
     const gy = (cell.row + 0.5) * px;
     const grad = ctx.createRadialGradient(gx, gy, px * 0.2, gx, gy, px * 0.95);
@@ -509,17 +567,18 @@ function groundTexture(renderer, cells, buildingCells, seed) {
     ctx.fillRect(gx - px, gy - px, px * 2, px * 2);
   }
   // Cobblestone paths
-  for (const cell of cells) cobble(ctx, cell.col * px + 6, cell.row * px + 6, px - 12, px - 12, r);
+  const local = cells.map(tc);
+  for (const cell of local) cobble(ctx, cell.col * px + 6, cell.row * px + 6, px - 12, px - 12, r);
   // Path joins between adjacent cells
-  const key = new Set(cells.map((cc) => `${cc.col},${cc.row}`));
-  for (const cell of cells) {
+  const key = new Set(local.map((cc) => `${cc.col},${cc.row}`));
+  for (const cell of local) {
     if (key.has(`${cell.col + 1},${cell.row}`))
       cobble(ctx, (cell.col + 1) * px - 8, cell.row * px + 6, 16, px - 12, r);
     if (key.has(`${cell.col},${cell.row + 1}`))
       cobble(ctx, cell.col * px + 6, (cell.row + 1) * px - 8, px - 12, 16, r);
   }
   // Wildflowers
-  for (let i = 0; i < 420; i += 1) {
+  for (let i = 0, count = Math.round((420 * n * n) / 121); i < count; i += 1) {
     const fx = r() * S;
     const fy = r() * S;
     const col = Math.floor(fx / px);
@@ -532,7 +591,7 @@ function groundTexture(renderer, cells, buildingCells, seed) {
   ctx.globalAlpha = 0.045;
   ctx.strokeStyle = "#0e1a08";
   ctx.lineWidth = 2;
-  for (let i = 1; i < GRID_SIZE; i += 1) {
+  for (let i = 1; i < n; i += 1) {
     ctx.beginPath();
     ctx.moveTo(i * px, 0);
     ctx.lineTo(i * px, S);
@@ -1000,10 +1059,10 @@ function roundedRect(w, h, r) {
   return s;
 }
 
-function islandBody(seed) {
+function islandBody(seed, size = ISLAND_SIZE) {
   const bevel = 0.45;
   const depth = 3.0;
-  const g = new THREE.ExtrudeGeometry(roundedRect(ISLAND_SIZE, ISLAND_SIZE, 1.1), {
+  const g = new THREE.ExtrudeGeometry(roundedRect(size, size, 1.1), {
     depth,
     steps: 5,
     bevelEnabled: true,
@@ -1023,7 +1082,7 @@ function islandBody(seed) {
   const rock = new THREE.Color(0x7c766f);
   const deep = new THREE.Color(0x4a4643);
   const c = new THREE.Color();
-  const cx = ISLAND_SIZE / 2;
+  const cx = size / 2;
   for (let i = 0; i < pos.count; i += 1) {
     let x = pos.getX(i);
     const y = pos.getY(i);
@@ -1965,11 +2024,12 @@ function growthYard(g, tier, fp) {
     for (const dx of [-0.14, 0, 0.14]) {
       cyl(g, M.whitePaint, tx + dx, 0.92, tz, 0.035, 0.24, 8);
     }
+    // The transformer stands against the wall, so the pipe climbs from its top into the wall.
     strut(
       g,
       M.copper,
-      new THREE.Vector3(tx + 0.25, 0.6, tz),
-      new THREE.Vector3(-hx + 0.05, 0.6, tz),
+      new THREE.Vector3(tx + 0.05, 0.84, tz),
+      new THREE.Vector3(-hx + 0.03, 1.25, tz),
       0.04,
     );
   }
@@ -2305,6 +2365,267 @@ const LANDMARKS = {
       group: g,
       anim(t) {
         tex.offset.x = Math.floor(t * 0.5) * 0.15;
+      },
+    };
+  },
+};
+
+// Growth-ring landmarks (see RING_LANDMARKS in layout.mjs): raised in the corners of each new
+// ring as a village grows from its 9x9 clearing. Decoration only; robots walk round them.
+const RING_BUILDERS = {
+  wind_turbine() {
+    const g = new THREE.Group();
+    cyl(g, M.concrete, 0, 0.08, 0, 0.7, 0.16, 24);
+    P(g, G.taper(0.5, 20), M.whitePaint, 0, 2.66, 0, 0.24, 5.0, 0.24);
+    box(g, M.whitePaint, 0, 5.25, 0.1, 0.34, 0.32, 0.74);
+    const hub = dynamic(g, 0, 5.25, 0.52);
+    P(hub, G.sphere(14), M.whitePaint, 0, 0, 0, 0.15, 0.15, 0.2);
+    for (let i = 0; i < 3; i += 1) {
+      const blade = new THREE.Group();
+      blade.rotation.z = (i / 3) * TAU;
+      hub.add(blade);
+      box(blade, M.whitePaint, 0, 1.2, 0, 0.17, 2.2, 0.04, 0, 0.25, 0);
+      box(blade, M.redPaint, 0, 2.16, 0, 0.13, 0.3, 0.045, 0, 0.25, 0);
+    }
+    const beacon = P(
+      g,
+      G.sphere(10),
+      owned(glow(0xff3a2a, 2).clone()),
+      0,
+      5.47,
+      0.1,
+      0.06,
+      0.06,
+      0.06,
+    );
+    beacon.userData.dynamic = true;
+    return {
+      group: g,
+      top: 7.4,
+      radius: 0.85,
+      anim(t, dt, s) {
+        if (s.motion) hub.rotation.z = -t * (s.active ? 1.8 : 0.8);
+        beacon.material.emissiveIntensity = s.night && Math.sin(t * 3) > 0.55 ? 5 : 0.6;
+      },
+    };
+  },
+  water_tower() {
+    const g = new THREE.Group();
+    for (const [x, z] of [
+      [-0.6, -0.6],
+      [0.6, -0.6],
+      [-0.6, 0.6],
+      [0.6, 0.6],
+    ]) {
+      cyl(g, M.concrete, x, 0.06, z, 0.16, 0.12, 12);
+      strut(
+        g,
+        M.steelDark,
+        new THREE.Vector3(x, 0, z),
+        new THREE.Vector3(x * 0.72, 2.6, z * 0.72),
+        0.06,
+      );
+    }
+    for (const y of [0.9, 1.8]) {
+      const s = 0.6 - (y / 2.6) * 0.17;
+      for (const [a, b] of [
+        [new THREE.Vector3(-s, y, -s), new THREE.Vector3(s, y, -s)],
+        [new THREE.Vector3(s, y, -s), new THREE.Vector3(s, y, s)],
+        [new THREE.Vector3(s, y, s), new THREE.Vector3(-s, y, s)],
+        [new THREE.Vector3(-s, y, s), new THREE.Vector3(-s, y, -s)],
+      ])
+        strut(g, M.steel, a, b, 0.025);
+    }
+    cyl(g, M.steel, 0, 3.25, 0, 0.82, 1.3, 28);
+    for (const y of [2.75, 3.75]) cyl(g, M.steelDark, 0, y, 0, 0.84, 0.06, 28);
+    P(g, G.cone(28), M.slate, 0, 4.15, 0, 0.9, 0.5, 0.9);
+    P(g, G.sphere(10), M.steel, 0, 4.45, 0, 0.08, 0.08, 0.08);
+    // Ladder up one leg
+    for (let y = 0.3; y < 2.6; y += 0.25) box(g, M.steelDark, 0, y, 0.62, 0.28, 0.025, 0.025);
+    const level = dynamic(g, 0, 3.25, 0.83);
+    box(level, M.lamp, 0, 0, 0, 0.12, 0.7, 0.02);
+    return {
+      group: g,
+      top: 4.6,
+      radius: 0.95,
+      anim(t, dt, s) {
+        if (s.motion) level.scale.y = 0.75 + 0.25 * Math.sin(t * 0.4);
+      },
+    };
+  },
+  observatory() {
+    const g = new THREE.Group();
+    cyl(g, M.stoneDark, 0, 0.12, 0, 1.15, 0.24, 32);
+    cyl(g, M.stone, 0, 0.8, 0, 1.0, 1.2, 32);
+    windowsAround(g, 1.4, 1.4, 0.75, 1, 0.34, 0.8, 0.31);
+    box(g, M.woodDark, 0, 0.55, 1.0, 0.42, 0.7, 0.06);
+    const dome = dynamic(g, 0, 1.4, 0);
+    P(dome, G.hemi(), M.copper, 0, 0, 0, 1.02, 0.95, 1.02);
+    box(dome, M.slate, 0, 0.55, 0.62, 0.34, 0.9, 0.5, -0.65, 0, 0);
+    cyl(dome, M.steelDark, 0, 0.72, 0.62, 0.12, 1.1, 16, -0.9, 0, 0);
+    cyl(dome, M.glass, 0, 0.98, 1.12, 0.1, 0.04, 16, -0.9, 0, 0);
+    return {
+      group: g,
+      top: 2.5,
+      radius: 1.2,
+      anim(t, dt, s) {
+        if (s.motion) dome.rotation.y = Math.sin(t * (s.night ? 0.12 : 0.05)) * 1.4;
+      },
+    };
+  },
+  relay_mast() {
+    const g = new THREE.Group();
+    box(g, M.concrete, 0, 0.1, 0, 1.3, 0.2, 1.3);
+    box(g, M.plaster, 0.75, 0.5, 0.55, 0.8, 0.8, 0.6);
+    const H = 6.2;
+    const corners = [
+      [-0.4, -0.4],
+      [0.4, -0.4],
+      [0.4, 0.4],
+      [-0.4, 0.4],
+    ];
+    for (const [x, z] of corners)
+      strut(
+        g,
+        M.redPaint,
+        new THREE.Vector3(x, 0.2, z),
+        new THREE.Vector3(x * 0.25, H, z * 0.25),
+        0.045,
+      );
+    for (let y = 0.9; y < H; y += 0.85) {
+      const s = 0.4 - ((y - 0.2) / (H - 0.2)) * 0.3;
+      for (let i = 0; i < 4; i += 1) {
+        const [ax, az] = corners[i];
+        const [bx, bz] = corners[(i + 1) % 4];
+        strut(
+          g,
+          M.whitePaint,
+          new THREE.Vector3((ax * s) / 0.4, y, (az * s) / 0.4),
+          new THREE.Vector3((bx * s) / 0.4, y, (bz * s) / 0.4),
+          0.022,
+        );
+      }
+    }
+    for (const [y, a] of [
+      [4.2, 0.6],
+      [3.1, 2.5],
+      [5.0, 4.3],
+    ]) {
+      const dish = new THREE.Group();
+      dish.position.set(Math.sin(a) * 0.3, y, Math.cos(a) * 0.3);
+      dish.rotation.y = a;
+      g.add(dish);
+      P(dish, G.hemi(), M.whitePaint, 0, 0, 0.12, 0.34, 0.14, 0.34, -Math.PI / 2, 0, 0);
+      cyl(dish, M.steelDark, 0, 0, 0.2, 0.02, 0.3, 6, Math.PI / 2, 0, 0);
+    }
+    const beacon = P(
+      g,
+      G.sphere(10),
+      owned(glow(0xff2a1a, 2).clone()),
+      0,
+      H + 0.1,
+      0,
+      0.09,
+      0.09,
+      0.09,
+    );
+    beacon.userData.dynamic = true;
+    return {
+      group: g,
+      top: H + 0.3,
+      radius: 0.95,
+      anim(t, dt, s) {
+        const on = (s.active ? Math.sin(t * 6) : Math.sin(t * 2.2)) > 0.4;
+        beacon.material.emissiveIntensity = on ? (s.night ? 6 : 2.5) : 0.3;
+      },
+    };
+  },
+  monument() {
+    const g = new THREE.Group();
+    box(g, M.stoneDark, 0, 0.12, 0, 2.2, 0.24, 2.2);
+    box(g, M.stone, 0, 0.36, 0, 1.6, 0.24, 1.6);
+    box(g, M.stone, 0, 0.6, 0, 1.0, 0.24, 1.0);
+    P(g, G.taper(0.55, 4), M.stone, 0, 2.35, 0, 0.42, 3.3, 0.42, 0, Math.PI / 4, 0);
+    P(g, G.cone(4), M.brass, 0, 4.2, 0, 0.24, 0.42, 0.24, 0, Math.PI / 4, 0);
+    const core = P(g, G.box(), owned(glow(0xe0343a, 2).clone()), 0, 2.2, 0.215, 0.06, 2.6, 0.02);
+    core.userData.dynamic = true;
+    const halo = dynamic(g, 0, 2.6, 0);
+    P(
+      halo,
+      G.torus(0.62, 0.025, TAU, 48),
+      holo(0xff5a4a, 0.55),
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      Math.PI / 2,
+      0,
+      0,
+    );
+    for (const [x, z] of [
+      [-0.95, -0.95],
+      [0.95, -0.95],
+      [-0.95, 0.95],
+      [0.95, 0.95],
+    ])
+      makeLantern(g, x, z);
+    return {
+      group: g,
+      top: 4.5,
+      radius: 1.25,
+      anim(t, dt, s) {
+        core.material.emissiveIntensity =
+          (s.night ? 3.2 : 1.4) + (s.motion ? 0.6 * Math.sin(t * 1.5) : 0);
+        if (s.motion) {
+          halo.rotation.y = t * 0.6;
+          halo.position.y = 2.6 + Math.sin(t * 0.9) * 0.5;
+        }
+      },
+    };
+  },
+  solar_farm() {
+    const g = new THREE.Group();
+    const panelMat = mat(
+      "solarPanel",
+      () => new THREE.MeshStandardMaterial({ color: 0x1c3360, roughness: 0.2, metalness: 0.6 }),
+    );
+    const tilts = [];
+    for (const [x, z] of [
+      [-0.75, -0.6],
+      [0.75, -0.6],
+      [-0.75, 0.6],
+      [0.75, 0.6],
+    ]) {
+      cyl(g, M.steelDark, x, 0.3, z, 0.04, 0.6, 8);
+      const tilt = dynamic(g, x, 0.62, z);
+      box(tilt, panelMat, 0, 0, 0, 1.3, 0.05, 0.9);
+      box(tilt, M.steel, 0, -0.035, 0, 1.34, 0.02, 0.94);
+      for (let i = -1; i <= 1; i += 1) box(tilt, M.steel, i * 0.43, 0.028, 0, 0.012, 0.006, 0.9);
+      tilts.push(tilt);
+    }
+    box(g, M.plaster, 0, 0.32, 1.35, 0.5, 0.64, 0.34);
+    const led = P(
+      g,
+      G.sphere(8),
+      owned(glow(0x34e07c, 2).clone()),
+      0.12,
+      0.5,
+      1.53,
+      0.03,
+      0.03,
+      0.03,
+    );
+    led.userData.dynamic = true;
+    return {
+      group: g,
+      top: 1.2,
+      radius: 1.35,
+      anim(t, dt, s) {
+        const sun = s.night ? 0 : 0.45 + (s.motion ? 0.1 * Math.sin(t * 0.08) : 0);
+        for (const p of tilts) p.rotation.x = -sun;
+        led.material.emissiveIntensity = s.night ? 0.4 : 2.2;
       },
     };
   },
@@ -3572,9 +3893,27 @@ export function createScene3D(opts) {
             return `${b.id}/${shapeKey3d(b)}/${extraFloors(b.level)}/${growthTier(b)}/${b.scaffold ? 1 : 0}/${t.col},${t.row}/${b.gates?.length ?? 0}`;
           })
           .join(",");
-        return `${v.id}:${v.theme?.id ?? ""}[${bs}]`;
+        return `${v.id}:${v.theme?.id ?? ""}:${v.board ?? 9}[${bs}]`;
       })
       .join("|");
+  }
+
+  /** A village that just grew: new landmarks rise and a ring sweeps out to the new shore. */
+  function animateGrowth(nowMs) {
+    state.world.rising = state.world.rising.filter((rise) => {
+      const u = Math.min(1, Math.max(0, (nowMs - rise.start) / rise.ms));
+      const e = 1 - (1 - u) ** 3;
+      if (rise.obj) rise.obj.scale.y = Math.max(0.001, e);
+      if (rise.wave) {
+        rise.wave.scale.setScalar(rise.from + (rise.to - rise.from) * e);
+        rise.wave.material.opacity = 0.75 * (1 - u);
+        if (u >= 1) {
+          rise.wave.parent?.remove(rise.wave);
+          rise.wave.material.dispose();
+        }
+      }
+      return u < 1;
+    });
   }
 
   function buildWorld(villages) {
@@ -3585,87 +3924,103 @@ export function createScene3D(opts) {
     const placement = neighborhoodPlacement(villages);
     state.placement = placement;
     const group = new THREE.Group();
-    const world = { group, islands: [], buildings: new Map(), landmarks: [] };
+    const world = {
+      group,
+      islands: [],
+      buildings: new Map(),
+      landmarks: [],
+      rising: [],
+      grew: false,
+    };
+    // Board each village had in the last build: a larger one now means it just grew.
+    const before = state.boards ?? new Map();
+    const startMs = performance.now();
     villages.forEach((v, idx) => {
       const isl = placement.islands[idx] ?? placement.islands[0];
+      const was = before.get(v.id) ?? 0;
+      const grewFrom = was && isl.board > was ? was : 0;
+      if (grewFrom) world.grew = true;
       const ig = new THREE.Group();
       ig.position.set(isl.x0, 0, isl.z0);
       group.add(ig);
       const seed = seedOf(v.id) + idx * 0.13;
       const r = rng(seed + 0.5);
+      // Ground of this island: cells loC..hiC (0..10 for a compact 9x9 clearing), lo..hi units.
+      const loC = isl.loCell;
+      const hiC = isl.hiCell;
+      const LO = isl.lo;
+      const HI = isl.hi;
+      const S = isl.size;
       // Neighbour connectors (paths to bridges)
       const conn = [];
       for (const road of placement.roads) {
         if (road.from === v.id) {
-          if (road.axis === "x")
-            for (let c = 6; c < GRID_SIZE; c += 1) conn.push({ col: c, row: 5 });
-          else for (let row = 7; row < GRID_SIZE; row += 1) conn.push({ col: 5, row });
+          if (road.axis === "x") for (let c = 6; c <= hiC; c += 1) conn.push({ col: c, row: 5 });
+          else for (let row = 7; row <= hiC; row += 1) conn.push({ col: 5, row });
         }
         if (road.to === v.id) {
-          if (road.axis === "x") for (let c = 0; c < 5; c += 1) conn.push({ col: c, row: 5 });
-          else for (let row = 0; row < 5; row += 1) conn.push({ col: 5, row });
+          if (road.axis === "x") for (let c = loC; c < 5; c += 1) conn.push({ col: c, row: 5 });
+          else for (let row = loC; row < 5; row += 1) conn.push({ col: 5, row });
         }
       }
       const paths = [
-        ...pathCells(v.buildings ?? [], v.tiles),
+        ...pathCells(v.buildings ?? [], v.tiles, isl.board),
         ...conn.filter((c) => c.row !== STREAM_ROW),
       ];
       const bCells = (v.buildings ?? []).map((b) => tileFor(b.id, v.tiles));
       const occupied = new Set([...paths, ...bCells].map((c) => `${c.col},${c.row}`));
       // Cliff body
       const body = new THREE.Mesh(
-        islandBody(seed),
+        islandBody(seed, S),
         owned(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 })),
       );
+      body.position.set(LO, 0, LO);
       body.castShadow = true;
       body.receiveShadow = true;
       ig.add(body);
       // Grass slabs either side of the stream
-      const tex = groundTexture(renderer, paths, bCells, seed);
+      const terrain = ringTerrain(isl.board);
+      const tex = groundTexture(renderer, paths, bCells, seed, {
+        lo: loC,
+        n: hiC - loC + 1,
+        terrain,
+      });
       const grassMat = owned(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92 }));
       const z0s = STREAM_ROW * CELL;
       const z1s = (STREAM_ROW + 1) * CELL;
+      const MID = LO + S / 2;
       for (const [za, zb] of [
-        [0, z0s],
-        [z1s, ISLAND_SIZE],
+        [LO, z0s],
+        [z1s, HI],
       ]) {
         const depth = zb - za;
-        const slab = box(
-          ig,
-          M.earth,
-          ISLAND_SIZE / 2,
-          -SLAB / 2 - 0.02,
-          (za + zb) / 2,
-          ISLAND_SIZE,
-          SLAB - 0.04,
-          depth,
-        );
+        const slab = box(ig, M.earth, MID, -SLAB / 2 - 0.02, (za + zb) / 2, S, SLAB - 0.04, depth);
         slab.castShadow = false;
-        const pg = new THREE.PlaneGeometry(ISLAND_SIZE, depth);
+        const pg = new THREE.PlaneGeometry(S, depth);
         pg.rotateX(-Math.PI / 2);
-        pg.translate(ISLAND_SIZE / 2, 0, (za + zb) / 2);
+        pg.translate(MID, 0, (za + zb) / 2);
         const uv = pg.attributes.uv;
         const pp = pg.attributes.position;
         for (let i = 0; i < pp.count; i += 1)
-          uv.setXY(i, pp.getX(i) / ISLAND_SIZE, 1 - pp.getZ(i) / ISLAND_SIZE);
+          uv.setXY(i, (pp.getX(i) - LO) / S, 1 - (pp.getZ(i) - LO) / S);
         pg.userData.owned = true;
         const grass = new THREE.Mesh(pg, grassMat);
         grass.receiveShadow = true;
         ig.add(grass);
       }
       // Stream channel, banks, and waterfalls off both cliff edges
-      const sg = new THREE.PlaneGeometry(ISLAND_SIZE + 0.9, CELL);
+      const sg = new THREE.PlaneGeometry(S + 0.9, CELL);
       sg.rotateX(-Math.PI / 2);
       sg.userData.owned = true;
       const stream = new THREE.Mesh(sg, streamMat);
-      stream.position.set(ISLAND_SIZE / 2, -0.17, (z0s + z1s) / 2);
+      stream.position.set(MID, -0.17, (z0s + z1s) / 2);
       stream.receiveShadow = true;
       ig.add(stream);
       for (const z of [z0s, z1s]) {
-        const bank = box(ig, M.stoneDark, ISLAND_SIZE / 2, -0.2, z, ISLAND_SIZE, 0.5, 0.16);
+        const bank = box(ig, M.stoneDark, MID, -0.2, z, S, 0.5, 0.16);
         bank.castShadow = false;
       }
-      for (const x of [-0.45, ISLAND_SIZE + 0.45]) {
+      for (const x of [LO - 0.45, HI + 0.45]) {
         const fall = P(
           ig,
           G.plane(),
@@ -3801,6 +4156,33 @@ export function createScene3D(opts) {
           world.landmarks.push({ villageId: v.id, anim: lm.anim });
         }
       }
+      // Growth-ring landmarks: one pair in the corners of each ring the village has grown into.
+      for (const ring of ringLandmarks(isl.board)) {
+        const make = Object.hasOwn(RING_BUILDERS, ring.id) ? RING_BUILDERS[ring.id] : null;
+        if (!make) continue;
+        occupied.add(`${ring.col},${ring.row}`);
+        const lx = (ring.col + 0.5) * CELL;
+        const lz = (ring.row + 0.5) * CELL;
+        const lm = make();
+        lm.group.position.set(lx, 0, lz);
+        lm.group.rotation.y = Math.atan2(5.5 * CELL - lx, 5.5 * CELL - lz);
+        mergeStatic(lm.group);
+        ig.add(lm.group);
+        // Landmarks of a ring the village has just grown into rise out of the ground.
+        if (grewFrom && ring.board > grewFrom && !state.reduced) {
+          lm.group.scale.y = 0.001;
+          world.rising.push({ obj: lm.group, start: startMs + 500, ms: 1500 });
+        }
+        obstacles.push({
+          x: isl.x0 + lx,
+          z: isl.z0 + lz,
+          radius: lm.radius,
+          id: `ring:${v.id}:${ring.id}`,
+          top: lm.top,
+          shape: "landmark",
+        });
+        world.landmarks.push({ villageId: v.id, anim: lm.anim });
+      }
       // Scenery: trees, lanterns, rocks (placed clear of buildings, landmarks, and robot stand-rings)
       const scenery = new THREE.Group();
       ig.add(scenery);
@@ -3810,12 +4192,14 @@ export function createScene3D(opts) {
         makeTree(scenery, tx, tz, r, kind);
         trees.push({ x: isl.x0 + tx, z: isl.z0 + tz, radius: 0.42, top: 2.2, shape: "tree" });
       };
+      // Keep trees and rocks out of the farmland.
+      for (const t of terrain) if (t.kind === "field") occupied.add(`${t.col},${t.row}`);
       const free = (c, row) => !occupied.has(`${c},${row}`) && row !== STREAM_ROW;
       const clearForTree = (tx, tz) =>
-        tx > 0.7 &&
-        tx < ISLAND_SIZE - 0.7 &&
-        tz > 0.7 &&
-        tz < ISLAND_SIZE - 0.7 &&
+        tx > LO + 0.7 &&
+        tx < HI - 0.7 &&
+        tz > LO + 0.7 &&
+        tz < HI - 0.7 &&
         obstacles.every((o) => Math.hypot(isl.x0 + tx - o.x, isl.z0 + tz - o.z) > o.radius + 1.45);
       DECOR_TREES.forEach((cell, i) => {
         if (!free(cell.col, cell.row)) return;
@@ -3823,11 +4207,16 @@ export function createScene3D(opts) {
         const tz = (cell.row + 0.5) * CELL + (r() - 0.5) * 0.6;
         if (clearForTree(tx, tz)) plantTree(tx, tz, i % 3);
       });
-      for (let i = 0; i < 26; i += 1) {
-        const c = Math.floor(r() * GRID_SIZE);
-        const row = Math.floor(r() * GRID_SIZE);
-        const edge =
-          c === 0 || c === GRID_SIZE - 1 || row === 0 || row === GRID_SIZE - 1 || r() < 0.25;
+      // More scenery on bigger islands: the rim stays wooded as the village grows.
+      const cellsAcross = hiC - loC + 1;
+      for (
+        let i = 0, count = Math.round((26 * cellsAcross * cellsAcross) / 121);
+        i < count;
+        i += 1
+      ) {
+        const c = loC + Math.floor(r() * cellsAcross);
+        const row = loC + Math.floor(r() * cellsAcross);
+        const edge = c === loC || c === hiC || row === loC || row === hiC || r() < 0.25;
         if (!edge || !free(c, row)) continue;
         const tx = (c + 0.2 + r() * 0.6) * CELL;
         const tz = (row + 0.2 + r() * 0.6) * CELL;
@@ -3859,6 +4248,29 @@ export function createScene3D(opts) {
         Object.hasOwn(v.tiles ?? {}, "bridge") && (v.buildings ?? []).some((b) => b.id === "bridge")
           ? v.tiles.bridge
           : null;
+      if (grewFrom && !state.reduced) {
+        // A ring of light sweeps from the old shore to the new one.
+        const wave = new THREE.Mesh(
+          G.ring(0.97, 1, 96),
+          owned(
+            new THREE.MeshBasicMaterial({
+              color: new THREE.Color(0x8fd3ff).multiplyScalar(1.6),
+              transparent: true,
+              opacity: 0.75,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false,
+              side: THREE.DoubleSide,
+            }),
+          ),
+        );
+        wave.rotation.x = -Math.PI / 2;
+        wave.position.set(isl.cx, 0.12, isl.cz);
+        const from = (gridBounds(grewFrom).cells * CELL) / Math.SQRT2;
+        const to = isl.size / Math.SQRT2;
+        wave.scale.setScalar(from);
+        group.add(wave);
+        world.rising.push({ wave, from, to, start: startMs, ms: 1700 });
+      }
       world.islands.push({
         id: v.id,
         name: v.name,
@@ -3874,8 +4286,8 @@ export function createScene3D(opts) {
             }
           : null,
         mist: [
-          new THREE.Vector3(isl.x0 - 0.45, -2.2, isl.z0 + (z0s + z1s) / 2),
-          new THREE.Vector3(isl.x0 + ISLAND_SIZE + 0.45, -2.2, isl.z0 + (z0s + z1s) / 2),
+          new THREE.Vector3(isl.minX - 0.45, -2.2, isl.z0 + (z0s + z1s) / 2),
+          new THREE.Vector3(isl.maxX + 0.45, -2.2, isl.z0 + (z0s + z1s) / 2),
         ],
       });
     });
@@ -3907,12 +4319,13 @@ export function createScene3D(opts) {
     // 360° view: where a viewer may stand, what blocks the way (bridges are walkable, trees are
     // not), the street network the chevrons follow, and named places for the location card.
     world.pano = {
+      // The 360° model works on each island's ground square, so cells count from its first cell.
       islands: world.islands.map((wi) => ({
         id: wi.id,
-        x0: wi.isl.x0,
-        z0: wi.isl.z0,
-        size: ISLAND_SIZE,
-        cells: wi.paths,
+        x0: wi.isl.minX,
+        z0: wi.isl.minZ,
+        size: wi.isl.size,
+        cells: wi.paths.map((c) => ({ col: c.col - wi.isl.loCell, row: c.row - wi.isl.loCell })),
         stream: wi.stream,
         bridgeX: wi.bridgeX,
         obstacles: [...wi.obstacles.filter((o) => o.shape !== "bridge"), ...wi.trees],
@@ -3920,6 +4333,7 @@ export function createScene3D(opts) {
       roads: placement.roads,
     };
     world.panoObstacles = world.pano.islands.flatMap((i) => i.obstacles);
+    state.boards = new Map(villages.map((v, i) => [v.id, placement.islands[i]?.board ?? 9]));
     world.panoGraph = streetGraph(world.pano.islands, placement.roads);
     world.places = [...world.buildings.values()].map((b) => ({
       name: b.name,
@@ -4099,7 +4513,7 @@ export function createScene3D(opts) {
     for (const wi of state.world?.islands ?? []) {
       const st = wi.stream;
       if (!st || z < st.z0 - 0.25 || z > st.z1 + 0.25) continue;
-      if (x < wi.isl.x0 || x > wi.isl.x0 + ISLAND_SIZE) continue;
+      if (x < wi.isl.minX || x > wi.isl.maxX) continue;
       return wi.bridgeX && x > wi.bridgeX.x0 && x < wi.bridgeX.x1 ? 0.24 : -0.12;
     }
     return 0;
@@ -4613,6 +5027,7 @@ export function createScene3D(opts) {
       const busy = (v?.villagers ?? []).some((bot) => bot.status === "working");
       lm.anim(t, dt, { active: busy, night, fx, motion: !state.reduced });
     }
+    if (state.world.rising.length > 0) animateGrowth(performance.now());
     if (!state.reduced) {
       for (const isl of state.world.islands) {
         for (const p of isl.mist) {
@@ -4891,7 +5306,7 @@ export function createScene3D(opts) {
     applyModeLimits();
     const p = cameraPreset(
       state.mode,
-      { cx: isl.isl.cx, cz: isl.isl.cz, radius: ISLAND_SIZE * 0.72 },
+      { cx: isl.isl.cx, cz: isl.isl.cz, radius: isl.isl.size * 0.72 },
       { azimuth: state.azimuth, aspect: camera.aspect },
     );
     flyTo(p.target, presetSpherical(p));
@@ -5004,7 +5419,7 @@ export function createScene3D(opts) {
       flyTo(p.target, presetSpherical(p), 2600);
     } else if (stop.startsWith("island:")) {
       const isl = state.world.islands.find((i) => `island:${i.id}` === stop);
-      s.radius = ISLAND_SIZE * 1.3;
+      s.radius = isl.isl.size * 1.3;
       s.phi = 0.95;
       flyTo(new THREE.Vector3(isl.isl.cx, 0, isl.isl.cz), s, 2600);
     } else {
@@ -5237,11 +5652,7 @@ export function createScene3D(opts) {
     let best = w.islands[0];
     let bestD = Infinity;
     for (const wi of w.islands) {
-      const inside =
-        t.x >= wi.isl.x0 &&
-        t.x <= wi.isl.x0 + ISLAND_SIZE &&
-        t.z >= wi.isl.z0 &&
-        t.z <= wi.isl.z0 + ISLAND_SIZE;
+      const inside = onIsland(wi.isl, t.x, t.z);
       const d = inside ? -1 : Math.hypot(t.x - wi.isl.cx, t.z - wi.isl.cz);
       if (d < bestD) {
         best = wi;
@@ -5737,15 +6148,7 @@ export function createScene3D(opts) {
   }
 
   function islandAt(x, z) {
-    return (
-      state.world?.islands.find(
-        (wi) =>
-          x >= wi.isl.x0 - 0.5 &&
-          x <= wi.isl.x0 + ISLAND_SIZE + 0.5 &&
-          z >= wi.isl.z0 - 0.5 &&
-          z <= wi.isl.z0 + ISLAND_SIZE + 0.5,
-      ) ?? null
-    );
+    return state.world?.islands.find((wi) => onIsland(wi.isl, x, z, 0.5)) ?? null;
   }
 
   function panoInfo() {
@@ -6452,6 +6855,9 @@ export function createScene3D(opts) {
       first = !state.world;
       state.signature = sig;
       buildWorld(villages);
+      // Re-frame the overview so a village that just grew is fully in view.
+      if (!first && state.world.grew && (state.mode === "orbit" || state.mode === "top"))
+        setCameraMode(state.mode);
     }
     applyLighting();
     syncRobots(villages, dt, t);
@@ -6540,9 +6946,10 @@ export function createScene3D(opts) {
         islands: w.islands.map((wi) => ({
           id: wi.id,
           name: wi.name,
-          x0: wi.isl.x0,
-          z0: wi.isl.z0,
-          size: ISLAND_SIZE,
+          x0: wi.isl.minX,
+          z0: wi.isl.minZ,
+          size: wi.isl.size,
+          board: wi.isl.board,
           stream: { ...wi.stream },
           bridgeX: wi.bridgeX ? { ...wi.bridgeX } : null,
         })),

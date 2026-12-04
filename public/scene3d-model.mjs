@@ -4,13 +4,14 @@ import {
   GRID_SIZE,
   STREAM_ROW,
   TILES,
+  boardPaths,
   layoutNeighborhood,
   resolveBuildingId,
   routeCells,
   tileFor,
 } from "./layout.mjs";
 
-/** World units per grid cell. An 11x11 village island is 22 units wide. */
+/** World units per grid cell. A compact village island (9x9 clearing plus rim) is 22 units wide. */
 export const CELL = 2;
 export const ISLAND_SIZE = GRID_SIZE * CELL;
 /** Androids are about 1.3 world units tall: buildings dwarf them, zoom reveals detail. */
@@ -86,30 +87,48 @@ export function extraFloors(level) {
 
 /**
  * Place every village island in world space, centred on the origin, with neighbour roads.
- * @param {Array<{id?: string}>} villages
+ * Each island keeps its canonical frame at `x0, z0` (cell 0,0, where buildings are placed) and
+ * reports its ground as `lo..hi` world units from that frame (`size` wide; 22 for a 9x9 clearing),
+ * plus `minX..maxX, minZ..maxZ` in world space and its `board` size.
+ * @param {Array<{id?: string, board?: number}>} villages
  */
 export function neighborhoodPlacement(villages = []) {
   const list = Array.isArray(villages) && villages.length > 0 ? villages : [{ id: "main" }];
   const nh = layoutNeighborhood(list, { angle: 0, projection: "iso" });
-  let maxCol = 0;
-  let maxRow = 0;
+  let minCol = Infinity;
+  let minRow = Infinity;
+  let maxCol = -Infinity;
+  let maxRow = -Infinity;
   for (const isl of nh.islands) {
-    maxCol = Math.max(maxCol, isl.originCol + GRID_SIZE);
-    maxRow = Math.max(maxRow, isl.originRow + GRID_SIZE);
+    minCol = Math.min(minCol, isl.originCol + isl.lo);
+    minRow = Math.min(minRow, isl.originRow + isl.lo);
+    maxCol = Math.max(maxCol, isl.originCol + isl.hi + 1);
+    maxRow = Math.max(maxRow, isl.originRow + isl.hi + 1);
   }
-  const offX = (maxCol * CELL) / 2;
-  const offZ = (maxRow * CELL) / 2;
+  const offX = ((minCol + maxCol) * CELL) / 2;
+  const offZ = ((minRow + maxRow) * CELL) / 2;
   const islands = nh.islands.map((isl) => {
     const x0 = isl.originCol * CELL - offX;
     const z0 = isl.originRow * CELL - offZ;
+    const lo = isl.lo * CELL;
+    const hi = (isl.hi + 1) * CELL;
     return {
       id: isl.id,
       index: isl.index,
       x0,
       z0,
-      cx: x0 + ISLAND_SIZE / 2,
-      cz: z0 + ISLAND_SIZE / 2,
-      size: ISLAND_SIZE,
+      cx: x0 + (lo + hi) / 2,
+      cz: z0 + (lo + hi) / 2,
+      size: hi - lo,
+      board: isl.board,
+      lo,
+      hi,
+      loCell: isl.lo,
+      hiCell: isl.hi,
+      minX: x0 + lo,
+      maxX: x0 + hi,
+      minZ: z0 + lo,
+      maxZ: z0 + hi,
     };
   });
   const roads = nh.roads.map((road) => {
@@ -139,13 +158,23 @@ export function neighborhoodPlacement(villages = []) {
           z2: bz + CELL,
         };
   });
-  const width = maxCol * CELL;
-  const depth = maxRow * CELL;
+  const width = (maxCol - minCol) * CELL;
+  const depth = (maxRow - minRow) * CELL;
   return {
     islands,
     roads,
     bounds: { cx: 0, cz: 0, width, depth, radius: Math.hypot(width, depth) / 2 },
   };
+}
+
+/** Is world point (x, z) on `island`'s ground, give or take `pad` units? */
+export function onIsland(island, x, z, pad = 0) {
+  if (!island) return false;
+  const minX = island.minX ?? island.x0;
+  const minZ = island.minZ ?? island.z0;
+  const maxX = island.maxX ?? island.x0 + (island.size ?? ISLAND_SIZE);
+  const maxZ = island.maxZ ?? island.z0 + (island.size ?? ISLAND_SIZE);
+  return x >= minX - pad && x <= maxX + pad && z >= minZ - pad && z <= maxZ + pad;
 }
 
 export function gridToWorld(col, row, island) {
@@ -183,23 +212,28 @@ export function standPoint(p, obstacles = [], clearance = 0.55) {
   return { x, z };
 }
 
-/** Cobblestone path cells from every building to the town square (bridge only crosses the stream). */
-export function pathCells(buildings = [], tiles = TILES) {
+/**
+ * Cobblestone path cells from every building to the town square (bridge only crosses the stream),
+ * plus the avenues and landmark lanes a grown board of size `board` adds.
+ */
+export function pathCells(buildings = [], tiles = TILES, board = 0) {
   const out = [];
   const seen = new Set();
   const bridgeCell = Object.hasOwn(tiles, "bridge") ? tiles.bridge : null;
   const hub = tileFor("town_square", tiles);
+  const keep = (cell) => {
+    const key = `${cell.col},${cell.row}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    const onWater = cell.row === STREAM_ROW;
+    if (onWater && !(bridgeCell && cell.col === bridgeCell.col && cell.row === bridgeCell.row))
+      return;
+    out.push(cell);
+  };
   for (const b of buildings) {
-    for (const cell of routeCells(tileFor(b.id, tiles), hub)) {
-      const key = `${cell.col},${cell.row}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const onWater = cell.row === STREAM_ROW;
-      if (onWater && !(bridgeCell && cell.col === bridgeCell.col && cell.row === bridgeCell.row))
-        continue;
-      out.push(cell);
-    }
+    for (const cell of routeCells(tileFor(b.id, tiles), hub)) keep(cell);
   }
+  for (const cell of boardPaths(board)) keep(cell);
   return out;
 }
 

@@ -12,6 +12,7 @@ import {
   normalizeAngle,
   projectPoint,
   resolveBuildingId,
+  villageGridSize,
   worldToCss,
 } from "./layout.mjs";
 import { buildingAt, buildingCentre, drawScene, readPalette, villagerAt } from "./scene.mjs";
@@ -217,6 +218,10 @@ const model = {
   squads: [],
   tiles: TILES,
   villageTiles: new Map(),
+  // Board size per village (9, 13, 17 or 21). Only ever grows while the page is open.
+  villageBoards: new Map(),
+  // `?grid=13` (or 17, 21) starts every village on at least that board, for previews.
+  gridMin: Number(params.get("grid")) || 0,
   neighborhood: layoutNeighborhood([{ id: "main" }]),
   selectedVillageId: "all",
   focusIndex: -1,
@@ -324,8 +329,14 @@ function activeVillages(state = model.state) {
       metrics: state.metrics ?? null,
       sessions: state.sessions ?? {},
       alerts: state.alerts ?? [],
+      growth: state.growth ?? null,
     },
   ];
+}
+
+/** Villages with the board size each one has grown to, for the neighbourhood layout. */
+function boardVillages(vList) {
+  return vList.map((v) => ({ id: v.id, board: model.villageBoards.get(v.id) ?? 9 }));
 }
 
 function selectedVillageEntry(state = model.state) {
@@ -1079,9 +1090,19 @@ function applyState(next) {
   }
 
   model.villageTiles.clear();
+  const grown = [];
   for (const v of vList) {
     const vt = layoutTiles(v.buildings ?? []);
     model.villageTiles.set(v.id, vt);
+    // The clearing grows with the project (files, feature folders, buildings) and never shrinks.
+    const before = model.villageBoards.get(v.id) ?? 0;
+    const board = villageGridSize({
+      tiles: vt,
+      growth: v.growth,
+      min: Math.max(before, model.gridMin),
+    });
+    if (before && board > before) grown.push({ name: v.name, board });
+    model.villageBoards.set(v.id, board);
     motionFor(v.id).update(
       villagerTargets(v, vt),
       statusMap(v.villagers),
@@ -1090,10 +1111,15 @@ function applyState(next) {
     );
   }
   model.tiles = model.villageTiles.get(vList[0]?.id) ?? TILES;
-  model.neighborhood = layoutNeighborhood(vList, {
+  model.neighborhood = layoutNeighborhood(boardVillages(vList), {
     angle: model.camera.angle,
     projection: model.camera.projection,
   });
+  if (grown.length > 0) {
+    const g = grown[0];
+    const more = grown.length > 1 ? ` (and ${grown.length - 1} more)` : "";
+    showToast(`${g.name ?? "The village"} grew to ${g.board}×${g.board}${more}.`, "ok");
+  }
 
   model.squads = activeSquadList(next);
   model.fleetLayout = layoutForWidth(els.fleetCanvas.clientWidth || 600, model.squads);
@@ -1428,7 +1454,7 @@ function resize() {
   if (model.view === "village") {
     if (model.renderer === "3d") return;
     const vList = activeVillages();
-    model.neighborhood = layoutNeighborhood(vList, {
+    model.neighborhood = layoutNeighborhood(boardVillages(vList), {
       angle: model.camera.angle,
       projection: model.camera.projection,
     });
@@ -1528,6 +1554,7 @@ function buildFrameVillages(now) {
       name: v.name,
       theme: v.theme ?? model.state?.theme ?? null,
       tiles: vt,
+      board: model.villageBoards.get(v.id) ?? 9,
       islOpts,
       buildings,
       villagers,
