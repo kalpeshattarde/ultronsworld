@@ -50,6 +50,8 @@ import {
   topicForVillager,
   truncate,
   villagerTargets,
+  visitorTargets,
+  whereLabel,
 } from "./render-model.mjs";
 
 const SAMPLE_EVERY_MS = 4000;
@@ -220,6 +222,8 @@ const model = {
   villageTiles: new Map(),
   // Board size per village (9, 13, 17 or 21). Only ever grows while the page is open.
   villageBoards: new Map(),
+  /** Robots visiting a neighbour village: `"<village>:<villager>"` -> where they stand there. */
+  visits: new Map(),
   // `?grid=13` (or 17, 21) starts every village on at least that board, for previews.
   gridMin: Number(params.get("grid")) || 0,
   neighborhood: layoutNeighborhood([{ id: "main" }]),
@@ -639,8 +643,11 @@ function renderInspector() {
     sub = `${providerRoleLabel(bot)} · ${orgTitle(bot)}`;
     chip = status;
     facts.push(...fact("Doing", bot.activity || "Standing by"));
-    const place = bot._buildingName ?? bot.at;
-    const where = place && activeVillages().length > 1 ? `${bot._villageName} / ${place}` : place;
+    const where = whereLabel(bot, {
+      villageName: bot._villageName,
+      buildingName: bot._buildingName,
+      multi: activeVillages().length > 1,
+    });
     facts.push(...fact("Where", where || "Out and about"));
     facts.push(...fact("Tool", toolLabelForTopic(topic, bot.theme ?? model.state?.theme?.id)));
     const botKey = bot._botKey;
@@ -1103,18 +1110,31 @@ function applyState(next) {
     });
     if (before && board > before) grown.push({ name: v.name, board });
     model.villageBoards.set(v.id, board);
-    motionFor(v.id).update(
-      villagerTargets(v, vt),
-      statusMap(v.villagers),
-      performance.now(),
-      reduced(),
-    );
   }
   model.tiles = model.villageTiles.get(vList[0]?.id) ?? TILES;
   model.neighborhood = layoutNeighborhood(boardVillages(vList), {
     angle: model.camera.angle,
     projection: model.camera.projection,
   });
+  // A robot working on a neighbour village's files flies over and stands by the building there.
+  model.visits = visitorTargets(vList, model.villageTiles, model.neighborhood.islands);
+  for (const v of vList) {
+    const away = (bot) => model.visits.get(`${v.id}:${bot?.id}`);
+    const home = villagerTargets(
+      { villagers: (v.villagers ?? []).filter((bot) => !away(bot)) },
+      model.villageTiles.get(v.id),
+    );
+    const abroad = (v.villagers ?? []).filter(away).map((bot) => {
+      const a = away(bot);
+      return { id: String(bot.id), at: a.at, col: a.col, row: a.row, space: a.space };
+    });
+    motionFor(v.id).update(
+      [...home, ...abroad],
+      statusMap(v.villagers),
+      performance.now(),
+      reduced(),
+    );
+  }
   if (grown.length > 0) {
     const g = grown[0];
     const more = grown.length > 1 ? ` (and ${grown.length - 1} more)` : "";
@@ -1519,6 +1539,7 @@ function buildFrameVillages(now) {
       const pos = m.frame(String(bot.id), now, reduced());
       if (!pos) continue;
       const botKey = `${v.id}:${bot.id}`;
+      const away = bot.visit ? model.visits?.get(botKey) : null;
       villagers.push({
         id: String(bot.id),
         _botKey: botKey,
@@ -1536,9 +1557,21 @@ function buildFrameVillages(now) {
         status: statusView(bot.status).status,
         at: bot.at,
         _buildingName: placeNames.get(bot.at) ?? bot.at,
+        // Working in a neighbour village: which one, and the building there (the 3D village flies
+        // the robot over to it; the 2D map gets the flight from the motion model).
+        visit: away
+          ? {
+              villageId: away.village,
+              at: away.at,
+              name: bot.visit.name ?? away.village,
+              building: bot.visit.building ?? away.at,
+            }
+          : null,
         col: pos.col,
         row: pos.row,
         walking: pos.walking,
+        flying: Boolean(pos.flying),
+        lift: pos.lift ?? 0,
         // The 3D village plans its own route to the destination (stroll, run or jet hop).
         dest: pos.to,
         alpha: pos.alpha,
@@ -1765,10 +1798,11 @@ function showBotTip(botKey, frameVillages = null) {
   els.tipName.textContent = `${bot.name} (${status.label})`;
   els.tipAbout.textContent = `${providerRoleLabel(bot)} · ${orgTitle(bot)}`;
   els.tipLevel.textContent = `Tool rig: ${toolLabelForTopic(topic, bot.theme ?? model.state?.theme?.id)}`;
-  els.tipTasks.textContent =
-    activeVillages().length > 1
-      ? `Location: ${bot._villageName} / ${bot._buildingName ?? bot.at}`
-      : `Location: ${bot._buildingName ?? bot.at}`;
+  els.tipTasks.textContent = `Location: ${whereLabel(bot, {
+    villageName: bot._villageName,
+    buildingName: bot._buildingName,
+    multi: activeVillages().length > 1,
+  })}`;
   els.tipActivity.textContent = bot.activity || "Standing by";
   els.tip.hidden = false;
   if (model.renderer === "3d" && scene3d) {

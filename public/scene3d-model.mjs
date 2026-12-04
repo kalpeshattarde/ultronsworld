@@ -10,6 +10,7 @@ import {
   routeCells,
   tileFor,
 } from "./layout.mjs";
+import { arcPoint, flightArc, flightPoint } from "./flight-model.mjs";
 
 /** World units per grid cell. A compact village island (9x9 clearing plus rim) is 22 units wide. */
 export const CELL = 2;
@@ -339,26 +340,61 @@ function segmentDistance(px, pz, ax, az, bx, bz) {
   return Math.hypot(px - (ax + vx * t), pz - (az + vz * t));
 }
 
+/** Cross-village flights cruise at least this high (world units) and at most FLY_MAX_PEAK. */
+export const FLY_MIN_PEAK = 4.5;
+export const FLY_MAX_PEAK = 16;
+
+/** Tallest obstacle ({x, z, radius, top}) within `margin` of the ground track from a to b. */
+function tallestUnder(obstacles, a, b, margin, track = null) {
+  let tallest = 0;
+  const pts = track ?? [a, b];
+  for (const o of obstacles) {
+    for (let i = 1; i < pts.length; i += 1) {
+      const p = pts[i - 1];
+      const q = pts[i];
+      if (segmentDistance(o.x, o.z, p.x, p.z, q.x, q.z) < (o.radius ?? 1) + margin) {
+        tallest = Math.max(tallest, Number(o.top) || 0);
+        break;
+      }
+    }
+  }
+  return tallest;
+}
+
 /**
  * Plan how an android gets from `from` to `to` ({x, z}). Short trips walk; long ones are jet hops
  * whose peak clears the tallest building ({x, z, radius, top}) under the flight line. Pass
- * `{ hop: height }` to hop even on the spot (the "Jet hop" emote).
- * @returns {{kind:"walk"|"hop", from:{x:number,z:number}, to:{x:number,z:number}, dist:number, peak:number, dur:number}|null}
+ * `{ hop: height }` to hop even on the spot (the "Jet hop" emote), or `{ fly: true }` for a flight
+ * to a neighbour village: a slower, higher trip along an arc that bows out to one side (`side`).
+ * @returns {{kind:"walk"|"hop"|"fly", from:{x:number,z:number}, to:{x:number,z:number}, dist:number, peak:number, dur:number, arc?:object}|null}
  */
-export function planTrip(from, to, obstacles = [], { hop = null } = {}) {
+export function planTrip(from, to, obstacles = [], { hop = null, fly = false, side = 1 } = {}) {
   const a = { x: Number(from?.x) || 0, z: Number(from?.z) || 0 };
   const b = { x: Number(to?.x) || 0, z: Number(to?.z) || 0 };
   const dist = Math.hypot(b.x - a.x, b.z - a.z);
+  if (fly) {
+    if (dist < 0.05) return null;
+    const bow = flightArc(a, b, { peak: 1, side });
+    const track = [0, 0.25, 0.5, 0.75, 1].map((e) => arcPoint(bow, e));
+    const tallest = tallestUnder(obstacles, a, b, 0.8, track);
+    const peak = Math.min(FLY_MAX_PEAK, Math.max(FLY_MIN_PEAK, dist * 0.2, tallest + 2.5));
+    const arc = flightArc(a, b, { peak, side });
+    return {
+      kind: "fly",
+      from: a,
+      to: b,
+      dist,
+      peak,
+      arc,
+      dur: 1.5 + dist * 0.045 + peak * 0.06,
+    };
+  }
   const forced = Number.isFinite(hop) && hop > 0;
   if (!forced && dist < 0.05) return null;
   if (!forced && dist < HOP_MIN_DIST) {
     return { kind: "walk", from: a, to: b, dist, peak: 0, dur: Math.max(0.45, dist / WALK_SPEED) };
   }
-  let tallest = 0;
-  for (const o of obstacles) {
-    if (segmentDistance(o.x, o.z, a.x, a.z, b.x, b.z) < (o.radius ?? 1) + 0.6)
-      tallest = Math.max(tallest, Number(o.top) || 0);
-  }
+  const tallest = tallestUnder(obstacles, a, b, 0.6);
   const peak = Math.min(11, Math.max(1.6, forced ? hop : 0, dist * 0.16, tallest + 1.4));
   return { kind: "hop", from: a, to: b, dist, peak, dur: 0.9 + dist * 0.045 + peak * 0.09 };
 }
@@ -369,9 +405,11 @@ const HOP_LAND = 0.88;
 /**
  * Position and body cues along a trip at progress `u` (0..1 of `trip.dur`).
  * Hops: crouch, blast off on foot thrusters, arc over the roofs, then absorb the landing.
+ * Flights also report their heading (`dx`, `dz`), which turns as the path bows.
  * @returns {{x:number, y:number, z:number, phase:string, crouch:number, thrust:number, lean:number}}
  */
 export function tripPoint(trip, u) {
+  if (trip.kind === "fly" && trip.arc) return flightPoint(trip.arc, u);
   const k = clamp01(u);
   const { from, to } = trip;
   if (trip.kind === "walk") {

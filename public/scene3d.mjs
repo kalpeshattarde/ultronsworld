@@ -4400,11 +4400,15 @@ export function createScene3D(opts) {
         const key = bot._botKey ?? `${v.id}:${bot.id}`;
         seen.add(key);
         const dest = bot.dest ?? { col: bot.col, row: bot.row };
-        const destKey = `${dest.col},${dest.row}`;
+        // Working in a neighbour village: the stand point is over there. All islands share one
+        // grid, so it is still given in this village's frame; that island has the obstacles.
+        const space = bot.visit?.villageId ?? "";
+        const there = space ? obstacleIsland(space) : island;
+        const destKey = `${space}|${dest.col},${dest.row}`;
         const goal = robotTarget(
           { ...bot, col: dest.col, row: dest.row, walking: false },
           idx,
-          island,
+          there,
         );
         let r = state.robots.get(key);
         if (!r || r.role !== bot.role) {
@@ -4423,6 +4427,7 @@ export function createScene3D(opts) {
           r.root.position.set(goal.x, goal.y, goal.z);
           r.baseY = goal.y;
           r.destKey = destKey;
+          r.space = space;
           r.yaw = Math.PI / 4;
           r.status = bot.status;
           r.trip = null;
@@ -4438,9 +4443,18 @@ export function createScene3D(opts) {
           r.destKey = destKey;
           if (state.reduced) {
             r.trip = null;
+            r.space = space;
             r.root.position.set(goal.x, r.root.position.y, goal.z);
-          } else if (r.trip?.kind === "hop") r.nextGoal = goal;
-          else startTrip(r, goal, island);
+          } else if (r.trip && r.trip.kind !== "walk") {
+            // In the air: land first, then set off again (a flight if the village changes).
+            r.nextGoal = goal;
+            r.nextSpace = space;
+            r.nextIsland = there;
+          } else {
+            // A change of village is a flight over the border; anything else walks or hops.
+            startTrip(r, goal, there, { fly: (r.space ?? "") !== space });
+            r.space = space;
+          }
         }
         if (r.status !== bot.status) {
           const prev = r.status;
@@ -4453,7 +4467,7 @@ export function createScene3D(opts) {
           )
             startAction(r, "powerup", t);
         }
-        const travel = moveRobot(r, bot, goal, island, dt, t);
+        const travel = moveRobot(r, space ? { ...bot, at: bot.visit.at } : bot, goal, there, dt, t);
         poseRobot(r, bot, t, dt, travel);
       }
     });
@@ -4476,12 +4490,16 @@ export function createScene3D(opts) {
     for (const r of state.leaving) beamOut(r, t);
   }
 
-  /** Plan a 3D trip to `goal`: stroll or run along the streets, or jet-hop over the roofs. */
+  /**
+   * Plan a 3D trip to `goal`: stroll or run along the streets, jet-hop over the roofs, or (with
+   * `{ fly: true }`) fly to a neighbour village along an arc high over the border.
+   */
   function startTrip(r, goal, island, opts = {}) {
     const from = { x: r.root.position.x, z: r.root.position.z };
     const w = state.world;
     const obstacles = w?.panoObstacles ?? island?.obstacles ?? [];
     const trip = planTrip(from, goal, obstacles, opts);
+    r.nextGoal = null;
     if (!trip) return;
     trip.start = state.animT;
     trip.fromY = r.baseY ?? 0;
@@ -4540,16 +4558,24 @@ export function createScene3D(opts) {
         pos.x = travel.x;
         pos.z = travel.z;
         r.baseY = trip.fromY + (trip.toY - trip.fromY) * clamp(u, 0, 1) + travel.y;
-        if (trip.dist > 0.5) heading = { x: trip.to.x - trip.from.x, z: trip.to.z - trip.from.z };
+        // Flights turn as their path bows; hops face straight at where they land.
+        if (trip.kind === "fly") heading = { x: travel.dx, z: travel.dz };
+        else if (trip.dist > 0.5)
+          heading = { x: trip.to.x - trip.from.x, z: trip.to.z - trip.from.z };
         if (travel.phase !== trip.phase) {
           hopCue(r, trip.phase, travel.phase);
           trip.phase = travel.phase;
         }
+        if (trip.kind === "fly" && travel.phase === "air") contrail(r, trip, t);
       }
       if (u >= 1) {
         r.trip = null;
         travel = null;
-        if (r.nextGoal) startTrip(r, r.nextGoal, island);
+        if (r.nextGoal) {
+          const space = r.nextSpace ?? r.space ?? "";
+          startTrip(r, r.nextGoal, r.nextIsland ?? island, { fly: (r.space ?? "") !== space });
+          r.space = space;
+        }
       }
     }
     if (!r.trip) {
@@ -4569,6 +4595,30 @@ export function createScene3D(opts) {
     r.yaw = lerpAngle(r.yaw, yaw, state.reduced ? 1 : 1 - Math.exp(-dt * (r.trip ? 10 : 8)));
     r.root.rotation.y = r.yaw;
     return travel;
+  }
+
+  /** A thin vapour trail behind a robot flying between villages. */
+  function contrail(r, trip, t) {
+    if (state.reduced || t - (trip.trailAt ?? -1) < 0.045) return;
+    trip.trailAt = t;
+    const p = r.root.position;
+    const night = state.night > 0.5;
+    fx.smoke.emit(
+      p.x + (Math.random() - 0.5) * 0.12,
+      p.y + 0.18,
+      p.z + (Math.random() - 0.5) * 0.12,
+      (Math.random() - 0.5) * 0.1,
+      -0.12,
+      (Math.random() - 0.5) * 0.1,
+      1.1,
+      0.16,
+      night ? 0.7 : 0.94,
+      night ? 0.78 : 0.95,
+      night ? 0.95 : 0.98,
+      0.42,
+      0,
+      0.55,
+    );
   }
 
   /** Lift-off and touch-down effects for jet hops. */

@@ -25,6 +25,7 @@ import {
   topicForVillager,
   truncate,
   usageLine,
+  whereLabel,
 } from "./render-model.mjs";
 
 const LOG_LIMIT = 50;
@@ -212,9 +213,11 @@ function renderBuilders(doc, state, now, onSelectBuilder, onControl) {
     seen.add(key);
     const status = statusView(v.status);
     const alert = alertView(v.alert);
-    const where = v._villageName
-      ? `${v._villageName} / ${v._buildingName ?? buildings.get(v.at)?.name ?? v.at}`
-      : (buildings.get(v.at)?.name ?? v.at);
+    const where = whereLabel(v, {
+      villageName: v._villageName,
+      buildingName: v._buildingName ?? buildings.get(v.at)?.name,
+      multi: Boolean(v._villageName),
+    });
     const owner = typeof v.owner?.name === "string" && v.owner.name ? ` (${v.owner.name})` : "";
     const role = `${providerRoleLabel(v)}${truncate(owner, 44)}`;
     const topic = topicForVillager(v);
@@ -269,6 +272,10 @@ function renderBuilders(doc, state, now, onSelectBuilder, onControl) {
       head.append(el("span", "row-name", truncate(v.name, 48)), chip(status.token, status.label));
       if (alert) head.append(chip(alert.token, alert.label));
       const meta = el("p", "row-meta row-tool-meta");
+      // "at Web App / Workshop", or "visiting Backend API / Vault" for a robot working next door.
+      const place = where.startsWith("Visiting ")
+        ? `visiting ${truncate(where.slice(9), 44)}`
+        : `at ${truncate(where, 44)}`;
       const icon = toolIcon(doc, topic);
       const toolSpan = el("span", "row-tool", tool);
       if (icon)
@@ -276,9 +283,9 @@ function renderBuilders(doc, state, now, onSelectBuilder, onControl) {
           el("span", "", `${role} · `),
           icon,
           toolSpan,
-          el("span", "", ` · at ${truncate(where, 44)} · seen ${ago}`),
+          el("span", "", ` · ${place} · seen ${ago}`),
         );
-      else meta.textContent = `${role} · ${tool} · at ${truncate(where, 44)} · seen ${ago}`;
+      else meta.textContent = `${role} · ${tool} · ${place} · seen ${ago}`;
       const parts = [head, meta];
       if (spend) parts.push(el("p", "row-meta row-usage", spend));
       parts.push(el("p", "row-text", truncate(v.activity, 160)));

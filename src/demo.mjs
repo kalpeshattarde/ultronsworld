@@ -8,6 +8,9 @@
 //            $/min passes the high-burn line, then flashes crimson when the third failure flags a loop.
 //   14-19 s  The circuit breaker holds its next tool call until you press Approve or Block.
 //   19-20 s  Everyone leaves and the loop starts again.
+//
+// With neighbour villages, the first helper also flies next door at 3.6 s to read and edit a file
+// there, flies home at 7.6 s to edit one of its own, and finishes at 9.8 s.
 import { DEFAULT_CONFIG } from "./config.mjs";
 
 /** One demo loop, in milliseconds. */
@@ -59,14 +62,22 @@ function sampleFileFor(building, fallbackName) {
   return `${prefix}${fallbackName}`;
 }
 
-/**
- * The timed demo loop for `config`: `steps` are `{ at, ev }` with `at` in ms from the loop start.
- * @returns {{ cycleMs: number, steps: Array<{ at: number, ev: object }> }}
- */
-export function buildDemoScript(config = DEFAULT_CONFIG) {
-  const buildings = (config?.buildings ?? DEFAULT_CONFIG.buildings).filter(
+/** Buildings a demo robot can work in (not the checks, the gate or the square). */
+const workBuildings = (config) =>
+  (config?.buildings ?? DEFAULT_CONFIG.buildings).filter(
     (b) => !["proving_ground", "gatehouse", "town_square"].includes(b.id),
   );
+
+/**
+ * The timed demo loop for `config`: `steps` are `{ at, ev }` with `at` in ms from the loop start.
+ * With a `neighbor` (`{ project, config }`: a neighbour village's key and config), one helper
+ * visits that village part of the way through.
+ * @param {any} [config]
+ * @param {{ neighbor?: { project: string, config?: any } | null }} [opts]
+ * @returns {{ cycleMs: number, steps: Array<{ at: number, ev: object }> }}
+ */
+export function buildDemoScript(config = DEFAULT_CONFIG, { neighbor = null } = {}) {
+  const buildings = workBuildings(config);
   const gates = config?.gates ?? DEFAULT_CONFIG.gates;
   const tasksFile = config?.tasksFile ?? DEFAULT_CONFIG.tasksFile;
   const b0 = buildings[0] ?? config?.buildings?.[0];
@@ -113,7 +124,22 @@ export function buildDemoScript(config = DEFAULT_CONFIG) {
   }
   // 2. Codex finishes, so the conflict is over.
   at(6000, plain("SessionEnd", CODEX, S_CODEX));
-  at(6300, plain("SubagentStop", A1));
+  if (neighbor?.project) {
+    // The first helper flies next door to work on the neighbour's files, then comes home.
+    const there = workBuildings(neighbor.config);
+    const n0 = sampleFileFor(there[0] ?? neighbor.config?.buildings?.[0], "routes.ts");
+    const n1 = sampleFileFor(there[1] ?? there[0], "handler.ts");
+    const away = (event, tool, rel) => ({
+      ...file(event, tool, "(outside repo)", A1),
+      target: { project: neighbor.project, path: rel },
+    });
+    at(3600, away("PreToolUse", "Read", n0));
+    at(5600, away("PreToolUse", "Edit", n1));
+    at(7600, file("PreToolUse", "Edit", f0, A1));
+    at(9800, plain("SubagentStop", A1));
+  } else {
+    at(6300, plain("SubagentStop", A1));
+  }
   at(6600, plain("SubagentStop", A2));
 
   // 3. The retry loop: every failure costs more, until the third one flags the loop.
@@ -135,6 +161,7 @@ export function buildDemoScript(config = DEFAULT_CONFIG) {
 
   // 5. Reset for the next loop.
   at(19_400, plain("SessionEnd"));
+  steps.sort((a, b) => a.at - b.at);
   return { cycleMs: DEMO_CYCLE_MS, steps };
 }
 
@@ -149,8 +176,11 @@ export const DEMO_STEPS = buildDemoSteps(DEFAULT_CONFIG);
  * Play the demo loop into `onEvent` until the returned stop function is called. With no
  * `offsetMs`, the first loop's opening events are sent at once.
  */
-export function startDemo(onEvent, { config = DEFAULT_CONFIG, script, offsetMs = 0 } = {}) {
-  const { steps, cycleMs } = script ?? buildDemoScript(config);
+export function startDemo(
+  onEvent,
+  { config = DEFAULT_CONFIG, script, offsetMs = 0, neighbor = null } = {},
+) {
+  const { steps, cycleMs } = script ?? buildDemoScript(config, { neighbor });
   const timers = new Set();
   let stopped = false;
   const emit = (ev) => {

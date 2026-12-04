@@ -140,10 +140,10 @@ export async function listLiveInstances() {
   return live;
 }
 
-/** Check whether a live `/state` payload hosts all requested project keys. */
-export function stateMatchesKeys(state, keys) {
-  if (!state || !Array.isArray(keys) || keys.length === 0) return false;
+/** Every project key a live `/state` payload hosts. */
+export function hostedKeys(state) {
   const hosted = new Set();
+  if (!state || typeof state !== "object") return hosted;
   if (typeof state.projectKey === "string") hosted.add(state.projectKey);
   if (Array.isArray(state.projectKeys)) {
     for (const k of state.projectKeys) if (typeof k === "string") hosted.add(k);
@@ -151,7 +151,58 @@ export function stateMatchesKeys(state, keys) {
   if (Array.isArray(state.villages)) {
     for (const v of state.villages) if (typeof v?.key === "string") hosted.add(v.key);
   }
+  return hosted;
+}
+
+/** Check whether a live `/state` payload hosts all requested project keys. */
+export function stateMatchesKeys(state, keys) {
+  if (!state || !Array.isArray(keys) || keys.length === 0) return false;
+  const hosted = hostedKeys(state);
   return keys.every((k) => hosted.has(k));
+}
+
+/** Project keys the registry lists for the server on `port` (no network call). */
+export async function registeredKeys(port) {
+  const entry = (await readRegistry()).find((item) => item && item.port === port);
+  return Array.isArray(entry?.projects)
+    ? entry.projects.map((p) => p?.key).filter((k) => typeof k === "string" && k)
+    : [];
+}
+
+/**
+ * The neighbour village a file belongs to, for cross-village visits. Walks up from the file to the
+ * nearest project root the server shows: reaching the home project (`ownKey`) first means the file
+ * is at home, reaching a neighbour's root means it is that village's file. Roots are compared by
+ * their hashed keys, so no folder names are stored or sent: only the neighbour's key and the
+ * file's path inside its root leave this function.
+ * @param {unknown} file absolute, or relative to `base`
+ * @param {{ base?: string, ownKey?: string, neighbors?: Iterable<string> }} [opts]
+ * @returns {{ project: string, path: string } | null}
+ */
+export function neighborTarget(file, { base = process.cwd(), ownKey = "", neighbors = [] } = {}) {
+  if (typeof file !== "string" || !file) return null;
+  const keys = new Set([...neighbors].filter((k) => typeof k === "string" && k && k !== ownKey));
+  if (keys.size === 0) return null;
+  let abs;
+  try {
+    abs = path.resolve(base, file);
+  } catch {
+    return null;
+  }
+  let dir = path.dirname(abs);
+  for (let depth = 0; depth < 64; depth += 1) {
+    const key = projectKey(dir);
+    if (key === ownKey) return null;
+    if (keys.has(key)) {
+      const rel = path.relative(dir, abs).split(path.sep).join("/");
+      if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return null;
+      return { project: key, path: rel.slice(0, 200) };
+    }
+    const up = path.dirname(dir);
+    if (up === dir) return null;
+    dir = up;
+  }
+  return null;
 }
 
 /** Check whether `state` serves the exact set of `projectRoots`. */
@@ -175,6 +226,8 @@ export async function findInstanceForProject(projectRoot) {
         port: entry.port,
         multi: Array.isArray(entry.state.villages) && entry.state.villages.length > 1,
         projectName: entry.state.projectName,
+        // Every project the server shows: files in the others are neighbour-village visits.
+        keys: [...hostedKeys(entry.state)],
       };
     }
   }

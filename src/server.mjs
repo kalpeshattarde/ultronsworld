@@ -39,9 +39,13 @@ import {
   applyRepoScan,
   createVillage,
   gateDecision,
+  noteVisit,
   pendingCall,
   prune,
   publicState,
+  sessionOf,
+  villagerIdFor,
+  visitFor,
 } from "./event-model.mjs";
 import { HOOK_EVENTS } from "./hook.mjs";
 import {
@@ -126,6 +130,27 @@ const clean = (v, max, re) =>
   typeof v === "string" && v.length > 0 ? v.replace(re, "").slice(0, max) : undefined;
 
 /**
+ * A file in a neighbour village (`{ project, path }`): that village's key, and a path inside its
+ * root (no absolute paths, no `..`).
+ */
+function sanitizeTarget(t) {
+  if (!t || typeof t !== "object" || Array.isArray(t)) return null;
+  const project = clean(t.project, 80, /[^A-Za-z0-9_.:-]/g);
+  if (!project) return null;
+  /** @type {{ project: string, path?: string }} */
+  const out = { project };
+  if (typeof t.path === "string" && t.path && t.path !== "(outside repo)") {
+    const p = t.path
+      .replace(/[\u0000-\u001f]/g, "")
+      .replace(/\\/g, "/")
+      .slice(0, 200);
+    if (p && !p.startsWith("/") && !/^[A-Za-z]:/.test(p) && !p.split("/").includes(".."))
+      out.path = p;
+  }
+  return out;
+}
+
+/**
  * Validate a posted hook or agent event and strip all unknown fields.
  * Optional `owner`, `usage` (numbers only), `control` (guarded hooks) and `alert` (usage proxy) are
  * checked against the contract; a malformed `usage` or `alert` rejects the whole event.
@@ -155,6 +180,8 @@ export function validateEvent(body, gates = DEFAULT_GATES) {
   if (tool) ev.tool = tool;
   if (typeof body.path === "string" && body.path)
     ev.path = body.path.replace(/[\u0000-\u001f]/g, "").slice(0, 200);
+  const target = sanitizeTarget(body.target);
+  if (target) ev.target = target;
   const allowedCats = new Set([...(gates ?? []).map((g) => g.id), ...BUILTIN_CATEGORIES]);
   const b = body.bash;
   if (b && typeof b === "object" && allowedCats.has(b.category)) {
@@ -352,14 +379,62 @@ export function createVillageServer({
   const noteEvent = (entry, ev) => {
     if (typeof ev.agentType === "string") noteSeen(entry, ev.agentType);
   };
-  const ingest = (ev) => {
-    const entry = findVillage(ev?.project);
-    const valid = validateEvent(ev, entry.config.gates);
-    if (valid) {
-      noteEvent(entry, valid);
-      entry.state = applyEvent(entry.state, valid, now(), entry.config);
-      syncState();
+  /** Does `session` have a robot still at work in village `entry`? */
+  const hasLiveSession = (entry, session) =>
+    entry.state.villagers.some((v) => v.status !== "done" && sessionOf(v.id) === session);
+
+  /**
+   * Apply a validated event to the robot's home village. With a `target` in a neighbour village the
+   * robot visits: it flies over to the building that owns the file, and that village lights the
+   * building and logs the visitor.
+   */
+  function applyToVillage(home, ev) {
+    const t = ev.target;
+    const dest = t
+      ? villages.find((v) => v !== home && (v.key === t.project || v.id === t.project))
+      : null;
+    const { target: _target, ...rest } = ev;
+    if (!dest) {
+      home.state = applyEvent(home.state, rest, now(), home.config);
+      return;
     }
+    const visit = visitFor(home.state, dest, ev);
+    home.state = applyEvent(home.state, { ...rest, visit }, now(), home.config);
+    const who = home.state.villagers.find((x) => x.id === villagerIdFor(ev))?.name;
+    dest.state = noteVisit(dest.state, { ...rest, visit }, now(), {
+      who,
+      from: home.name,
+      config: dest.config,
+    });
+  }
+
+  /**
+   * Validate a posted event and apply it to its village. A session already at work in one village
+   * that reports from another (the same session, or one of its subagents) is a visit by the same
+   * robot: it flies over instead of a second one appearing there.
+   * @returns {{ entry: any, ev: Record<string, any> } | null}
+   */
+  function route(body) {
+    let entry = findVillage(body?.project);
+    const ev = validateEvent(body, entry.config.gates);
+    if (!ev) return null;
+    if (!ev.target && villages.length > 1 && !hasLiveSession(entry, ev.session)) {
+      const home = villages.find((v) => v !== entry && hasLiveSession(v, ev.session));
+      if (home) {
+        const where = { project: entry.key };
+        if (typeof ev.path === "string" && ev.path !== "(outside repo)") where.path = ev.path;
+        ev.target = where;
+        entry = home;
+      }
+    }
+    noteEvent(entry, ev);
+    applyToVillage(entry, ev);
+    syncState();
+    return { entry, ev };
+  }
+
+  const ingest = (ev) => {
+    route(ev);
   };
   function remember(entry, msg) {
     entry.messages.push(msg);
@@ -490,12 +565,9 @@ export function createVillageServer({
   function handleEvents(req, res) {
     if (req.method !== "POST") return send(res, 405, "", { allow: "POST" });
     return readJson(req, res, (parsed) => {
-      const entry = findVillage(parsed?.project);
-      const ev = validateEvent(parsed, entry.config.gates);
-      if (!ev) return send(res, 400);
-      noteEvent(entry, ev);
-      entry.state = applyEvent(entry.state, ev, now(), entry.config);
-      syncState();
+      const routed = route(parsed);
+      if (!routed) return send(res, 400);
+      const { entry, ev } = routed;
       // A guarded PreToolUse hook waits for this answer: hold (then poll /control/decision) or allow.
       if (ev.event === "PreToolUse" && ev.control?.gatePending) {
         const waiting = pendingCall(entry.state, ev.session, ev.control.callId);
@@ -883,17 +955,23 @@ export function createVillageServer({
           if (demo) {
             const demoStoppers = [];
             villages.forEach((entry, idx) => {
+              // With neighbours, one of each village's helpers flies next door for a while.
+              const next = villages.length > 1 ? villages[(idx + 1) % villages.length] : null;
               const stopVillage = startDemo(
                 (ev) => {
                   const valid = validateEvent(ev, entry.config.gates);
                   if (valid) {
                     noteEvent(entry, valid);
-                    entry.state = applyEvent(entry.state, valid, now(), entry.config);
+                    applyToVillage(entry, valid);
                     syncState();
                   }
                 },
                 // Neighbour villages play the same loop a few seconds apart.
-                { config: entry.config, offsetMs: idx * 3500 },
+                {
+                  config: entry.config,
+                  offsetMs: idx * 3500,
+                  ...(next ? { neighbor: { project: next.key, config: next.config } } : {}),
+                },
               );
               demoStoppers.push(stopVillage);
               let n = idx * 2;

@@ -38,6 +38,8 @@ export const PENDING_TTL_MS = 60 * 60_000;
 export const MAX_PENDING = 8;
 /** Burn rate (USD per minute) at which a robot's heat ring turns amber. */
 export const HIGH_BURN_USD_PER_MIN = 0.5;
+/** A robot visiting a neighbour village flies home after this long without working there. */
+export const VISIT_TTL_MS = 45_000;
 const MAX_BURN_SAMPLES = 120;
 const MAX_WRITE_PATHS = 64;
 const MAX_LOOP_SIGNATURES = 24;
@@ -45,6 +47,8 @@ const MAX_ALERTS = 12;
 
 const FILE_TOOLS = new Set(["Read", "Edit", "Write", "MultiEdit", "NotebookEdit"]);
 const WRITE_SET = new Set(WRITE_TOOLS);
+/** Bash categories that are not a configured check (gate). */
+const BUILTIN_BASH = new Set(["git_commit", "git_push", "git_other", "npm_other", "other"]);
 const TEST_FILE_RE =
   /\.(test|spec)\.[cm]?[jt]sx?$|_test\.(py|go|rs)$|(^|\/)(test|tests|__tests__)\//i;
 
@@ -306,6 +310,158 @@ function villagerFor(state, ev, nowIso) {
 
 const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 
+// ------------------------------------------------------------------ cross-village visits
+
+/**
+ * Where in neighbour village `dest` an event sends a robot: the building that owns the file, the
+ * Proving Ground for one of its checks, the Gatehouse for a commit; otherwise where the robot
+ * already is over there, or that village's square.
+ * @param {any} homeState the robot's own village
+ * @param {{ id: string, name?: string, state?: any, config?: any }} dest
+ * @param {any} ev a validated event (its `target.path` is relative to `dest`'s root)
+ * @returns {{ village: string, name: string, at: string, building: string, path?: string }}
+ */
+export function visitFor(homeState, dest, ev) {
+  const buildings = dest?.config?.buildings ?? DEFAULT_CONFIG.buildings;
+  const placed = Array.isArray(dest?.state?.buildings) ? dest.state.buildings : buildings;
+  const has = (id) => placed.some((b) => b.id === id);
+  const tool = typeof ev?.tool === "string" ? ev.tool : "";
+  const file = typeof ev?.target?.path === "string" ? ev.target.path : "";
+  const cat = ev?.bash?.category;
+  let at = null;
+  if (FILE_TOOLS.has(tool) && file) at = classifyPath(file, buildings);
+  else if (tool === "Bash" && cat && own(dest?.state?.gates, cat) && has("proving_ground"))
+    at = "proving_ground";
+  else if (tool === "Bash" && (cat === "git_commit" || cat === "git_push") && has("gatehouse"))
+    at = "gatehouse";
+  if (!at || !has(at)) {
+    const id = villagerIdFor(ev);
+    const cur = homeState?.villagers?.find((x) => x.id === id)?.visit;
+    at =
+      cur?.village === dest?.id && has(cur.at)
+        ? cur.at
+        : (placed.find((b) => b.id === "town_square")?.id ?? placed[0]?.id ?? "town_square");
+  }
+  const name = capName(dest?.name || dest?.id || "a neighbour village");
+  return {
+    village: String(dest?.id ?? ""),
+    name,
+    at,
+    building: capName(placed.find((b) => b.id === at)?.name ?? at),
+    ...(file ? { path: file } : {}),
+  };
+}
+
+const visitOf = (ev) =>
+  ev?.visit &&
+  typeof ev.visit === "object" &&
+  typeof ev.visit.village === "string" &&
+  ev.visit.village
+    ? ev.visit
+    : null;
+
+/** Send `v` to (or keep it at) neighbour village `visit`. True when it has just flown over. */
+function beginVisit(v, visit, nowIso) {
+  const cur = v.visit;
+  const same = Boolean(cur) && cur.village === visit.village;
+  v.visit = {
+    village: visit.village,
+    name: capName(visit.name ?? visit.village),
+    at: String(visit.at ?? ""),
+    building: capName(visit.building ?? visit.at ?? ""),
+    since: same ? cur.since : nowIso,
+    lastAt: nowIso,
+  };
+  return !same;
+}
+
+/** Bring `v` home from a visit, if it is on one. */
+function endVisit(state, v, nowIso) {
+  if (!v?.visit) return;
+  const name = v.visit.name;
+  delete v.visit;
+  addLog(state, nowIso, v.name, `${v.name} flew back from ${name}`);
+}
+
+/** A tool call while visiting: the robot works on the neighbour's building, not one at home. */
+function onVisitTool(state, v, ev, visit, flew, nowIso, names) {
+  const tool = typeof ev.tool === "string" ? ev.tool : "";
+  const where = visit.name;
+  if (FILE_TOOLS.has(tool)) {
+    const file = visit.path ? baseName(visit.path) : "a file";
+    const verb = tool === "Read" ? "read" : "edit";
+    v.activity = `${tool === "Read" ? "Reading" : "Editing"} ${file} in ${where}`;
+    addLog(
+      state,
+      nowIso,
+      v.name,
+      flew ? `${v.name} flew to ${where} to ${verb} ${file}` : `${v.name} is ${lower(v.activity)}`,
+    );
+    return;
+  }
+  const cat = ev.bash?.category;
+  if (tool === "Bash") {
+    if (cat === "git_commit" || cat === "git_push") {
+      v.activity = `${cat === "git_commit" ? "Committing" : "Pushing"} changes in ${where}`;
+    } else if (cat && !BUILTIN_BASH.has(cat)) {
+      v.activity = `Running ${lower(names.get(cat) ?? cat)} in ${where}`;
+    } else {
+      v.activity = `Running a command in ${where}`;
+    }
+  } else if (tool === "Grep" || tool === "Glob") {
+    v.activity = `Searching ${where}`;
+  } else {
+    v.activity = `Working in ${where}`;
+  }
+  addLog(
+    state,
+    nowIso,
+    v.name,
+    flew ? `${v.name} flew to ${where}` : `${v.name} is ${lower(v.activity)}`,
+  );
+}
+
+/**
+ * The neighbour village's side of a visit: the building a visitor works on lights up, its log says
+ * who came over and what they are doing, and the checks they run there update its Proving Ground.
+ * @param {any} prev the visited village's state
+ * @param {any} ev the event, with the `visit` that `visitFor` made
+ * @param {string} nowIso
+ * @param {{ who?: string, from?: string, config?: any }} [opts] the visitor's name and home village
+ */
+export function noteVisit(prev, ev, nowIso, { who = "A visitor", from = "", config } = {}) {
+  const state = structuredClone(prev);
+  state.updatedAt = nowIso;
+  const visit = visitOf(ev);
+  if (!visit) return state;
+  const guest = capName(who);
+  const label = from ? `${guest} from ${from}` : guest;
+  const kind = ev.event;
+  const tool = typeof ev.tool === "string" ? ev.tool : "";
+  const cat = ev.bash?.category;
+  if (tool === "Bash" && cat && own(state.gates, cat)) {
+    const gateLabel = gateNameMap(config, state).get(cat) ?? cat;
+    if (kind === "PreToolUse") {
+      state.gates[cat] = { status: "running", at: nowIso };
+      addLog(state, nowIso, guest, `${label} is running ${lower(gateLabel)}`);
+    } else if (kind === "PostToolUse" || kind === "PostToolUseFailure") {
+      const ok = kind === "PostToolUse";
+      state.gates[cat] = { status: ok ? "pass" : "fail", at: nowIso };
+      addLog(state, nowIso, guest, `${gateLabel} ${ok ? "passed" : "failed"} (run by ${label})`);
+    }
+    if (state.buildings.some((b) => b.id === "proving_ground"))
+      touchBuilding(state, "proving_ground", nowIso);
+    return state;
+  }
+  if (kind !== "PreToolUse") return state;
+  touchBuilding(state, visit.at, nowIso);
+  if (FILE_TOOLS.has(tool)) {
+    const file = visit.path ? baseName(visit.path) : "a file";
+    addLog(state, nowIso, guest, `${label} is ${tool === "Read" ? "reading" : "editing"} ${file}`);
+  }
+  return state;
+}
+
 // ------------------------------------------------------------------ guardrail bookkeeping
 
 function sessionRec(state, session, nowIso) {
@@ -366,6 +522,14 @@ function loopRec(state, id) {
 /** What counts as "the same call again": a file tool on one real path, or one Bash gate. */
 function loopSignature(state, ev) {
   const tool = typeof ev.tool === "string" ? ev.tool : "";
+  const visit = visitOf(ev);
+  if (visit) {
+    // Work in a neighbour village: the same file there, or the same check there.
+    if (FILE_TOOLS.has(tool)) return visit.path ? `${tool}|${visit.village}/${visit.path}` : null;
+    const cat = ev.bash?.category;
+    const check = tool === "Bash" && cat && !BUILTIN_BASH.has(cat);
+    return check ? `Bash|${visit.village}/${cat}` : null;
+  }
   if (FILE_TOOLS.has(tool)) {
     const p = typeof ev.path === "string" ? ev.path : "";
     return p && p !== "(outside repo)" ? `${tool}|${p}` : null;
@@ -431,7 +595,10 @@ function trackLoop(state, v, ev, nowIso, names) {
   }
   if (hits.length >= LOOP_REPEAT_COUNT) {
     const secs = Math.max(1, Math.round((nowMs - hits[0]) / 1000));
-    const target = isGate ? (names.get(cat) ?? cat) : `${ev.tool} ${baseName(ev.path)}`;
+    const visitPath = visitOf(ev)?.path;
+    const target = isGate
+      ? (names.get(cat) ?? cat)
+      : `${ev.tool} ${baseName(visitPath ?? ev.path)}`;
     raiseAlert(
       state,
       v,
@@ -621,12 +788,9 @@ function holdIfNeeded(state, v, ev, nowIso) {
   const decision = gateDecision(state, session);
   if (!decision.hold) return;
   const rec = sessionRec(state, session, nowIso);
-  const what =
-    typeof ev.path === "string" && ev.path
-      ? baseName(ev.path)
-      : ev.bash?.category
-        ? String(ev.bash.category)
-        : "";
+  // A call held while working next door names the neighbour's file, not "(outside repo)".
+  const file = visitOf(ev)?.path ?? (typeof ev.path === "string" ? ev.path : "");
+  const what = file ? baseName(file) : ev.bash?.category ? String(ev.bash.category) : "";
   const waitMs = Math.min(ev.control.waitMs ?? PENDING_TTL_MS, PENDING_TTL_MS);
   rec.pending = [
     ...rec.pending.filter((p) => p.callId !== callId),
@@ -705,6 +869,19 @@ export function applyEvent(prev, ev, nowIso, config = DEFAULT_CONFIG) {
   ensureGuardState(state);
   const kind = ev.event;
   const names = gateNameMap(config, state);
+  // Set by the server when the robot works in a neighbour village (see `visitFor`).
+  const visit = visitOf(ev);
+
+  if (kind === "SessionEnd" && visit) {
+    // A linked session that ended over in the neighbour village: its robots fly home, and the
+    // session here carries on.
+    const session = ev.session || "x";
+    for (const v of state.villagers) {
+      if (sessionOf(v.id) === session && v.visit?.village === visit.village)
+        endVisit(state, v, nowIso);
+    }
+    return state;
+  }
 
   if (kind === "SessionEnd") {
     const session = ev.session || "x";
@@ -753,10 +930,16 @@ export function applyEvent(prev, ev, nowIso, config = DEFAULT_CONFIG) {
     v.owner = { id: String(ev.owner.id), name: String(ev.owner.name ?? ev.owner.id) };
   }
   sessionRec(state, ev.session || "x", nowIso);
+  const flew =
+    visit && kind !== "Stop" && kind !== "SubagentStop" ? beginVisit(v, visit, nowIso) : false;
 
   switch (kind) {
     case "SessionStart":
       v.status = "working";
+      if (visit) {
+        v.activity = `Working in ${visit.name}`;
+        break;
+      }
       v.activity = "Getting started";
       addLog(state, nowIso, v.name, `${v.name} arrived in the village`);
       if (!isSub) addLink(state, nowIso, FOUNDER_ID, v.id, "handoff", "Joined the team");
@@ -769,6 +952,7 @@ export function applyEvent(prev, ev, nowIso, config = DEFAULT_CONFIG) {
       addLink(state, nowIso, managerOf(state, v), v.id, "handoff", `Assigned: ${v.name}`);
       break;
     case "SubagentStop":
+      endVisit(state, v, nowIso);
       v.status = "done";
       v.activity = "Finished";
       addLog(state, nowIso, v.name, `${v.name} finished`);
@@ -783,6 +967,8 @@ export function applyEvent(prev, ev, nowIso, config = DEFAULT_CONFIG) {
       break;
     case "Stop":
       if (!isSub) {
+        // Its turn is over: a robot working in a neighbour village flies home to wait for you.
+        endVisit(state, v, nowIso);
         v.status = "waiting";
         v.activity = "Waiting for you";
         addLink(state, nowIso, v.id, FOUNDER_ID, "question", "Waiting for your input");
@@ -792,12 +978,14 @@ export function applyEvent(prev, ev, nowIso, config = DEFAULT_CONFIG) {
       v.activity = "Tidying up notes";
       break;
     case "PreToolUse":
-      onPreTool(state, v, ev, nowIso, config, names);
+      if (visit) onVisitTool(state, v, ev, visit, flew, nowIso, names);
+      else onPreTool(state, v, ev, nowIso, config, names);
       break;
     case "PostToolUse":
     case "PostToolUseFailure": {
       const cat = ev.bash?.category;
-      if (ev.tool === "Bash" && cat && Object.hasOwn(state.gates, cat)) {
+      // A check run in a neighbour village is that village's result, not this one's.
+      if (!visit && ev.tool === "Bash" && cat && Object.hasOwn(state.gates, cat)) {
         const ok = kind === "PostToolUse";
         state.gates[cat] = { status: ok ? "pass" : "fail", at: nowIso };
         const gateLabel = names.get(cat) ?? cat;
@@ -815,8 +1003,11 @@ export function applyEvent(prev, ev, nowIso, config = DEFAULT_CONFIG) {
       break;
   }
 
+  if (flew && kind !== "PreToolUse")
+    addLog(state, nowIso, v.name, `${v.name} flew to ${visit.name}`);
+
   trackLoop(state, v, ev, nowIso, names);
-  if (kind === "PreToolUse") trackConflict(state, v, ev, nowIso);
+  if (kind === "PreToolUse" && !visit) trackConflict(state, v, ev, nowIso);
   if (ev.usage || ev.alert) applyUsage(state, v, ev, nowIso);
   if (kind === "PreToolUse") holdIfNeeded(state, v, ev, nowIso);
   refreshBurn(state, Date.parse(nowIso) || 0);
@@ -828,6 +1019,8 @@ function onPreTool(state, v, ev, nowIso, config, names) {
   const tool = typeof ev.tool === "string" ? ev.tool : "";
   const buildings = config?.buildings ?? DEFAULT_CONFIG.buildings;
   if (FILE_TOOLS.has(tool)) {
+    // Back to work on its own village's files: a visiting robot flies home first.
+    endVisit(state, v, nowIso);
     const rel = typeof ev.path === "string" ? ev.path : "";
     const outside = rel === "(outside repo)" || !rel;
     const at = outside ? fallbackBuildingId(state) : classifyPath(rel, buildings);
@@ -850,6 +1043,7 @@ function onPreTool(state, v, ev, nowIso, config, names) {
   if (tool === "Bash") {
     const cat = ev.bash?.category ?? "other";
     if (Object.hasOwn(state.gates, cat)) {
+      endVisit(state, v, nowIso);
       const gateLabel = names.get(cat) ?? cat;
       v.at = state.buildings.some((b) => b.id === "proving_ground")
         ? "proving_ground"
@@ -858,6 +1052,7 @@ function onPreTool(state, v, ev, nowIso, config, names) {
       state.gates[cat] = { status: "running", at: nowIso };
       touchBuilding(state, v.at, nowIso);
     } else if (cat === "git_commit" || cat === "git_push") {
+      endVisit(state, v, nowIso);
       v.at = state.buildings.some((b) => b.id === "gatehouse")
         ? "gatehouse"
         : fallbackBuildingId(state);
@@ -1000,6 +1195,8 @@ export function prune(prev, nowIso) {
       now - Date.parse(v.lastSeenAt) > STALE_IDLE_MS
     )
       v.status = "idle";
+    // No work over in the neighbour village for a while: the visitor flies home.
+    if (v.visit && !(now - Date.parse(v.visit.lastAt) <= VISIT_TTL_MS)) endVisit(state, v, nowIso);
   }
   if (Array.isArray(state.links)) {
     state.links = state.links.filter((l) => now - Date.parse(l.at) <= LINK_TTL_MS);

@@ -14,7 +14,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { compileCommandPattern, DEFAULT_GATES, loadConfigSafe } from "./config.mjs";
 import { GUARD_TIMEOUT, USAGE_LIMITS } from "./contract.mjs";
-import { findFreePort, findInstanceForProject, probeServer, projectKey } from "./instances.mjs";
+import {
+  findFreePort,
+  findInstanceForProject,
+  neighborTarget,
+  probeServer,
+  projectKey,
+  registeredKeys,
+} from "./instances.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CLI_PATH = path.resolve(HERE, "..", "bin", "avw.mjs");
@@ -133,13 +140,16 @@ function relPath(p, repoRoot) {
 }
 
 /**
- * Keep only harmless facts from a hook payload.
+ * Keep only harmless facts from a hook payload. A file inside a neighbour village the same server
+ * shows (`neighbors`: their project keys) also gets a `target`: that village's key and the path
+ * inside its root, so the robot flies over to work there. Never an absolute path.
  * @param {any} input parsed hook JSON
  * @param {string} repoRoot
  * @param {Array<{ id: string, commandPatterns: string[] }>} [gates]
+ * @param {{ neighbors?: Iterable<string> }} [opts]
  * @returns {null | Record<string, any>}
  */
-export function sanitizeHookInput(input, repoRoot, gates = DEFAULT_GATES) {
+export function sanitizeHookInput(input, repoRoot, gates = DEFAULT_GATES, { neighbors = [] } = {}) {
   if (!input || typeof input !== "object") return null;
   const event = input.hook_event_name;
   if (!HOOK_EVENTS.includes(event)) return null;
@@ -176,7 +186,14 @@ export function sanitizeHookInput(input, repoRoot, gates = DEFAULT_GATES) {
     out.tool = tool;
     const ti = input.tool_input && typeof input.tool_input === "object" ? input.tool_input : {};
     if (FILE_TOOLS.has(tool)) {
-      out.path = relPath(ti.file_path ?? ti.notebook_path, repoRoot);
+      const file = ti.file_path ?? ti.notebook_path;
+      out.path = relPath(file, repoRoot);
+      const target = neighborTarget(file, {
+        base: repoRoot,
+        ownKey: projectKey(repoRoot),
+        neighbors,
+      });
+      if (target) out.target = target;
     } else if (tool === "Bash") {
       const cmd = typeof ti.command === "string" ? ti.command : "";
       out.bash = { program: programOf(cmd), category: classifyBash(cmd, gates) };
@@ -620,7 +637,11 @@ async function main() {
     const explicitPort = Number(process.env.AVW_PORT) || Number(process.env.RF_VILLAGE_PORT);
     const discovered = explicitPort ? null : await findInstanceForProject(root);
     let port = explicitPort || discovered?.port || cfg.port || 4319;
-    const ev = sanitizeHookInput(input, root, cfg.gates);
+    // Projects the same server shows next to this one: a file in one of them is a visit there.
+    const neighbors = FILE_TOOLS.has(input?.tool_name)
+      ? (discovered?.keys ?? (await registeredKeys(port)))
+      : [];
+    const ev = sanitizeHookInput(input, root, cfg.gates, { neighbors });
     if (!ev) process.exit(0);
     ev.project = projectKey(root);
     if (process.env.AVW_PROVIDER && !ev.provider) {

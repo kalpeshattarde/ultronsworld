@@ -15,8 +15,10 @@ import {
   findInstanceForProjects,
   isPortFree,
   listLiveInstances,
+  neighborTarget,
   probeServer,
   projectKey,
+  registeredKeys,
   stateMatchesExactProjects,
 } from "../src/instances.mjs";
 import {
@@ -52,7 +54,7 @@ Usage:
   avw list
   avw hooks  install|remove [--project <path>] [--autostart] [--guard [--guard-timeout <sec>]] [--read-usage]
   avw proxy  [--port 4320] [--budget <usd>] [--daily-budget <usd>] [--max-rpm <n>] [--project <path>]
-  avw emit   --project <path> --provider <name> --event <PreToolUse|...> [--tool <tool>] [--path <rel>]
+  avw emit   --project <path> --provider <name> --event <PreToolUse|...> [--tool <tool>] [--path <file>] [--session <id>]
   avw msg    send|inbox|thread [--project <path>] ...
   avw prompt [--project <path> ...] [--projects <p1,p2>] [--separate] [--global]
   avw activate <license-key>    avw deactivate [--local]    avw status [--check]
@@ -73,6 +75,7 @@ Examples:
   avw hooks install --project ../my-app --guard --read-usage
   avw proxy --project ../my-app --budget 5 --daily-budget 25 --max-rpm 60
   avw emit --project ../my-app --provider chatgpt --event PreToolUse --tool Edit --path src/app.ts
+  avw emit --project ../web --provider chatgpt --event PreToolUse --tool Edit --path ../api/src/auth.ts
   avw prompt --project ../api --project ../web
 
 Options:
@@ -91,6 +94,10 @@ Options:
   --global            With prompt, use the installed "avw" command instead of this file's path
                       (--npx is an older name for the same thing)
   --open              With serve, open the village in your browser once it is up
+  --path <file>       With emit, the file being worked on. A file in a neighbour village that the
+                      same server shows makes the robot fly over to work there
+  --session <id>      With emit, the session (default: one per provider and project). The same
+                      session reporting from a neighbour village flies its robot over there
 
 Run "avw proxy --help" for the usage proxy options.
 `;
@@ -534,28 +541,49 @@ async function cmdEmit(argv) {
   const portSpec = parsePortOverride(argv);
   const config = await loadConfigOrThrow(projectRoot, { port: portSpec.port });
   let port = portSpec.port;
+  let found = null;
   if (!port) {
-    const found = await findInstanceForProject(projectRoot);
+    found = await findInstanceForProject(projectRoot);
     port = found?.port ?? config.port;
   }
+  const key = projectKey(projectRoot);
   const provider = readFlag(argv, "provider") ?? "custom";
   const event = readFlag(argv, "event") ?? "PreToolUse";
-  const session = readFlag(argv, "session") ?? `${provider}0001`;
+  // Without --session, each project gets its own session per provider: agents in two villages
+  // never look like one session working in both (which would fly one robot between them).
+  const session =
+    readFlag(argv, "session") ??
+    `${provider.replace(/[^A-Za-z0-9]/g, "").slice(0, 6)}${key.slice(0, 6)}`;
   const tool = readFlag(argv, "tool");
-  const relPath = readFlag(argv, "path");
+  const file = readFlag(argv, "path");
   const name = readFlag(argv, "name");
   const agentType = readFlag(argv, "agent-type");
+
+  // Only a path inside the project is sent. A file in a neighbour village the same server shows
+  // is sent as that village's key and the path inside its root, so the robot flies over there.
+  let where = {};
+  if (file) {
+    const abs = path.resolve(projectRoot, file);
+    const rel = path.relative(projectRoot, abs);
+    const inside = Boolean(rel) && !rel.startsWith("..") && !path.isAbsolute(rel);
+    const neighbors = found?.keys ?? (await registeredKeys(port));
+    const target = neighborTarget(abs, { ownKey: key, neighbors });
+    where = {
+      path: inside ? rel.split(path.sep).join("/") : "(outside repo)",
+      ...(target ? { target } : {}),
+    };
+  }
 
   const payload = {
     v: 1,
     event,
-    project: projectKey(projectRoot),
+    project: key,
     session: session.replace(/[^A-Za-z0-9]/g, "").slice(0, 12) || "agent0001",
     provider,
     ...(name ? { name } : {}),
     ...(agentType ? { agentType } : {}),
     ...(tool ? { tool } : {}),
-    ...(relPath ? { path: relPath } : {}),
+    ...where,
   };
   const res = await fetch(`http://127.0.0.1:${port}/events`, {
     method: "POST",

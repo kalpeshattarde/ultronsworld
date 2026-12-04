@@ -1601,8 +1601,41 @@ function drawConflictBeams(ctx, p, villages, chests, now, reduced) {
   ctx.restore();
 }
 
+/** Foot-thruster flames under a robot flying between villages (2D map). */
+function drawJetFlames(ctx, p, x, feetY, now, reduced) {
+  const flick = reduced ? 1 : 0.8 + 0.2 * Math.sin(now / 37);
+  ctx.save();
+  for (const side of [-1, 1]) {
+    const fx = x + side * 2.7;
+    const len = 9 * flick;
+    ctx.globalAlpha = 0.35;
+    poly(
+      ctx,
+      [
+        [fx - 2.2, feetY],
+        [fx + 2.2, feetY],
+        [fx, feetY + len * 1.5],
+      ],
+      p.warn,
+    );
+    ctx.globalAlpha = 0.9;
+    poly(
+      ctx,
+      [
+        [fx - 1.2, feetY],
+        [fx + 1.2, feetY],
+        [fx, feetY + len],
+      ],
+      p.glow,
+    );
+  }
+  ctx.restore();
+}
+
 function drawUltronRobot(ctx, P, p, v, now, reduced) {
   const [gx, gy] = P.pt(v.col, v.row, 0);
+  // Flying to or from a neighbour village: the robot rides up off its shadow.
+  const lift = !reduced && Number(v.lift) > 0.5 ? Number(v.lift) : 0;
   const walking = v.walking && !reduced;
   const workingAnim = v.status === "working" && !walking && !reduced;
   const bob = walking
@@ -1618,9 +1651,10 @@ function drawUltronRobot(ctx, P, p, v, now, reduced) {
 
   // Cast shadow & active energy halo ring on ground
   ctx.save();
-  ctx.globalAlpha = v.alpha * 0.24;
+  const shrink = lift ? Math.max(0.45, 1 - lift / 120) : 1;
+  ctx.globalAlpha = v.alpha * 0.24 * shrink;
   ctx.beginPath();
-  ctx.ellipse(gx + 2, gy + 1.5, 7.5, 3, 0, 0, Math.PI * 2);
+  ctx.ellipse(gx + 2, gy + 1.5, 7.5 * shrink, 3 * shrink, 0, 0, Math.PI * 2);
   ctx.fillStyle = p.dark;
   ctx.fill();
   if (v.status === "working") {
@@ -1645,6 +1679,10 @@ function drawUltronRobot(ctx, P, p, v, now, reduced) {
 
   ctx.save();
   ctx.globalAlpha = v.alpha;
+  if (lift) {
+    drawJetFlames(ctx, p, x, gy - lift, now, reduced);
+    ctx.translate(0, -lift);
+  }
 
   // Articulated legs (thigh + knee rivet + armored shin + sabaton boot)
   for (const side of [-1, 1]) {
@@ -1992,7 +2030,8 @@ export function drawScene(ctx, frame) {
     for (const bot of v.villagers ?? []) {
       const pos = P.pt(bot.col, bot.row, 0);
       items.push({ depth: pos[1], key: `${v.id}:v:${bot.id}`, kind: "v", bot, P });
-      if (bot._botKey) chests.set(bot._botKey, [pos[0], pos[1] - CHEST_Y]);
+      const lift = reduced ? 0 : Number(bot.lift) || 0;
+      if (bot._botKey) chests.set(bot._botKey, [pos[0], pos[1] - CHEST_Y - lift]);
     }
   });
 

@@ -199,6 +199,75 @@ export function villagerTargets(state, tiles = TILES) {
   return out.sort((a, b) => compareIds(a.id, b.id));
 }
 
+/**
+ * Fan offset for robots visiting from another village: the quarter next to the one the village's
+ * own robots fan out into, so visitors stand beside them rather than on top of them.
+ */
+export function visitorOffset(index, count) {
+  const own = fanOffset(index, count);
+  return { dc: -own.dr, dr: own.dc };
+}
+
+/**
+ * Where robots visiting a neighbour village stand: beside the building they are working on over
+ * there, given in their home village's grid frame (all islands share one grid, so the neighbour's
+ * cells are an offset away). Keyed `"<home village id>:<villager id>"`.
+ * @param {Array<{ id: string, villagers?: any[] }>} villages
+ * @param {Map<string, Record<string, {col:number,row:number}>>} tilesById each village's tiles
+ * @param {Array<{ originCol: number, originRow: number }>} islands index-aligned with `villages`
+ * @returns {Map<string, { col: number, row: number, space: string, at: string, village: string }>}
+ */
+export function visitorTargets(villages, tilesById, islands) {
+  const list = Array.isArray(villages) ? villages : [];
+  const index = new Map(list.map((v, i) => [v?.id, i]));
+  const groups = new Map();
+  for (const v of list) {
+    for (const bot of v?.villagers ?? []) {
+      const to = bot?.visit?.village;
+      if (typeof to !== "string" || to === v.id || !index.has(to)) continue;
+      const tiles = tilesById?.get(to) ?? TILES;
+      const at = resolveBuildingId(bot.visit.at, tiles);
+      if (!tiles[at]) continue;
+      const key = `${to}:${at}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push({ home: v.id, id: String(bot.id), to, at, tiles });
+    }
+  }
+  const out = new Map();
+  for (const members of groups.values()) {
+    members.sort((a, b) => compareIds(`${a.home}:${a.id}`, `${b.home}:${b.id}`));
+    members.forEach((m, k) => {
+      const tile = m.tiles[m.at];
+      const off = visitorOffset(k, members.length);
+      const from = islands?.[index.get(m.home)] ?? { originCol: 0, originRow: 0 };
+      const there = islands?.[index.get(m.to)] ?? from;
+      out.set(`${m.home}:${m.id}`, {
+        col: tile.col + off.dc + (there.originCol - from.originCol),
+        row: tile.row + off.dr + (there.originRow - from.originRow),
+        space: m.to,
+        at: m.at,
+        village: m.to,
+      });
+    });
+  }
+  return out;
+}
+
+/**
+ * Where a robot is, for cards and lists: the neighbour village and building it is visiting, else
+ * its building (with its village's name when several villages are shown).
+ * @param {any} bot a villager (its `visit` comes from the server)
+ * @param {{ villageName?: string, buildingName?: string, multi?: boolean }} [opts]
+ */
+export function whereLabel(bot, { villageName = "", buildingName = "", multi = false } = {}) {
+  const visit = bot?.visit;
+  if (visit && typeof visit === "object" && visit.name) {
+    return `Visiting ${visit.name} / ${visit.building || visit.at || "the square"}`;
+  }
+  const place = buildingName || bot?.at || "";
+  return multi && villageName && place ? `${villageName} / ${place}` : place;
+}
+
 export function truncate(text, max) {
   const value = String(text ?? "");
   if (max < 1) return "";
