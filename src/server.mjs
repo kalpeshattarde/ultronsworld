@@ -1,7 +1,7 @@
 // Agent Village local server. Binds to 127.0.0.1 only with Host checks, JSON intake caps, CSP, and SSE.
 // Supports both single-project villages and combined multi-project neighbour villages.
 import http from "node:http";
-import { readFile, stat } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -34,11 +34,13 @@ import {
 } from "./contract.mjs";
 import { startDemo } from "./demo.mjs";
 import {
+  activeFileOf,
   applyControl,
   applyEvent,
   applyRepoScan,
   createVillage,
   gateDecision,
+  noteCommand,
   noteVisit,
   pendingCall,
   prune,
@@ -55,7 +57,19 @@ import {
   unregisterInstance,
 } from "./instances.mjs";
 import { applyProfile, configWithFeatures, profileProject } from "./project-profile.mjs";
+import {
+  childEnv,
+  cliArgs,
+  newRunSession,
+  PROVIDER_NAMES,
+  resolveCli,
+  sanitizePromptRequest,
+  scopedPrompt,
+  startRun,
+  steeringNote,
+} from "./prompt-dispatch.mjs";
 import { scanRepo } from "./repo-scan.mjs";
+import { loadSteerKey, NONCE_RE, signNote, STEER_EVENTS } from "./steer.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(HERE, "..", "public");
@@ -101,6 +115,15 @@ const PROFILE_EVERY_MS = 30_000;
 /** How long an Approve / Block answer stays available to the guarded hook polling for it. */
 const DECISION_TTL_MS = 30 * 60_000;
 const MAX_DECISIONS = 500;
+/** Agent runs started from the Command Composer that may go at once. */
+export const MAX_RUNS = 4;
+/** A run still going after this long is stopped. */
+const RUN_TIMEOUT_MS = 60 * 60_000;
+/** How often a run that reports nothing is kept fresh on the map. */
+const RUN_ALIVE_MS = 60_000;
+/** Steering notes that may wait for one session, and how long one waits before it is dropped. */
+export const MAX_NOTES = 5;
+export const NOTE_TTL_MS = 15 * 60_000;
 
 const BUILTIN_CATEGORIES = ["git_commit", "git_push", "git_other", "npm_other", "other"];
 
@@ -236,6 +259,11 @@ export function createVillageServer({
   now = () => new Date().toISOString(),
   demoMessageMs = DEMO_MESSAGE_EVERY_MS,
   register = false,
+  // Command Composer: how runs are started and where the CLI and steering key are looked up.
+  // Tests pass a fake `spawnImpl` and `resolveCliImpl`; `env` also locates ~/.agent-village.
+  spawnImpl,
+  resolveCliImpl,
+  env = process.env,
 } = {}) {
   const primaryRoot = path.resolve(
     projectRoot ??
@@ -304,6 +332,41 @@ export function createVillageServer({
       nowMs: Date.parse(now()),
     });
 
+  // Command Composer bookkeeping (see handleControlPrompt).
+  /** The signing key for steering notes (loaded, or created, with the first note). */
+  let steerKey = /** @type {string | null} */ (null);
+  /**
+   * Notes for running lead agents, by session: held in memory only, never in the state.
+   * @type {Map<string, Array<{ text: string, at: number, villageId: string, lead: string, who: string }>>}
+   */
+  const notes = new Map();
+  /**
+   * Agent runs started from the Command Composer, by session.
+   * @type {Map<string, { child: any, villageId: string, villager: string, touchedAt: number }>}
+   */
+  const runs = new Map();
+  /** Runs whose CLI is still starting: they count toward MAX_RUNS already. */
+  let starting = 0;
+
+  /**
+   * A village's public state, with how many of your notes wait for each of its sessions (a count
+   * from the note queue itself, so it survives a session that ends and resumes; never the text).
+   */
+  function publicVillage(entry) {
+    const pub = publicState(entry.state);
+    if (notes.size === 0 || !pub?.sessions) return pub;
+    const sessions = { ...pub.sessions };
+    let changed = false;
+    for (const [session, list] of notes) {
+      const n = list.filter((x) => x.villageId === entry.id).length;
+      if (n && Object.hasOwn(sessions, session)) {
+        sessions[session] = { ...sessions[session], notes: n };
+        changed = true;
+      }
+    }
+    return changed ? { ...pub, sessions } : pub;
+  }
+
   function composeState() {
     const primary = villages[0];
     const multi = villages.length > 1;
@@ -311,13 +374,13 @@ export function createVillageServer({
       ? `${primary.name} + ${villages.length - 1} ${villages.length === 2 ? "neighbor" : "neighbors"}`
       : primary.state.projectName;
     return {
-      ...publicState(primary.state),
+      ...publicVillage(primary),
       projectId: primary.id,
       projectKey: primary.key,
       projectKeys: villages.map((v) => v.key),
       projectName: summaryTitle,
       villages: multi
-        ? villages.map((v) => ({ id: v.id, key: v.key, name: v.name, ...publicState(v.state) }))
+        ? villages.map((v) => ({ id: v.id, key: v.key, name: v.name, ...publicVillage(v) }))
         : [{ id: primary.id, key: primary.key, name: primary.name }],
     };
   }
@@ -505,6 +568,8 @@ export function createVillageServer({
     for (const [callId, d] of decisions) {
       if (!(nowMs - d.at <= DECISION_TTL_MS)) decisions.delete(callId);
     }
+    expireNotes(nowMs);
+    touchRuns(nowMs);
     syncState();
   };
 
@@ -564,6 +629,8 @@ export function createVillageServer({
 
   function handleEvents(req, res) {
     if (req.method !== "POST") return send(res, 405, "", { allow: "POST" });
+    // A hook that can hand a steering note to its agent sends a fresh challenge with the event.
+    const nonce = req.headers["x-avw-steer"];
     return readJson(req, res, (parsed) => {
       const routed = route(parsed);
       if (!routed) return send(res, 400);
@@ -579,8 +646,346 @@ export function createVillageServer({
             : { ok: true, decision: "allow" },
         );
       }
+      if (typeof nonce === "string" && NONCE_RE.test(nonce)) {
+        const note = steerKey && STEER_EVENTS.includes(ev.event) ? takeNote(ev) : null;
+        if (note) {
+          return sendJson(res, 200, {
+            ok: true,
+            directive: { text: note.text, proof: signNote(steerKey, nonce, ev.session, note.text) },
+          });
+        }
+      }
       send(res, 204);
     });
+  }
+
+  // ---------------------------------------------------------------- Command Composer
+
+  const villageById = (id) => villages.find((v) => v.id === id) ?? null;
+
+  /** Hand over the oldest note waiting for the lead agent that sent `ev`, if any. */
+  function takeNote(ev) {
+    if (ev.agentId) return null;
+    const list = notes.get(ev.session);
+    const lead = villagerIdFor(ev);
+    const i = list ? list.findIndex((n) => n.lead === lead) : -1;
+    if (i < 0) return null;
+    const [note] = list.splice(i, 1);
+    if (list.length === 0) notes.delete(ev.session);
+    const entry = villageById(note.villageId);
+    if (entry) {
+      entry.state = noteCommand(entry.state, { kind: "note_delivered", who: note.who }, now());
+      syncState(true);
+    }
+    return note;
+  }
+
+  /** Drop notes nobody picked up in time. */
+  function expireNotes(nowMs) {
+    for (const [session, list] of notes) {
+      const keep = list.filter((n) => nowMs - n.at <= NOTE_TTL_MS);
+      for (const n of list) {
+        if (keep.includes(n)) continue;
+        const entry = villageById(n.villageId);
+        if (entry) {
+          entry.state = noteCommand(entry.state, { kind: "note_expired", who: n.who }, now());
+        }
+      }
+      if (keep.length) notes.set(session, keep);
+      else notes.delete(session);
+    }
+  }
+
+  /** Keep runs that report nothing (no hooks in that project) on the map while they work. */
+  function touchRuns(nowMs) {
+    for (const run of runs.values()) {
+      if (nowMs - run.touchedAt < RUN_ALIVE_MS) continue;
+      run.touchedAt = nowMs;
+      const entry = villageById(run.villageId);
+      if (entry) {
+        entry.state = noteCommand(
+          entry.state,
+          { kind: "run_alive", villager: run.villager },
+          now(),
+        );
+      }
+    }
+  }
+
+  /** A folder's real path when it is a directory, else null. */
+  async function realDir(dir) {
+    try {
+      const real = await realpath(dir);
+      return (await stat(real)).isDirectory() ? real : null;
+    } catch {
+      return null;
+    }
+  }
+  const sameDir = (a, b) =>
+    Boolean(a) &&
+    Boolean(b) &&
+    (process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b);
+
+  /**
+   * The village a command is for: named by id or key, or by its folder. A folder must be the root
+   * of one of the villages this server shows (after resolving links): never a parent, a subfolder
+   * or any other path. Nothing falls back to the first village.
+   */
+  async function villageForCommand(request) {
+    let byRoot = null;
+    if (request.root) {
+      const real = await realDir(request.root);
+      if (real) {
+        for (const v of villages) {
+          if (sameDir(await realDir(v.root), real)) {
+            byRoot = v;
+            break;
+          }
+        }
+      }
+      if (!byRoot) {
+        return {
+          error: [403, "unregistered_root", "That folder is not a village this server shows."],
+        };
+      }
+    }
+    let byProject = null;
+    if (request.project) {
+      byProject = villages.find((v) => v.key === request.project || v.id === request.project);
+      if (!byProject) return { error: [404, "unknown_project", "No village with that id or key."] };
+    }
+    if (byRoot && byProject && byRoot !== byProject) {
+      return { error: [400, "project_mismatch", '"project" and "root" name different villages.'] };
+    }
+    const entry = byRoot ?? byProject;
+    const cwd = await realDir(entry.root);
+    if (!cwd) return { error: [409, "root_missing", "That village's folder is no longer there."] };
+    return { entry, cwd };
+  }
+
+  const isLeadId = (id) => String(id ?? "").startsWith("lead:");
+  const liveLeads = (entry, session) =>
+    entry.state.villagers
+      .filter(
+        (v) =>
+          isLeadId(v.id) &&
+          v.status !== "done" &&
+          (session === undefined || sessionOf(v.id) === session),
+      )
+      .sort((a, b) => String(b.lastSeenAt).localeCompare(String(a.lastSeenAt)));
+
+  /** Role, label and file context of robot `v`, for a scoped run or a note about it. */
+  function contextOf(entry, v) {
+    const building = (id) => entry.state.buildings.find((b) => b.id === id)?.name ?? id ?? "";
+    const visit = v.visit ?? null;
+    const role =
+      v.role === "subagent"
+        ? `a helper (subagent${v.agentType && v.agentType !== v.name ? `: ${v.agentType}` : ""}) of the lead agent`
+        : `${PROVIDER_NAMES[v.provider] ?? v.provider ?? "an AI"} agent`;
+    const file = activeFileOf(entry.state, v.id);
+    return {
+      label: v.name,
+      role,
+      area: visit ? `${visit.building} in ${visit.name}` : building(v.at),
+      file: file?.path ?? "",
+      fileVillage: file?.village ?? "",
+    };
+  }
+
+  /**
+   * POST /control/prompt: start a new agent run in a village's folder, or leave a steering note for
+   * a running lead agent. The command is never logged, stored in the state or sent to viewers.
+   */
+  function handleControlPrompt(req, res) {
+    if (req.method !== "POST") return send(res, 405, "", { allow: "POST" });
+    if (!originOk(req.headers.origin)) {
+      return fail(res, 403, "bad_origin", "Commands must come from this village page.");
+    }
+    return readJson(req, res, (parsed) => {
+      commandFor(parsed).then(
+        ([code, body]) => sendJson(res, code, body),
+        () => fail(res, 500, "command_failed", "The village could not send that command."),
+      );
+    });
+  }
+
+  /** @returns {Promise<[number, Record<string, any>]>} */
+  async function commandFor(parsed) {
+    const err = (code, errCode, message) => [
+      code,
+      { ok: false, error: { code: errCode, message } },
+    ];
+    const checked = sanitizePromptRequest(parsed);
+    if (!checked.ok) return [400, checked];
+    const request = checked.request;
+    const found = await villageForCommand(request);
+    if (found.error) return err(...found.error);
+    if (request.mode === "steer" && !steerKey) {
+      // Load (or create) the signing key first: from here on nothing waits between checking the
+      // queue and adding to it, so notes arriving at the same moment cannot overwrite each other.
+      steerKey = await loadSteerKey(env, { create: true });
+      if (!steerKey) {
+        return err(
+          500,
+          "steer_unavailable",
+          "Could not create the steering key in ~/.agent-village.",
+        );
+      }
+    }
+    const { entry, cwd } = found;
+    let bot = null;
+    if (request.target !== "lead") {
+      bot = entry.state.villagers.find((v) => v.id === request.target) ?? null;
+      if (!bot) return err(404, "unknown_target", "That robot is not in this village any more.");
+    }
+
+    if (request.mode === "steer") {
+      let lead = null;
+      if (!bot) lead = liveLeads(entry)[0] ?? null;
+      else if (bot.role === "subagent") lead = liveLeads(entry, sessionOf(bot.id))[0] ?? null;
+      else if (isLeadId(bot.id)) lead = bot.status !== "done" ? bot : null;
+      else {
+        return err(
+          409,
+          "cannot_steer",
+          `${bot.name} cannot take notes: only Claude Code lead agents can. Send it a new run instead.`,
+        );
+      }
+      if (!lead) {
+        return err(409, "no_live_lead", "No lead agent is running there. Send a new run instead.");
+      }
+      const session = sessionOf(lead.id);
+      const list = notes.get(session) ?? [];
+      if (list.length >= MAX_NOTES) {
+        return err(429, "too_many_notes", `${lead.name} already has ${MAX_NOTES} notes waiting.`);
+      }
+      const about = bot && bot.role === "subagent" ? contextOf(entry, bot) : null;
+      list.push({
+        text: steeringNote(request.prompt, about),
+        at: Date.parse(now()),
+        villageId: entry.id,
+        lead: lead.id,
+        who: lead.name,
+      });
+      notes.set(session, list);
+      entry.state = noteCommand(
+        entry.state,
+        { kind: "note_queued", villager: lead.id, who: lead.name },
+        now(),
+      );
+      syncState(true);
+      return [
+        202,
+        {
+          ok: true,
+          kind: "steer",
+          project: entry.id,
+          session,
+          villager: lead.id,
+          queued: list.length,
+        },
+      ];
+    }
+
+    // A new run. The lead agent gets your command as typed; any other robot's run is scoped to that
+    // robot's role, label and active file.
+    if (runs.size + starting >= MAX_RUNS) {
+      return err(429, "busy", `${MAX_RUNS} runs are already going. Try again when one finishes.`);
+    }
+    const provider = request.provider;
+    const cli = (resolveCliImpl ?? resolveCli)(provider, { env });
+    if (!cli) {
+      const bin = provider === "codex" ? "codex" : "claude";
+      return err(
+        503,
+        "cli_missing",
+        `${PROVIDER_NAMES[provider]} (${bin}) is not installed on this computer's PATH.`,
+      );
+    }
+    const scoped = bot && !isLeadId(bot.id) ? contextOf(entry, bot) : null;
+    const input = scoped ? scopedPrompt(request.prompt, scoped) : request.prompt;
+    const session = newRunSession();
+    // Hold its place while the CLI starts, so commands arriving at the same moment cannot pass
+    // the limit.
+    starting += 1;
+    let child;
+    try {
+      child = await startRun({
+        command: cli.command,
+        args: [...cli.args, ...cliArgs(provider, { edits: request.edits })],
+        cwd,
+        env: childEnv(env, { session, port: boundPort }),
+        input,
+        spawnImpl,
+      });
+    } catch (e) {
+      starting -= 1;
+      if (e?.code === "ENOENT") {
+        return err(503, "cli_missing", `${PROVIDER_NAMES[provider]} could not be started.`);
+      }
+      return err(500, "spawn_failed", `${PROVIDER_NAMES[provider]} could not be started.`);
+    }
+    starting -= 1;
+    // Its robot arrives straight away; the run's own hooks (if the project has them) report under
+    // the same session, so it stays one robot.
+    const start = validateEvent(
+      {
+        v: 1,
+        event: "SessionStart",
+        session,
+        ...(provider === "codex" ? { provider: "codex" } : {}),
+        ...(scoped ? { name: scoped.label } : {}),
+      },
+      entry.config.gates,
+    );
+    entry.state = applyEvent(entry.state, start, now(), entry.config);
+    const villager = villagerIdFor(start);
+    const who =
+      entry.state.villagers.find((v) => v.id === villager)?.name ?? PROVIDER_NAMES[provider];
+    entry.state = noteCommand(entry.state, { kind: "run", villager, who }, now());
+    syncState(true);
+    const villageId = entry.id;
+    const timer = setTimeout(() => {
+      try {
+        child.kill();
+      } catch {
+        /* already gone */
+      }
+    }, RUN_TIMEOUT_MS);
+    timer.unref?.();
+    runs.set(session, { child, villageId, villager, touchedAt: Date.parse(now()) });
+    child.once("exit", (code, signal) => {
+      clearTimeout(timer);
+      runs.delete(session);
+      const home = villageById(villageId);
+      if (!home) return;
+      if (code !== 0) {
+        home.state = noteCommand(home.state, { kind: "run_error", who, code, signal }, now());
+      }
+      const end = validateEvent(
+        {
+          v: 1,
+          event: "SessionEnd",
+          session,
+          ...(provider === "codex" ? { provider: "codex" } : {}),
+        },
+        home.config.gates,
+      );
+      home.state = applyEvent(home.state, end, now(), home.config);
+      syncState(true);
+    });
+    return [
+      202,
+      {
+        ok: true,
+        kind: "run",
+        project: entry.id,
+        session,
+        villager,
+        provider,
+        scoped: Boolean(scoped),
+      },
+    ];
   }
 
   // ---------------------------------------------------------------- agent control (pause, approve...)
@@ -881,6 +1286,7 @@ export function createVillageServer({
     if (pathname === "/fleet/messages") return handleFleetMessages(req, res, url);
     if (pathname === "/control/session") return handleControlSession(req, res, url);
     if (pathname === "/control/decision") return handleControlDecision(req, res, url);
+    if (pathname === "/control/prompt") return handleControlPrompt(req, res);
     if (req.method !== "GET") return send(res, 405, "", { allow: "GET" });
     if (pathname === "/state") return send(res, 200, JSON.stringify(state), JSON_HEADERS);
     if (pathname === "/projects") {
@@ -911,6 +1317,11 @@ export function createVillageServer({
     getMessages: () => villages[0].messages,
     getConfig: () => activeConfig,
     getVillages: () => villages.map((v) => ({ id: v.id, key: v.key, name: v.name })),
+    /** Command Composer runs still going: `{ session, village, villager }` (tests, tooling). */
+    getRuns: () =>
+      [...runs].map(([session, r]) => ({ session, village: r.villageId, villager: r.villager })),
+    /** How many steering notes wait for `session` (never their text). */
+    countNotes: (session) => notes.get(session)?.length ?? 0,
     ingest,
     /** @returns {Promise<number>} bound port */
     async listen() {

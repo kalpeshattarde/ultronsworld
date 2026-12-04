@@ -117,7 +117,10 @@ function emptyMetrics() {
   };
 }
 
-const emptyTracking = () => ({ burn: {}, loops: {}, writes: {} });
+// `files`: each robot's active file (repo-relative, plus the neighbour village for a visit). Kept
+// here, with the detectors' bookkeeping, so full paths never reach the browser: only the server reads
+// it, to scope a command you send to that robot.
+const emptyTracking = () => ({ burn: {}, loops: {}, writes: {}, files: {} });
 
 /** Older or sample states may lack guardrail fields; add them in place. */
 function ensureGuardState(state) {
@@ -125,7 +128,7 @@ function ensureGuardState(state) {
   if (!state.sessions || typeof state.sessions !== "object") state.sessions = {};
   if (!Array.isArray(state.alerts)) state.alerts = [];
   if (!state.tracking || typeof state.tracking !== "object") state.tracking = emptyTracking();
-  for (const key of ["burn", "loops", "writes"]) {
+  for (const key of ["burn", "loops", "writes", "files"]) {
     if (!state.tracking[key] || typeof state.tracking[key] !== "object") state.tracking[key] = {};
   }
 }
@@ -167,6 +170,15 @@ export function createVillage({
     alerts: [],
     tracking: emptyTracking(),
   };
+}
+
+/**
+ * The file robot `id` last worked on: `{ path, village? }` (`village` names the neighbour village
+ * for a file it edited on a visit), or null. Reads the private bookkeeping: server side only.
+ */
+export function activeFileOf(state, id) {
+  const f = own(state?.tracking?.files, id) ? state.tracking.files[id] : null;
+  return f && typeof f.path === "string" && f.path ? f : null;
 }
 
 /** State without the reducer's private detector bookkeeping (what the server sends to browsers). */
@@ -389,6 +401,9 @@ function onVisitTool(state, v, ev, visit, flew, nowIso, names) {
   const where = visit.name;
   if (FILE_TOOLS.has(tool)) {
     const file = visit.path ? baseName(visit.path) : "a file";
+    if (visit.path) {
+      state.tracking.files[v.id] = { path: String(visit.path).slice(0, 200), village: visit.name };
+    }
     const verb = tool === "Read" ? "read" : "edit";
     v.activity = `${tool === "Read" ? "Reading" : "Editing"} ${file} in ${where}`;
     addLog(
@@ -895,6 +910,7 @@ export function applyEvent(prev, ev, nowIso, config = DEFAULT_CONFIG) {
     for (const v of gone) {
       delete state.tracking.loops[v.id];
       delete state.tracking.burn[`v:${v.id}`];
+      delete state.tracking.files[v.id];
     }
     // A finished session no longer edits anything: its writes cannot start new conflicts, and a
     // conflict with one of its robots ends unless another live session still writes that file.
@@ -1028,6 +1044,9 @@ function onPreTool(state, v, ev, nowIso, config, names) {
     const file = outside ? "a file outside the repo" : baseName(rel);
     v.at = at;
     v.activity = `${reading ? "Reading" : "Editing"} ${file}`;
+    // Its active file: the context a command sent to this robot is scoped to (server side only).
+    if (outside) delete state.tracking.files[v.id];
+    else state.tracking.files[v.id] = { path: rel.slice(0, 200) };
     const b = state.buildings.find((x) => x.id === at);
     if (b?.lastBy && b.lastBy !== v.id && b.lastActivityAt) {
       const other = state.villagers.find((x) => x.id === b.lastBy && x.status !== "done");
@@ -1174,6 +1193,68 @@ export function applyControl(prev, cmd, nowIso) {
   return { state, resolved };
 }
 
+/**
+ * Record a command you sent from the Command Composer. Only who and what happened: the command's
+ * text never enters the village state, its log or the stream.
+ *  - `run`: you started a new agent run (`who` names the robot it brings in)
+ *  - `run_alive`: that run's process is still going (keeps a run without hooks on the map)
+ *  - `run_error`: the run's process ended with a non-zero exit `code` (or a `signal`)
+ *  - `note_queued` / `note_delivered` / `note_expired`: a steering note for lead agent `villager`
+ *    was queued, handed over at its next step, or dropped unread. (How many wait is not kept
+ *    here: the server counts its note queue when it publishes the state.)
+ * @param {any} prev
+ * @param {{ kind: string, villager?: string, who?: string, code?: number | null, signal?: string | null }} cmd
+ * @param {string} nowIso
+ */
+export function noteCommand(prev, cmd, nowIso) {
+  const state = structuredClone(prev);
+  ensureGuardState(state);
+  const who = capName(cmd?.who || "the agent");
+  const v = state.villagers.find((x) => x.id === cmd?.villager) ?? null;
+  switch (cmd?.kind) {
+    case "run":
+      state.updatedAt = nowIso;
+      addLog(state, nowIso, "You", `You sent ${who} a new task`);
+      if (v) addLink(state, nowIso, FOUNDER_ID, v.id, "handoff", "New task from you");
+      break;
+    case "run_alive":
+      // No state.updatedAt bump: this only keeps a silent run from being cleared as stale.
+      if (v && v.status !== "done") {
+        v.lastSeenAt = nowIso;
+        if (v.status === "idle") v.status = "working";
+      }
+      break;
+    case "run_error": {
+      state.updatedAt = nowIso;
+      const how = cmd.signal ? `was stopped (${String(cmd.signal).slice(0, 12)})` : null;
+      const code = Number.isInteger(cmd.code) ? cmd.code : null;
+      addLog(
+        state,
+        nowIso,
+        who,
+        `${who}'s task ${how ?? `stopped with an error${code === null ? "" : ` (exit ${code})`}`}`,
+      );
+      break;
+    }
+    case "note_queued":
+      state.updatedAt = nowIso;
+      addLog(state, nowIso, "You", `You left a note for ${who}`);
+      if (v) addLink(state, nowIso, FOUNDER_ID, v.id, "handoff", "Note from you");
+      break;
+    case "note_delivered":
+      state.updatedAt = nowIso;
+      addLog(state, nowIso, who, `${who} picked up your note`);
+      break;
+    case "note_expired":
+      state.updatedAt = nowIso;
+      addLog(state, nowIso, who, `Your note for ${who} expired before it was picked up`);
+      break;
+    default:
+      break;
+  }
+  return state;
+}
+
 export function prune(prev, nowIso) {
   const state = structuredClone(prev);
   ensureGuardState(state);
@@ -1266,6 +1347,7 @@ function pruneGuardrails(state, now) {
   for (const key of Object.keys(tracking.burn)) {
     if (key.startsWith("v:") && !ids.has(key.slice(2))) delete tracking.burn[key];
   }
+  for (const id of Object.keys(tracking.files)) if (!ids.has(id)) delete tracking.files[id];
   refreshBurn(state, now);
   deriveAlerts(state);
 }

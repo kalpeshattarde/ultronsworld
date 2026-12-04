@@ -30,6 +30,8 @@ import { createMotion } from "./motion.mjs";
 import { buildOrg, commLinks as deriveLinks, orgTitle } from "./agents-model.mjs";
 import { animateAgentsGraph, renderAgentsGraph, sizeAgentsGraph } from "./agents-view.mjs";
 import { renderPanel } from "./panel.mjs";
+import { createComposer } from "./composer.mjs";
+import { composerView, nextComposerPick } from "./composer-model.mjs";
 import { nextSampleState } from "./sample.mjs";
 import { EMOTES, EMOTE_LABELS } from "./scene3d-model.mjs";
 import { createPanoHud } from "./pano-hud.mjs";
@@ -195,6 +197,17 @@ const els = {
 
 const ctx = els.canvas.getContext("2d");
 const fleetCtx = els.fleetCanvas.getContext("2d");
+
+// Command Composer (side panel): talks to the lead agent, or to the robot you clicked.
+const composer = createComposer(document, {
+  send: sendPrompt,
+  backToLead: () => {
+    composerPick = { ...composerPick, key: null, name: "" };
+    clearSelection();
+  },
+});
+/** The robot the composer talks to (`key` null: the lead); see nextComposerPick. */
+let composerPick = { key: null, name: "", selected: null, source: null };
 
 const model = {
   view: initialView,
@@ -613,8 +626,43 @@ function actionButton(label, onClick, { primary = false, title = "" } = {}) {
 
 let inspectorSig = "";
 
-/** The docked details card for the selected robot or building, with camera and emote actions. */
+/** The selection changed (or the state did): refresh the details card and the Command Composer. */
 function renderInspector() {
+  renderInspectorCard();
+  renderComposer();
+}
+
+/**
+ * Point the Command Composer at the robot you picked, or the active village's lead agent. Letting
+ * go of a robot goes back to the lead; a robot that leaves the village stays the target, shown as
+ * gone, so a command you are typing never quietly goes to another robot.
+ */
+function renderComposer() {
+  if (!composer) return;
+  const villages = activeVillages();
+  composerPick = nextComposerPick(composerPick, {
+    selected: model.selectedBotKey,
+    source: model.mode === "sample" ? "sample" : "server",
+    nameOf: (key) => {
+      for (const v of villages) {
+        for (const b of v.villagers ?? []) if (`${v.id}:${b.id}` === key) return b.name ?? "";
+      }
+      return null;
+    },
+  });
+  composer.render(
+    composerView(villages, {
+      selectedBotKey: composerPick.key,
+      knownName: composerPick.name,
+      villageId: model.selectedVillageId === "all" ? null : model.selectedVillageId,
+      live: model.mode === "live",
+      demo: Boolean(model.state?.demo),
+    }),
+  );
+}
+
+/** The docked details card for the selected robot or building, with camera and emote actions. */
+function renderInspectorCard() {
   const key = model.selectedBotKey ?? model.pinnedId;
   if (!key || !model.state || model.view !== "village") {
     els.inspector.hidden = true;
@@ -651,12 +699,16 @@ function renderInspector() {
     facts.push(...fact("Where", where || "Out and about"));
     facts.push(...fact("Tool", toolLabelForTopic(topic, bot.theme ?? model.state?.theme?.id)));
     const botKey = bot._botKey;
+    const command = actionButton("Command", () => composer?.focus(), {
+      title: "Type a command for this robot in the side panel",
+    });
     if (three) {
       actions.push(
         actionButton("360° from here", () => scene3d.panoFrom("bot", botKey), {
           primary: true,
           title: "Stand in the street in front of this robot",
         }),
+        command,
         actionButton(model.cam3d === "follow" ? "Stop following" : "Follow", () => {
           setCam3d(model.cam3d === "follow" ? "orbit" : "follow");
           renderInspector();
@@ -666,6 +718,7 @@ function renderInspector() {
       emotes = !reduced();
     } else {
       actions.push(
+        command,
         actionButton(model.camera.follow ? "Stop following" : "Follow", () => {
           setFollowMode(!model.camera.follow);
           renderInspector();
@@ -1289,6 +1342,30 @@ async function sendControl(cmd) {
   }
   showToast(`Not sent: ${reason}.`);
   return false;
+}
+
+/**
+ * Send a Command Composer command to the local server. Resolves the HTTP status and parsed answer
+ * (status 0 when the server did not answer); the composer words the result.
+ */
+async function sendPrompt(body) {
+  try {
+    const res = await fetch("/control/prompt", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      cache: "no-store",
+    });
+    let json = null;
+    try {
+      json = await res.json();
+    } catch {
+      /* no JSON body */
+    }
+    return { status: res.status, body: json };
+  } catch {
+    return { status: 0, body: null };
+  }
 }
 
 function focusedId() {

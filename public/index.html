@@ -526,6 +526,69 @@
           </div>
         </details>
 
+        <details id="sec-command" class="cmd-box" open hidden>
+          <summary>
+            <h2 class="sec-title">Command</h2>
+            <span id="cmd-village" class="sec-count"></span>
+          </summary>
+          <form id="cmd-form" class="cmd-form" novalidate>
+            <div class="cmd-target">
+              <p class="cmd-to">
+                <span class="cmd-to-label">To</span>
+                <strong id="cmd-title" class="cmd-title">Lead agent</strong>
+                <button
+                  id="cmd-reset"
+                  class="btn btn-xs"
+                  type="button"
+                  title="Talk to the lead agent again"
+                  hidden
+                >
+                  Back to lead
+                </button>
+              </p>
+              <p id="cmd-detail" class="row-meta"></p>
+            </div>
+            <fieldset class="cmd-modes">
+              <legend class="cmd-legend">Send as</legend>
+              <label class="cmd-mode">
+                <input type="radio" name="cmd-mode" value="run" checked />
+                <span id="cmd-mode-run">New run</span>
+              </label>
+              <label class="cmd-mode">
+                <input type="radio" name="cmd-mode" value="steer" />
+                <span id="cmd-mode-steer">Note</span>
+              </label>
+            </fieldset>
+            <div id="cmd-run-opts" class="cmd-opts">
+              <label class="cmd-field">
+                <span>Agent</span>
+                <select id="cmd-provider">
+                  <option value="claude">Claude Code</option>
+                  <option value="codex">Codex</option>
+                </select>
+              </label>
+              <label class="cmd-check">
+                <input id="cmd-edits" type="checkbox" />
+                <span>Let it edit files</span>
+              </label>
+            </div>
+            <textarea
+              id="cmd-prompt"
+              class="cmd-prompt"
+              rows="3"
+              maxlength="4000"
+              aria-label="Command"
+              spellcheck="true"
+            ></textarea>
+            <div class="cmd-actions">
+              <span id="cmd-hint" class="cmd-hint"></span>
+              <span id="cmd-count" class="cmd-count" aria-hidden="true"></span>
+              <button id="cmd-send" class="btn btn-sm cmd-send" type="submit" disabled>Send</button>
+            </div>
+            <p id="cmd-status" class="cmd-status" role="status" aria-live="polite"></p>
+          </form>
+        </details>
+
         <details id="sec-builders" open>
           <summary>
             <h2 class="sec-title">Builders (Robot Units)</h2>

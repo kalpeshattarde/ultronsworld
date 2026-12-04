@@ -1,12 +1,17 @@
 // Privacy-preserving AI tool hook. Reads stdin JSON, keeps only harmless metadata, posts to 127.0.0.1,
 // and exits 0 silently. Never forwards file contents, prompts, full commands, or tool output.
+// The one thing it may print: a steering note you left for this lead agent from the village page
+// (Command, Steer). It is handed over after a tool call or at the end of a turn, and only when the
+// village signed it with the key in ~/.agent-village, so nothing else on this computer can pose as
+// the village and give your agent instructions. AVW_SESSION (set on runs the village starts) names
+// the session the events are reported under.
 // Opt-in extras:
 //   --guard        PreToolUse waits while the village holds the session (paused, over budget, loop or
 //                  conflict) and exits 2 with a plain reason on stderr when you press Block.
 //   --read-usage   Adds up token counts from the Claude Code transcript. Only `message.model`, a hash of
 //                  `message.id`, and numeric `message.usage` fields are read; text is never sent.
 import { spawn } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { open, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
@@ -22,11 +27,14 @@ import {
   projectKey,
   registeredKeys,
 } from "./instances.mjs";
+import { cleanNote, loadSteerKey, NOTE_MAX, STEER_EVENTS, verifyNote } from "./steer.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CLI_PATH = path.resolve(HERE, "..", "bin", "avw.mjs");
 
 const GUARD_POST_TIMEOUT_MS = 1500;
+/** Events that may bring back a steering note wait this long for the village's answer. */
+const STEER_POST_TIMEOUT_MS = 800;
 const GUARD_POLL_MS = 750;
 const GUARD_POLL_TIMEOUT_MS = 1000;
 const GUARD_MAX_MISSES = 5;
@@ -431,8 +439,9 @@ function post(body, port) {
  * @param {string} pathName
  * @param {unknown} [payload]
  * @param {number} [timeoutMs]
+ * @param {Record<string, string>} [extraHeaders]
  */
-function requestJson(port, method, pathName, payload, timeoutMs = 1000) {
+function requestJson(port, method, pathName, payload, timeoutMs = 1000, extraHeaders = {}) {
   return new Promise((resolve) => {
     let settled = false;
     const done = (v) => {
@@ -448,9 +457,12 @@ function requestJson(port, method, pathName, payload, timeoutMs = 1000) {
         port,
         path: pathName,
         method,
-        headers: body
-          ? { "content-type": "application/json", "content-length": Buffer.byteLength(body) }
-          : {},
+        headers: {
+          ...extraHeaders,
+          ...(body
+            ? { "content-type": "application/json", "content-length": Buffer.byteLength(body) }
+            : {}),
+        },
         timeout: timeoutMs,
       },
       (res) => {
@@ -534,6 +546,55 @@ async function guardToolCall(ev, toolUseId, port, startedAt, timeoutSec) {
     block: true,
     reason: `it waited ${timeoutSec}s for approval after this alert: ${heldFor}`,
   };
+}
+
+/**
+ * The village session a run started from the Command Composer reports under (AVW_SESSION), or null.
+ * @param {Record<string, string | undefined>} [env]
+ */
+export function sessionFromEnv(env = process.env) {
+  const s = String(env?.AVW_SESSION ?? "");
+  return /^[A-Za-z0-9]{1,12}$/.test(s) ? s : null;
+}
+
+/** Only a lead agent (not a helper) of Claude Code takes notes: after a tool, or as its turn ends. */
+export function canTakeNote(ev) {
+  if (!ev || !STEER_EVENTS.includes(ev.event) || ev.agentId) return false;
+  return !ev.provider || ev.provider === "claude" || ev.provider === "claude-code";
+}
+
+/**
+ * What the hook prints for a note the village sent back: Claude Code's "keep going with this"
+ * answer, or null when there is no note or its signature does not check out.
+ * @param {any} directive the village's `directive` ({ text, proof })
+ * @param {{ nonce: string, session: string, key: string | null }} check
+ * @returns {{ decision: "block", reason: string } | null}
+ */
+export function noteReply(directive, { nonce, session, key }) {
+  if (!directive || typeof directive !== "object" || !key) return null;
+  const { text, proof } = directive;
+  if (typeof text !== "string" || text.length > NOTE_MAX * 2) return null;
+  if (!verifyNote(key, nonce, session, text, proof)) return null;
+  const reason = cleanNote(text);
+  return reason ? { decision: "block", reason } : null;
+}
+
+/** Post an event that may bring back a note, and print the note for the agent if there is one. */
+async function postForNote(ev, port) {
+  const nonce = randomBytes(16).toString("hex");
+  const r = await requestJson(port, "POST", "/events", ev, STEER_POST_TIMEOUT_MS, {
+    "x-avw-steer": nonce,
+  });
+  const directive = r?.status === 200 ? r.body?.directive : null;
+  if (!directive) return false;
+  const reply = noteReply(directive, {
+    nonce,
+    session: ev.session,
+    key: await loadSteerKey(process.env),
+  });
+  if (!reply) return false;
+  await new Promise((resolve) => process.stdout.write(`${JSON.stringify(reply)}\n`, resolve));
+  return true;
 }
 
 function ownerFromEnv() {
@@ -644,6 +705,8 @@ async function main() {
     const ev = sanitizeHookInput(input, root, cfg.gates, { neighbors });
     if (!ev) process.exit(0);
     ev.project = projectKey(root);
+    const forced = sessionFromEnv(process.env);
+    if (forced) ev.session = forced;
     if (process.env.AVW_PROVIDER && !ev.provider) {
       ev.provider = process.env.AVW_PROVIDER.toLowerCase()
         .replace(/[^a-z0-9_-]/g, "")
@@ -667,6 +730,11 @@ async function main() {
           `Agent Village blocked this tool call: ${verdict.reason}. Stop and ask the user how to continue.\n`,
         );
       }
+      return finish(0);
+    }
+
+    if (canTakeNote(ev)) {
+      await postForNote(ev, port);
       return finish(0);
     }
 

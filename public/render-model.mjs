@@ -418,6 +418,8 @@ export function controlView(v, sessions) {
     pending,
     canApprove: pending.length > 0 || Boolean(rec.hold),
     canBlock: pending.length > 0,
+    /** Steering notes from the Command Composer that wait for this agent's next step. */
+    notes: Math.max(0, Math.floor(Number(rec.notes) || 0)),
   };
 }
 

@@ -245,6 +245,7 @@ function renderBuilders(doc, state, now, onSelectBuilder, onControl) {
         cv.canApprove,
         cv.canBlock,
         cv.pending.map((pc) => [pc.tool, pc.target, pc.kind]),
+        cv.notes,
       ],
       Boolean(onControl),
     ]);
@@ -301,6 +302,17 @@ function renderBuilders(doc, state, now, onSelectBuilder, onControl) {
               "p",
               "row-alert tone-warn",
               truncate(`Waiting: ${pc.tool}${target} (${pc.kind})`, 120),
+            ),
+          );
+        }
+        if (cv.notes) {
+          parts.push(
+            el(
+              "p",
+              "row-meta row-note",
+              cv.notes === 1
+                ? "Your note waits for its next step"
+                : `${cv.notes} of your notes wait for its next step`,
             ),
           );
         }
