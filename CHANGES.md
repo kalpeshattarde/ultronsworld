@@ -4,6 +4,15 @@ Chronological record of work across both **Claude Code (`[claude-code]`)** and *
 
 ---
 
+## Prime Unit Blender Model, Part 1: Head & Faceplate (`[claude-code]`)
+- **What (`tools/blender/`):** A modular Blender Python package that builds the village's Prime unit, an original heavy-android design rather than a copy of any film or comic character. Part 1 is the head and neck, plus the three PBR materials: `Ultron_Primary_Steel` (metallic 0.95, roughness 0.28, edge wear), `Ultron_Underframe_Iron` (metallic 0.8, roughness 0.5) and `Ultron_Active_Crimson` (hue 0.0, emission 12).
+- **How:** Nothing starts from a stock primitive. Each part is a bmesh cage, built on a shared skull frame for the right half only, then finished by Mirror X, Subdivision, Solidify and Bevel. The rig has `jaw_open`, `head_nod` and `head_turn` controls, and cheek pistons that slide as the chin guard opens.
+- **Output:** `.blend`, a flattened-material `.glb` (about 153k triangles) and Cycles preview renders, all into the git-ignored `tools/blender/out/`. The 2.31 m height is checked in the build report.
+- **Tests:** `python3 -m unittest discover -s tools/blender/tests -v` (22 geometry tests, no Blender needed). The Vitest suite is unchanged (24 files, 280 tests).
+- **Next:** Parts 2-4 (torso, arms, legs), then load the full unit into `public/scene3d.mjs`, keeping the procedural robot as the fallback (see `tools/blender/README.md`).
+
+---
+
 ## Map Overlays Fit Laptop Widths (`[claude-code]`)
 - **Map toolbar (`public/village.css`):** With neighbour villages, the camera bar and the village switcher overlapped from about 960 to 1180px wide, where the side panel leaves the map narrow. Up to 1179px the switcher and the 360° card now sit under the camera bar, and zoom and compass move to the bottom right, as on phones.
 - **Inspector (`public/village.mjs`):** Opening a robot's card fades the how-to hint, which used to sit on top of the card for a few seconds.

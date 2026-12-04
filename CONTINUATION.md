@@ -1,7 +1,7 @@
 # Session Handoff & Continuation (`CONTINUATION.md`)
 
 > Last synced across **Claude Code (`[claude-code]`)** and **Antigravity (`[antigravity]`)** sessions.
-> Last update: 2026-12-03 `[claude-code]`, part way through **Phase 1** of the AI Agent Control Plane upgrade. The 360° view / UI branch (`claude/gallant-bohr-kysqvk`) is merged into `main`.
+> Last update: 2026-12-04 `[claude-code]`, part way through **Phase 1** of the AI Agent Control Plane upgrade. The 360° view / UI branch (`claude/gallant-bohr-kysqvk`) is merged into `main`; Part 1 of the Prime unit Blender model is on that branch (section 4).
 
 ---
 
@@ -133,11 +133,17 @@ The goal is an **AI Agent Control Plane + 120-Person Team Village + Online Repo 
 ---
 
 ## 4. Other Next Actions
-1. **Clean up the legacy folder:** close any IDE window on `agents-virtual-world`, then delete it.
-2. **Optional npm publish**, so `npx -y ultronsworld` works from anywhere:
+1. **Prime unit Blender model (`tools/blender/`, on `claude/gallant-bohr-kysqvk`):**
+   - Part 1 is done: the head and faceplate, plus the three PBR materials. It is an original android design; keep it that way rather than copying a film character.
+   - Next are Part 2 (torso and shoulders), Part 3 (arms and hands) and Part 4 (pelvis and legs, feet on Z = 0, A-pose, 2.31 m tall).
+   - Then bring the full unit into the 3D village as a `.glb`, keeping `buildUltron` as the fallback. `tools/blender/README.md` has the plan.
+   - Build with Blender 3.6 to 4.x: `blender -b --factory-startup -P tools/blender/build_prime_unit.py -- --reset --render tools/blender/out/renders`.
+   - Test the geometry with `python3 -m unittest discover -s tools/blender/tests -v`.
+2. **Clean up the legacy folder:** close any IDE window on `agents-virtual-world`, then delete it.
+3. **Optional npm publish**, so `npx -y ultronsworld` works from anywhere:
    ```bash
    npm pack --dry-run
    npm login
    npm publish --access public
    ```
-3. **Ongoing rules:** run `npm run format:check` and `npm test` after every change, and follow `AGENTS.md`.
+4. **Ongoing rules:** run `npm run format:check` and `npm test` after every change, and follow `AGENTS.md`.

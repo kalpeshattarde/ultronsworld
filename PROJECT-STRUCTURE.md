@@ -78,6 +78,20 @@ ultronsworld/
 │   ├── village-preview.html     # 100% self-contained single-file `file://` HTML preview
 │   └── village-preview.svg      # Day Mode 3D/Iso SVG preview used in root README
 │
+├── tools/blender/               # Procedural Blender (bpy) model of the Prime unit, an original android design
+│   ├── README.md                # Usage, options, rig, materials, budgets & plan for using it as village bots
+│   ├── build_prime_unit.py      # CLI entry: `blender -b --factory-startup -P tools/blender/build_prime_unit.py -- ...`
+│   ├── prime_unit/
+│   │   ├── geometry.py          # Pure Python (no bpy): vectors, skull frame, superellipsoid, curves & frames
+│   │   ├── compat.py            # Blender 3.6-4.x API differences (Principled sockets, smoothing, view transform)
+│   │   ├── meshkit.py           # bmesh builders (grid, lathe, tube, extrude) & Mirror/Subsurf/Solidify/Bevel stack
+│   │   ├── materials.py         # Ultron_Primary_Steel, Ultron_Underframe_Iron, Ultron_Active_Crimson
+│   │   ├── rig.py               # Control properties, drivers, Damped Track pistons
+│   │   ├── head.py              # Part 1: head & faceplate (skull plates, visor, muzzle, chin guard, neck)
+│   │   ├── studio.py            # Cycles preview studio: lights, camera, glow, named views
+│   │   └── build.py             # Assemble parts, report counts/height/pistons, save .blend, export .glb, render
+│   └── tests/test_geometry.py   # `python3 -m unittest discover -s tools/blender/tests -v` (no Blender needed)
+│
 └── test/                        # Vitest suite (24 files, 280 tests)
     ├── agents.test.ts
     ├── board.test.ts
