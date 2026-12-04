@@ -1,25 +1,26 @@
 # Session Handoff & Continuation (`CONTINUATION.md`)
 
 > Last synced across **Claude Code (`[claude-code]`)** and **Antigravity (`[antigravity]`)** sessions.
-> Last update: 2026-12-04 `[claude-code]`. Milestones 1 and 2 (2A, 2B, 2C) of the paid-product plan are done and pushed on `claude/gallant-bohr-kysqvk`, which is **not merged into `main` yet**.
+> Last update: 2026-12-04 `[claude-code]`. Milestones 1 and 2 (2A, 2B, 2C) of the paid-product plan are done and on `main`, fast-forwarded from `claude/gallant-bohr-kysqvk`.
 
 ---
 
 ## 1. Current Repository State
-- **GitHub Repository:** `https://github.com/kalpeshattarde/ultronsworld.git` (private). `main` is at `c6123c6`. The work below is on `claude/gallant-bohr-kysqvk`.
+- **GitHub Repository:** `https://github.com/kalpeshattarde/ultronsworld.git` (private). `main` holds all the work below: it was fast-forwarded from `c6123c6` to the tip of `claude/gallant-bohr-kysqvk`, with no merge commit.
 - **Package:** `ultronsworld`, version `0.1.0`, `"private": true` (never published to npm), with the `avw` and `ultronsworld` binaries.
 - **Tests:** `30` Vitest files, `428` tests passing; `npm run format:check` clean. Blender model: 41 Python tests (`python3 -m unittest discover -s tools/blender/tests`).
-- **Commits on the branch, ahead of `main`:**
+- **Commits added to `main`:**
   - `3e81abc` Milestone 1: the Phase 1 UI wired in (burn pill, alert banner, row and card controls, 3D heat rings and conflict beams, the 2D mirror), the Polar.sh license gate (`avw activate | deactivate | status`), `avw quickstart`, the 20-second demo, and the private package.
   - `2b70bb7` Milestone 2A: villages grow from a 9x9 clearing to 13, 17 and 21. It also fixes a blank 3D view at high quality (NaN pixels in the bloom pass).
   - `bdea5d9` Milestone 2B: robots fly to the neighbour villages whose files they work on.
   - `92fa2c1` Milestone 2C: the Command Composer and `POST /control/prompt`.
-  - The docs commit after it: AGENTS, CONTEXT, PROJECT-STRUCTURE, README, USER-GUIDE, AGENT-SETUP, VALIDATION-REPORT, CHANGES and this file, plus `avw emit` honouring `AVW_SESSION`.
+  - `b82b69d` Docs: AGENTS, CONTEXT, PROJECT-STRUCTURE, README, USER-GUIDE, AGENT-SETUP, VALIDATION-REPORT, CHANGES and this file, plus `avw emit` honouring `AVW_SESSION`.
+  - A status update to this file and `CHANGES.md` recording the merge.
 
 ---
 
 ## 2. Active Local Workspace Note (Windows)
-- The paid product ships from the single private repository at `d:\Kalpesh\ultronsworld`. **Pull before you edit**, since cloud sessions push to `claude/gallant-bohr-kysqvk`.
+- The paid product ships from the single private repository at `d:\Kalpesh\ultronsworld`. **Pull `main` before you edit.** Cloud sessions work on `claude/gallant-bohr-kysqvk`; their changes reach `main` when that branch is merged.
 - Older copies: `d:\Kalpesh\akceleratehq-cold-email-engine\ultronsworld` (renamed clone) and `d:\Kalpesh\akceleratehq-cold-email-engine\agents-virtual-world` (legacy; delete it once no IDE window holds it open).
 - Run one AI coding session per working copy. Shared files such as `public/scene3d.mjs`, `public/village.mjs` and `README.md` get overwritten otherwise.
 
@@ -42,8 +43,7 @@ Sold through Polar.sh as the **Agent Village Control Plane — Lifetime License:
 **Before selling (owner decisions, not code):**
 1. Set the Polar organization id in `POLAR_ORG_ID` (`src/license.mjs`), or ship with `AVW_POLAR_ORG_ID` set. Until then `avw activate` refuses: "This copy of Agent Village has no Polar organization id."
 2. `LICENSE` is still MIT, which lets anyone who gets the code reuse and share it. Replace it with a commercial license if that is not intended.
-3. Merge `claude/gallant-bohr-kysqvk` into `main` when you are happy with it.
-4. `AVW_PRO=1` skips the license check (for development and demo recording). Anyone with the source can use it, as with any license check in shipped JavaScript.
+3. `AVW_PRO=1` skips the license check (for development and demo recording). Anyone with the source can use it, as with any license check in shipped JavaScript.
 
 ---
 

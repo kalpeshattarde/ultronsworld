@@ -4,7 +4,14 @@ Chronological record of work across both **Claude Code (`[claude-code]`)** and *
 
 ---
 
-## Docs for Milestones 1 and 2, and `avw emit` Under `AVW_SESSION` (`[claude-code]`)
+## Merge: Milestones 1 and 2 into `main` (`[claude-code]`)
+- **What came together:** `main` was fast-forwarded from `c6123c6` to the tip of `claude/gallant-bohr-kysqvk` (`3e81abc`, `2b70bb7`, `bdea5d9`, `92fa2c1`, `b82b69d` and this status update), with no merge commit.
+- **Docs:** `CONTINUATION.md` records the merge and drops it from the "Before selling" list.
+- **Tests:** 30 files, 428 tests.
+
+---
+
+## `b82b69d` — Docs for Milestones 1 and 2, and `avw emit` Under `AVW_SESSION` (`[claude-code]`)
 - **Docs:** `AGENTS.md` gains the paid-product rules, the `/control/prompt` and steering-note boundaries, the full list of pure modules and the current commands. `CONTEXT.md` gains the license, growing villages, neighbour visits and the Command Composer endpoint. `README.md`, `USER-GUIDE.md`, `AGENT-SETUP.md`, `PROJECT-STRUCTURE.md`, `VALIDATION-REPORT.md` and `CONTINUATION.md` are brought up to date. Leftover comic-book wording is gone from the docs; code identifiers stay.
 - **`avw emit`:** without `--session`, a run the village started reports under its `AVW_SESSION`, so a Codex run's pings land on its own robot instead of a second one.
 - **Command Composer message:** a missing CLI now says to install it or set `AVW_CLAUDE_BIN` / `AVW_CODEX_BIN`.
