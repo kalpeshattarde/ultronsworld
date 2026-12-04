@@ -8,7 +8,7 @@
 Watch AI coding assistants (Claude Code, Antigravity, ChatGPT/Codex, Gemini, Cursor, Copilot, Aider, Ollama/local LLMs) work across one or multiple codebases on `http://127.0.0.1:<port>` (or standalone offline via `examples/village-preview.html`):
 - **Buildings** map repository folders (`taskPrefixes` + `paths`), gain floors as tasks complete and machinery as folders grow (`"growth": "auto"`).
 - **Proving Ground gates** light green/red as `typecheck`, `lint`, `tests`, and `build` commands pass or fail.
-- **Ultron Prime androids** carry domain-adapted tools (`src/project-profile.mjs` + `public/project-theme.mjs`) and exchange color-coded handoffs, questions, answers, blockers, and completion arcs.
+- **Ultron Prime androids** (in 3D, the Blender-built Prime unit model, with the procedural robot as the fallback) carry domain-adapted tools (`src/project-profile.mjs` + `public/project-theme.mjs`) and exchange color-coded handoffs, questions, answers, blockers, and completion arcs.
 - **Company Org Chart (`Agents` tab)** and **Fleet Board (`Fleet` tab)** visualize reporting structure and persisted JSONL agent messages.
 - **Agent control plane (Phase 1, opt-in pieces):** live token/cost burn per session and building, loop and edit-conflict alerts, and Pause / Resume / Approve / Block / budget-cap controls for guarded sessions (section 5).
 
@@ -22,7 +22,8 @@ Watch AI coding assistants (Claude Code, Antigravity, ChatGPT/Codex, Gemini, Cur
 | **3D Engine** | Three.js `^0.187.0` | Served locally from `/vendor/three/` (rewritten imports in `src/server.mjs`) |
 | **2D Fallback & Previews** | HTML5 Canvas 2D (`public/scene.mjs`, `examples/village-preview.html`) | Works with `?render=2d` or zero-server `file://` |
 | **HTTP & Realtime** | `node:http` + Server-Sent Events (`/stream`) | `127.0.0.1` only; max 10 SSE clients; no external network calls |
-| **Testing & Style** | Vitest `^5.1.2`, Prettier `^3.10.1` | 24 test files, 280 tests, Node-only test environment |
+| **Robot model** | Binary glTF `public/models/prime_unit.glb` (`model/gltf-binary`) | Built in Blender by `tools/blender/`; about 1 MB, no textures, `KHR_mesh_quantization`; loaded with the vendored `GLTFLoader` |
+| **Testing & Style** | Vitest `^5.1.2`, Prettier `^3.10.1` | 25 test files, 292 tests, Node-only test environment |
 
 ---
 

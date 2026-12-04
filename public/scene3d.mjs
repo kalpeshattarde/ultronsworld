@@ -11,6 +11,7 @@ import { RenderPass } from "/vendor/three/examples/jsm/postprocessing/RenderPass
 import { UnrealBloomPass } from "/vendor/three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "/vendor/three/examples/jsm/postprocessing/OutputPass.js";
 import { mergeGeometries } from "/vendor/three/examples/jsm/utils/BufferGeometryUtils.js";
+import { GLTFLoader } from "/vendor/three/examples/jsm/loaders/GLTFLoader.js";
 import { DECOR_LANTERNS, DECOR_TREES, GRID_SIZE, STREAM_ROW, tileFor } from "./layout.mjs";
 import {
   clampFov,
@@ -36,6 +37,7 @@ import {
   yawPitchTo,
   zoomFov,
 } from "./pano-model.mjs";
+import { botModelChoice, missingJoints, PRIME_MODEL_URL, primeMeshInfo } from "./prime-model.mjs";
 import {
   CAMERA_MODES,
   CELL,
@@ -65,6 +67,7 @@ const TAU = Math.PI * 2;
 /** Distance of the follow camera from the robot it frames (100% on the zoom readout). */
 const FOLLOW_RADIUS = 5.4;
 const HIT_LAYER = 1;
+const MODEL_WAIT_MS = 2500; // how long new robots wait for the Prime unit model before going classic
 const SLAB = 0.45; // grass slab thickness above the island cliff body
 
 /** True when this browser can create a WebGL2 context. */
@@ -373,6 +376,15 @@ function mergeStatic(root) {
     mesh.receiveShadow = true;
     root.add(mesh);
   }
+}
+
+/** Free a loaded model's GPU data: unlike robot parts, its geometry and materials are not owned. */
+function disposeModel(root) {
+  root.traverse((obj) => {
+    obj.geometry?.dispose();
+    const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
+    for (const m of mats) m.dispose();
+  });
 }
 
 function disposeTree(root) {
@@ -2327,9 +2339,9 @@ function scaffold(g, w, d, h) {
 // Ultron units (articulated titanium/chrome combat androids matching Ultron Prime silhouette)
 // ---------------------------------------------------------------------------------------------
 
-function buildUltron(role) {
-  const accent = accentFor(role);
-  const m = {
+/** One robot's own materials (disposed with it): chrome armour, gunmetal, dark joints and glow. */
+function robotMaterials(accent) {
+  return {
     chrome: owned(
       new THREE.MeshStandardMaterial({ color: 0xd3d8e0, metalness: 1, roughness: 0.14 }),
     ),
@@ -2366,6 +2378,11 @@ function buildUltron(role) {
       }),
     ),
   };
+}
+
+function buildUltron(role) {
+  const accent = accentFor(role);
+  const m = robotMaterials(accent);
   const root = new THREE.Group();
   const j = {};
   const hips = new THREE.Group();
@@ -2498,7 +2515,50 @@ function buildUltron(role) {
     box(head, m.seam, mx, 0.044, 0.084, 0.006, 0.034, 0.007);
   }
   box(head, m.chrome, 0, 0.014, 0.074, 0.064, 0.024, 0.042, 0.18, 0, 0);
-  // Subtle provider identifier crest above the crown
+  roleCrest(head, role, m);
+  for (const s of [1, -1]) {
+    const sh = new THREE.Group();
+    sh.position.set(s * 0.2, 0.205, 0);
+    chest.add(sh);
+    // Multi-layered arched Ultron Prime shoulder pauldrons
+    P(sh, G.sphere(16), m.chrome, s * 0.028, 0.032, 0, 0.098, 0.072, 0.09);
+    box(sh, m.chrome, s * 0.036, 0.068, 0, 0.088, 0.028, 0.125, 0, 0, -s * 0.26);
+    box(sh, m.trim, s * 0.06, 0.062, 0, 0.028, 0.018, 0.115);
+    P(sh, G.sphere(10), m.dark, 0, 0, 0, 0.052, 0.052, 0.052);
+    P(sh, G.capsule(0.04, 0.13), m.gun, 0, -0.13, 0);
+    box(sh, m.chrome, s * 0.015, -0.12, 0.03, 0.062, 0.12, 0.042);
+    box(sh, m.seam, s * 0.038, -0.13, 0, 0.008, 0.1, 0.008);
+    const el = new THREE.Group();
+    el.position.y = -0.26;
+    sh.add(el);
+    P(el, G.sphere(10), m.dark, 0, 0, 0, 0.042, 0.042, 0.042);
+    P(el, G.capsule(0.043, 0.12), m.gun, 0, -0.12, 0);
+    box(el, m.chrome, s * 0.012, -0.13, 0.01, 0.082, 0.13, 0.082, 0, 0.28, 0);
+    const hand = new THREE.Group();
+    hand.position.y = -0.24;
+    el.add(hand);
+    box(hand, m.gun, 0, -0.03, 0, 0.06, 0.065, 0.032);
+    for (const fx of [-0.018, 0, 0.018])
+      box(hand, m.chrome, fx, -0.082, 0.006, 0.013, 0.052, 0.013, -0.35, 0, 0);
+    box(hand, m.chrome, -s * 0.032, -0.05, 0.014, 0.013, 0.042, 0.013, 0, 0, -s * 0.5);
+    const mount = new THREE.Group();
+    mount.position.set(0, -0.085, 0.02);
+    hand.add(mount);
+    j[s > 0 ? "shL" : "shR"] = sh;
+    j[s > 0 ? "elL" : "elR"] = el;
+    j[s > 0 ? "handL" : "handR"] = mount;
+  }
+  root.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = false;
+    }
+  });
+  return finishRobot(root, j, m, accent);
+}
+
+/** A small provider crest above the crown, so units of different providers tell apart. */
+function roleCrest(head, role, m) {
   if (role === "antigravity" || role === "commit") {
     const halo = P(
       head,
@@ -2542,44 +2602,10 @@ function buildUltron(role) {
     );
     P(head, G.sphere(8), m.core, 0, 0.29, -0.04, 0.013, 0.013, 0.013);
   }
-  for (const s of [1, -1]) {
-    const sh = new THREE.Group();
-    sh.position.set(s * 0.2, 0.205, 0);
-    chest.add(sh);
-    // Multi-layered arched Ultron Prime shoulder pauldrons
-    P(sh, G.sphere(16), m.chrome, s * 0.028, 0.032, 0, 0.098, 0.072, 0.09);
-    box(sh, m.chrome, s * 0.036, 0.068, 0, 0.088, 0.028, 0.125, 0, 0, -s * 0.26);
-    box(sh, m.trim, s * 0.06, 0.062, 0, 0.028, 0.018, 0.115);
-    P(sh, G.sphere(10), m.dark, 0, 0, 0, 0.052, 0.052, 0.052);
-    P(sh, G.capsule(0.04, 0.13), m.gun, 0, -0.13, 0);
-    box(sh, m.chrome, s * 0.015, -0.12, 0.03, 0.062, 0.12, 0.042);
-    box(sh, m.seam, s * 0.038, -0.13, 0, 0.008, 0.1, 0.008);
-    const el = new THREE.Group();
-    el.position.y = -0.26;
-    sh.add(el);
-    P(el, G.sphere(10), m.dark, 0, 0, 0, 0.042, 0.042, 0.042);
-    P(el, G.capsule(0.043, 0.12), m.gun, 0, -0.12, 0);
-    box(el, m.chrome, s * 0.012, -0.13, 0.01, 0.082, 0.13, 0.082, 0, 0.28, 0);
-    const hand = new THREE.Group();
-    hand.position.y = -0.24;
-    el.add(hand);
-    box(hand, m.gun, 0, -0.03, 0, 0.06, 0.065, 0.032);
-    for (const fx of [-0.018, 0, 0.018])
-      box(hand, m.chrome, fx, -0.082, 0.006, 0.013, 0.052, 0.013, -0.35, 0, 0);
-    box(hand, m.chrome, -s * 0.032, -0.05, 0.014, 0.013, 0.042, 0.013, 0, 0, -s * 0.5);
-    const mount = new THREE.Group();
-    mount.position.set(0, -0.085, 0.02);
-    hand.add(mount);
-    j[s > 0 ? "shL" : "shR"] = sh;
-    j[s > 0 ? "elL" : "elR"] = el;
-    j[s > 0 ? "handL" : "handR"] = mount;
-  }
-  root.traverse((o) => {
-    if (o.isMesh) {
-      o.castShadow = true;
-      o.receiveShadow = false;
-    }
-  });
+}
+
+/** What every robot has whatever its body: work halo, selection ring, wait icon and hit box. */
+function finishRobot(root, j, m, accent, extra = {}) {
   const halo = new THREE.Mesh(
     G.ring(0.42, 0.5),
     owned(
@@ -2636,7 +2662,60 @@ function buildUltron(role) {
     tools: new Map(),
     tool: null,
     opacity: 1,
+    eyeAt: extra.eyeAt ?? ULTRON_EYE,
   };
+}
+
+/** Where the eyes are, from the head joint (spark origin for the "scan" action). */
+const ULTRON_EYE = Object.freeze(new THREE.Vector3(0, 0.096, 0.09));
+
+/**
+ * Get a loaded Prime unit model ready to clone: its body (the PrimeUnit node, the rig's root) and
+ * where its eyes are. Null when the file is not a Prime unit (a joint the village needs is missing).
+ */
+function primeTemplate(gltf) {
+  const body = gltf.scene.getObjectByName("PrimeUnit") ?? gltf.scene;
+  const names = [];
+  body.traverse((o) => names.push(o.name));
+  if (missingJoints(names).length) return null;
+  body.updateMatrixWorld(true);
+  const head = body.getObjectByName("J_head").getWorldPosition(new THREE.Vector3());
+  const eyes = new THREE.Box3();
+  body.traverse((o) => {
+    if (o.isMesh && primeMeshInfo(o.name)?.kind === "eye") eyes.expandByObject(o);
+  });
+  const eyeAt = eyes.isEmpty()
+    ? ULTRON_EYE
+    : new THREE.Vector3(
+        (eyes.min.x + eyes.max.x) / 2 - head.x,
+        (eyes.min.y + eyes.max.y) / 2 - head.y,
+        eyes.max.z - head.z,
+      );
+  return { body, eyeAt };
+}
+
+/**
+ * The Prime unit: the Blender-built model (public/models/prime_unit.glb, see tools/blender). It
+ * has the procedural robot's rig and material slots, so every pose, tool and effect works on it.
+ * The geometry is shared by every unit; the materials are the robot's own.
+ */
+function buildPrime(role, template) {
+  const accent = accentFor(role);
+  const m = robotMaterials(accent);
+  const root = new THREE.Group();
+  const body = template.body.clone(true);
+  root.add(body);
+  const j = {};
+  body.traverse((o) => {
+    if (o.name.startsWith("J_")) j[o.name.slice(2)] = o;
+    if (!o.isMesh) return;
+    const info = primeMeshInfo(o.name);
+    o.material = m[info?.material ?? "chrome"];
+    o.castShadow = !info?.glow;
+    o.receiveShadow = false;
+  });
+  roleCrest(j.head, role, m);
+  return finishRobot(root, j, m, accent, { eyeAt: template.eyeAt });
 }
 
 /**
@@ -3444,6 +3523,44 @@ export function createScene3D(opts) {
     dragging: false,
   };
 
+  // Robots are Prime units (public/models/prime_unit.glb) once that model has loaded. New robots
+  // wait a moment for it; when it is missing, broken or slow, or the page has `?bot=classic`, they
+  // are the procedural robot instead.
+  const botModel = {
+    want: botModelChoice(globalThis.location?.search),
+    template: null,
+    state: "off",
+    since: performance.now(),
+    swap: false,
+    disposed: false,
+  };
+  if (botModel.want === "prime") {
+    botModel.state = "loading";
+    new GLTFLoader().load(
+      PRIME_MODEL_URL,
+      (gltf) => {
+        const template = botModel.disposed ? null : primeTemplate(gltf);
+        if (!template) {
+          disposeModel(gltf.scene);
+          botModel.state = "failed";
+          return;
+        }
+        botModel.template = template;
+        botModel.state = "ready";
+        // Robots built while the model was still on its way beam back in as Prime units.
+        botModel.swap = state.robots.size > 0;
+      },
+      undefined,
+      () => {
+        botModel.state = "failed";
+      },
+    );
+  }
+  const modelPending = () =>
+    botModel.state === "loading" && performance.now() - botModel.since < MODEL_WAIT_MS;
+  const buildRobot = (role) =>
+    botModel.template ? buildPrime(role, botModel.template) : buildUltron(role);
+
   // ------------------------------------------------------------------ world building
   function worldSignature(villages) {
     return villages
@@ -3852,6 +3969,14 @@ export function createScene3D(opts) {
   }
 
   function syncRobots(villages, dt, t) {
+    if (botModel.swap) {
+      botModel.swap = false;
+      for (const r of state.robots.values()) {
+        robotGroup.remove(r.root);
+        disposeTree(r.root);
+      }
+      state.robots.clear();
+    }
     const seen = new Set();
     let arrivals = 0;
     villages.forEach((v, idx) => {
@@ -3868,12 +3993,13 @@ export function createScene3D(opts) {
         );
         let r = state.robots.get(key);
         if (!r || r.role !== bot.role) {
+          if (!r && modelPending()) continue; // beam in as a Prime unit once the model is here
           const swap = Boolean(r);
           if (r) {
             robotGroup.remove(r.root);
             disposeTree(r.root);
           }
-          r = buildUltron(bot.role);
+          r = buildRobot(bot.role);
           addRobotFx(r);
           r.role = bot.role;
           r.key = key;
@@ -4297,7 +4423,7 @@ export function createScene3D(opts) {
       }
     }
     if (action.name === "scan" && Math.random() < 0.5) {
-      r.j.head.localToWorld(tmpFoot.set(0, 0.096, 0.09));
+      r.j.head.localToWorld(tmpFoot.copy(r.eyeAt));
       fx.sparks.emit(
         tmpFoot.x,
         tmpFoot.y,
@@ -6374,6 +6500,8 @@ export function createScene3D(opts) {
       if (state.world) disposeTree(state.world.group);
       for (const r of state.robots.values()) disposeTree(r.root);
       for (const r of state.leaving) disposeTree(r.root);
+      botModel.disposed = true;
+      if (botModel.template) disposeModel(botModel.template.body);
       disposeTree(commGroup);
       disposeTree(panoProps);
       composer.dispose?.();

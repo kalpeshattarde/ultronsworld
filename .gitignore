@@ -5,3 +5,7 @@ coverage/
 .DS_Store
 Thumbs.db
 .claude/settings.local.json
+
+# Blender build output (tools/blender/build_prime_unit.py)
+tools/blender/out/
+__pycache__/

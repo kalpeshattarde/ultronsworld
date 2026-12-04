@@ -57,16 +57,18 @@ ultronsworld/
 │   ├── fleet-squads.mjs         # Default squad layout helpers
 │   ├── index.html               # Accessible HTML shell (tabs, map overlay controls, inspector, 360° HUD, burn pill & alert banner)
 │   ├── layout.mjs               # Isometric grid layout, neighborhood island placement & path routing
+│   ├── models/prime_unit.glb    # Prime unit robot for the 3D view (built by tools/blender, ~56k triangles, ~1 MB)
 │   ├── motion.mjs               # Smooth villager walking & interpolated animations
 │   ├── panel.mjs                # DOM side panel (`createElement`/`textContent` only): keyed builder rows, agent controls, burn pill, alert banner
 │   ├── pano-hud.mjs             # 360° view HUD: compass dial, place card & clickable minimap
 │   ├── pano-model.mjs           # Pure 360° maths: look/zoom, compass, minimap, walkable ground, routes
+│   ├── prime-model.mjs          # Pure Prime unit model facts: URL, rig joints, mesh-name → material, `?bot=classic`
 │   ├── project-theme.mjs        # 10 project domain definitions, keywords, tool skins & feature shapes
 │   ├── render-model.mjs         # Pure topic/tool/status/level/sorting helpers + burn, heat, alert & control views
 │   ├── sample.mjs               # Offline `?sample=1` demo payload
 │   ├── scene.mjs                # Classic 2D Canvas renderer (`?render=2d`), Ultron bots, Day/Night & zoom
 │   ├── scene3d-model.mjs        # Pure 3D coordinates, camera presets, android poses, trips & action clips
-│   ├── scene3d.mjs              # Three.js 3D world, Ultron Prime mesh, 360° view, robot animations & links
+│   ├── scene3d.mjs              # Three.js 3D world, Prime unit robots (procedural Ultron fallback), 360° view, animations & links
 │   ├── village.css              # Complete `hsl()` Day/Night/Fullscreen/Org-Chart responsive styling
 │   └── village.mjs              # Client state store, SSE listener, camera/keyboard/UI controller
 │
@@ -74,11 +76,38 @@ ultronsworld/
 │   ├── README.md                # Guide for offline preview & `avw serve --project examples --demo`
 │   ├── TASKS.md                 # Sample Markdown tasks table
 │   ├── agents-village.config.json # Sample multi-building/squad config (`"growth": "auto"`)
+│   ├── prime-unit.jpg           # Prime unit robot, Blender renders (front, three-quarter, back) for the READMEs
+│   ├── prime-village.jpg        # Prime units at work in the 3D village (screenshot) for the READMEs
 │   ├── village-neighbors-night.svg # Multi-project Night Mode SVG preview used in root README
 │   ├── village-preview.html     # 100% self-contained single-file `file://` HTML preview
 │   └── village-preview.svg      # Day Mode 3D/Iso SVG preview used in root README
 │
-└── test/                        # Vitest suite (24 files, 280 tests)
+├── tools/blender/               # Procedural Blender (bpy) model of the Prime unit, an original android design
+│   ├── README.md                # Usage, options, rig, materials, budgets & the village web export
+│   ├── build_prime_unit.py      # CLI entry: `blender -b --factory-startup -P tools/blender/build_prime_unit.py -- ...`
+│   ├── prime_unit/
+│   │   ├── geometry.py          # Pure Python (no bpy): vectors, skull frame, superellipsoid, curves & frames
+│   │   ├── compat.py            # Blender 3.6-4.x API differences (Principled sockets, smoothing, view transform)
+│   │   ├── meshkit.py           # bmesh builders (grid, lathe, tube, extrude) & Mirror/Subsurf/Solidify/Bevel stack
+│   │   ├── materials.py         # Ultron_Primary_Steel, Ultron_Underframe_Iron, Ultron_Active_Crimson
+│   │   ├── rig.py               # Control properties, drivers, Damped Track pistons
+│   │   ├── layout.py            # Pure: the village rig's joints in metres (neck at 1.885 m), A-pose angles
+│   │   ├── skeleton.py          # J_<joint> empties; raises the arms into the A-pose after every part is placed
+│   │   ├── body.py              # Shared body builders: loft plates, louvers, radiators, balls, pistons, conduits
+│   │   ├── head.py              # Part 1: head & faceplate (skull plates, visor, muzzle, chin guard, neck)
+│   │   ├── torso.py             # Part 2: chest shell, core window, ribs, back vents, yoke & collar, waist
+│   │   ├── arms.py              # Part 3: pauldrons, upper arms, elbows, gauntlets, wrists, hands & fingers
+│   │   ├── legs.py              # Part 4: pelvis, hips, thighs, knees, greaves, calf pistons, feet
+│   │   ├── budget.py            # Pure: per-object decimation ratios to fit the web triangle budget
+│   │   ├── glb.py               # Pure: small binary glTF writer/reader with KHR_mesh_quantization
+│   │   ├── webexport.py         # Village .glb: joint nodes, per-joint/kind meshes, decimated to budget
+│   │   ├── studio.py            # Cycles preview studio: lights, camera, glow, head & full-body views
+│   │   └── build.py             # Assemble parts, report counts/height/pistons, save .blend, export .glb, render
+│   └── tests/                   # `python3 -m unittest discover -s tools/blender/tests -v` (no Blender needed)
+│       ├── test_geometry.py     # Vectors, skull frame, curves & frames
+│       └── test_web.py          # Loft, layout, budget & glb writer
+│
+└── test/                        # Vitest suite (25 files, 292 tests)
     ├── agents.test.ts
     ├── board.test.ts
     ├── cli-serve.test.ts        # Full CLI end-to-end spawn & HTTP/hooks verification
@@ -95,6 +124,7 @@ ultronsworld/
     ├── multi-project.test.ts    # Multi-project registry, combined server & port collision checks
     ├── pano-model.test.ts       # 360° look maths, compass, minimap, walkable ground & street routing
     ├── preview.test.ts          # Validates `examples/village-preview.html` (`new Function()`) & SVGs
+    ├── prime-model.test.ts      # Prime unit helpers + the committed .glb: rig, names, budget, height, materials
     ├── pricing.test.ts          # Model matching, cost estimates & price overrides
     ├── project-profile.test.ts
     ├── proxy.test.ts            # Anthropic/OpenAI JSON & SSE passthrough, budgets, kill switch, privacy

@@ -5,6 +5,7 @@
 | [village-preview.html](village-preview.html) | A self-contained demo of Agent Village. Double-click it to open it in Chrome, Edge or Firefox. You don't need Node, a server or an install. |
 | [village-preview.svg](village-preview.svg), [village-neighbors-night.svg](village-neighbors-night.svg) | Still images used in the root [README](../README.md). |
 | [agents-village.config.json](agents-village.config.json), [TASKS.md](TASKS.md) | A small sample project (with `"growth": "auto"`) for the live server's demo mode. |
+| [prime-unit.jpg](prime-unit.jpg), [prime-village.jpg](prime-village.jpg) | The Prime unit robot (Blender renders) and Prime units at work in the live app's 3D village, shown in the root [README](../README.md). |
 
 ---
 
@@ -82,3 +83,14 @@ node bin/avw.mjs serve --project examples --demo
 ```
 
 Open `http://127.0.0.1:4319`. The live app draws the village in **Realistic 3D** (WebGL) with a **Classic 2D** fallback, and has **Village**, **Agents** and **Fleet** tabs. In demo mode, a scripted session walks the buildings, runs checks and sends sample messages, while reading this folder's tasks and git history.
+
+## Prime unit robots
+
+In the server's Realistic 3D view, every builder is a **Prime unit**: an original heavy android modelled in Blender by [`tools/blender/`](../tools/blender/README.md) and loaded from `public/models/prime_unit.glb`. Its chest core glows in the provider's colour, and its eyes and seams pulse as it works.
+
+![Prime unit robot from the front, three-quarter and back](prime-unit.jpg)
+
+![Prime units at work in the 3D village](prime-village.jpg)
+
+- Open `http://127.0.0.1:4319/?bot=classic` to compare with the earlier procedural robot. That robot is also the fallback if the model cannot load.
+- `village-preview.html` keeps drawing its own 2D robots. A browser will not let a page opened from `file://` load the 3D model.

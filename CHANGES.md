@@ -4,6 +4,24 @@ Chronological record of work across both **Claude Code (`[claude-code]`)** and *
 
 ---
 
+## Prime Unit Parts 2-4, and Prime Units as the 3D Village's Robots (`[claude-code]`)
+- **Model (`tools/blender/`):** Parts 2-4 finish the original Prime unit: torso and shoulders, arms and hands, pelvis, legs and feet, in the head's design language (louvers, slatted vents, radiator rings, keels, crimson seams). Body plates are panels on superellipse lofts (`geometry.Loft`) with the same Mirror / Subdivision / Solidify / Bevel stack. Every part hangs from a joint empty (`J_<joint>`) placed like the village robot's rig (`layout.py`), so the model drops onto the existing animations. The unit stands 2.31 m with its feet on Z = 0. The arms are modelled hanging and raised 45° into the A-pose last.
+- **Web export (`--web-glb`):** `webexport.py` bakes the unit for the browser: subdivision 0, no bevels, and the dense parts decimated to a 56k-triangle budget. Each joint gets one mesh per surface kind (`M_<joint>_<steel|iron|seam|eye|core>`), in village units. `glb.py` writes the file with quantized positions and normals (`KHR_mesh_quantization`). The result, `public/models/prime_unit.glb`, is about 1 MB with no textures.
+- **Village (`public/scene3d.mjs`, `public/prime-model.mjs`):** The robots are now Prime units (`buildPrime`). Each robot has its own materials, so its eyes and seams pulse and its chest core takes the provider's accent colour. Poses, tools, jet flames, the beam-in clip and the provider crests work unchanged. New robots wait up to 2.5 s for the model. `buildUltron` stays as the fallback when the model is missing, broken or slow, and `?bot=classic` forces it. `src/server.mjs` serves `.glb` as `model/gltf-binary`.
+- **Docs:** The root README and `examples/README.md` show the Prime unit (`examples/prime-unit.jpg`, `examples/prime-village.jpg`) and explain `?bot=classic` and how to rebuild the model. `examples/village-preview.html` notes that it draws the robots in 2D.
+- **Tests:** `test/prime-model.test.ts` checks the helpers and the committed model: rig offsets, mesh names, triangle budget, height and materials, with no textures. `test/server.test.ts` checks `.glb` serving. That makes 25 files and 292 tests. On the Python side, `tools/blender/tests/test_web.py` covers `Loft`, `layout`, `budget` and `glb`, for 41 tests in all.
+
+---
+
+## Prime Unit Blender Model, Part 1: Head & Faceplate (`[claude-code]`)
+- **What (`tools/blender/`):** A modular Blender Python package that builds the village's Prime unit, an original heavy-android design rather than a copy of any film or comic character. Part 1 is the head and neck, plus the three PBR materials: `Ultron_Primary_Steel` (metallic 0.95, roughness 0.28, edge wear), `Ultron_Underframe_Iron` (metallic 0.8, roughness 0.5) and `Ultron_Active_Crimson` (hue 0.0, emission 12).
+- **How:** Nothing starts from a stock primitive. Each part is a bmesh cage, built on a shared skull frame for the right half only, then finished by Mirror X, Subdivision, Solidify and Bevel. The rig has `jaw_open`, `head_nod` and `head_turn` controls, and cheek pistons that slide as the chin guard opens.
+- **Output:** `.blend`, a flattened-material `.glb` (about 153k triangles) and Cycles preview renders, all into the git-ignored `tools/blender/out/`. The 2.31 m height is checked in the build report.
+- **Tests:** `python3 -m unittest discover -s tools/blender/tests -v` (22 geometry tests, no Blender needed). The Vitest suite is unchanged (24 files, 280 tests).
+- **Next:** Parts 2-4 (torso, arms, legs), then load the full unit into `public/scene3d.mjs`, keeping the procedural robot as the fallback (see `tools/blender/README.md`).
+
+---
+
 ## Offline Preview Catches Up: 360° View, Robot Animations and Simulated Agent Control (`[claude-code]`)
 - **360° View (`examples/village-preview.html`):** The preview now has a street-level perspective view, drawn with its own 2D canvas. Robots are billboards of `drawUltronRobot`.
   - You can drag to look, walk, use the compass and jump from the minimap. **360° from here** stands you beside a robot or building, with a clear line of sight past trees and lamps.
