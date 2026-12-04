@@ -1,6 +1,6 @@
 # Project Context (`CONTEXT.md`)
 
-`ultronsworld` (**Agent Village**) is a strictly local, privacy-preserving 3D & 2D developer visualization tool built with **Node.js 22+ built-ins**, **Three.js (`^0.187.0`, vendored locally)**, **Vanilla ES Modules HTML/CSS**, and **Vitest (`^5.1.2`)**.
+`ultronsworld` (**Agent Village**) is a strictly local, privacy-preserving 3D & 2D developer visualization tool and agent control plane, sold as a paid product (section 6), built with **Node.js 22+ built-ins**, **Three.js (`^0.187.0`, vendored locally)**, **Vanilla ES Modules HTML/CSS**, and **Vitest (`^5.1.2`)**.
 
 ---
 
@@ -8,9 +8,11 @@
 Watch AI coding assistants (Claude Code, Antigravity, ChatGPT/Codex, Gemini, Cursor, Copilot, Aider, Ollama/local LLMs) work across one or multiple codebases on `http://127.0.0.1:<port>` (or standalone offline via `examples/village-preview.html`):
 - **Buildings** map repository folders (`taskPrefixes` + `paths`), gain floors as tasks complete and machinery as folders grow (`"growth": "auto"`).
 - **Proving Ground gates** light green/red as `typecheck`, `lint`, `tests`, and `build` commands pass or fail.
-- **Ultron Prime androids** (in 3D, the Blender-built Prime unit model, with the procedural robot as the fallback) carry domain-adapted tools (`src/project-profile.mjs` + `public/project-theme.mjs`) and exchange color-coded handoffs, questions, answers, blockers, and completion arcs.
+- **Robots** (in 3D, the Blender-built Prime unit model, with the earlier procedural robot as the fallback) carry domain-adapted tools (`src/project-profile.mjs` + `public/project-theme.mjs`) and exchange color-coded handoffs, questions, answers, blockers, and completion arcs.
+- **Villages grow** from a 9x9 clearing to 13x13, 17x17 and 21x21 boards as the codebase grows (section 7), and robots **fly to neighbour villages** whose files their agent works on (section 8).
 - **Company Org Chart (`Agents` tab)** and **Fleet Board (`Fleet` tab)** visualize reporting structure and persisted JSONL agent messages.
 - **Agent control plane (Phase 1, opt-in pieces):** live token/cost burn per session and building, loop and edit-conflict alerts, and Pause / Resume / Approve / Block / budget-cap controls for guarded sessions (section 5).
+- **Command Composer** in the side panel: start a Claude Code or Codex run in a village's folder, scoped to the robot you clicked, or leave a steering note for a running lead agent (section 9).
 
 ---
 
@@ -23,7 +25,7 @@ Watch AI coding assistants (Claude Code, Antigravity, ChatGPT/Codex, Gemini, Cur
 | **2D Fallback & Previews** | HTML5 Canvas 2D (`public/scene.mjs`, `examples/village-preview.html`) | Works with `?render=2d` or zero-server `file://` |
 | **HTTP & Realtime** | `node:http` + Server-Sent Events (`/stream`) | `127.0.0.1` only; max 10 SSE clients; no external network calls |
 | **Robot model** | Binary glTF `public/models/prime_unit.glb` (`model/gltf-binary`) | Built in Blender by `tools/blender/`; about 1 MB, no textures, `KHR_mesh_quantization`; loaded with the vendored `GLTFLoader` |
-| **Testing & Style** | Vitest `^5.1.2`, Prettier `^3.10.1` | 25 test files, 292 tests, Node-only test environment |
+| **Testing & Style** | Vitest `^5.1.2`, Prettier `^3.10.1` | 30 test files, 428 tests, Node-only test environment (`AVW_PRO=1` set by `vitest.config.mts`) |
 
 ---
 
@@ -45,7 +47,10 @@ Every watched project may optionally define an `agents-village.config.json` at i
 - `POST /fleet/messages` runs `looksLikeSecret()` before writing to `fleet/messages.jsonl`.
 - Server responses send `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'self'`, and reject non-local `Host` headers with `HTTP 421`.
 - Frontend DOM generation uses `createElement` + `textContent` exclusively (`innerHTML` is never used).
-- `POST /control/session` and the usage proxy reject non-local `Origin` headers (`403`). The proxy forwards requests and responses unchanged and reads only response `usage` and `model`.
+- `POST /control/session`, `POST /control/prompt` and the usage proxy reject non-local `Origin` headers (`403`). The proxy forwards requests and responses unchanged and reads only response `usage` and `model`.
+- `POST /control/prompt` starts the agent CLI with `child_process.spawn`, an argument array and `shell: false`, never a command string. The prompt goes on the CLI's stdin, never in its arguments, and it is never logged, stored in the state or sent to viewers. The folder is always the real path of a village root this server shows.
+- Steering notes live only in server memory and reach the lead's hook signed (HMAC-SHA256) with a per-user key, so another local program cannot inject one. A robot's active file stays in the private `state.tracking.files`, which `publicState()` strips; only the server reads it, to scope a run.
+- Neighbour visits send only the neighbour's hashed project key and a path relative to its root (`target`, no `..`): never folder names or absolute paths.
 
 ---
 
@@ -76,3 +81,66 @@ Status and the remaining UI steps are tracked in [CONTINUATION.md](CONTINUATION.
   - When a cap is reached it answers `429` (`x-should-retry: false`) in the provider's error shape and alerts the village.
   - Label a session with an `x-avw-session` header.
   - Use the proxy or `--read-usage` for an agent, never both (spend would be counted twice).
+
+---
+
+## 6. License (paid product)
+
+Agent Village is sold through Polar.sh as the **Agent Village Control Plane — Lifetime License: $29 Early Bird for the first 15 buyers (Reg. $99)** (`LICENSE_OFFER` in `src/license.mjs`). There is no free tier and no public npm package (`package.json` is `"private": true`; buyers install from the private repository with `npm install -g .`).
+
+- `avw activate <key>` calls Polar's customer-portal API once and saves the activation in `~/.agent-village/license.json` (file `0600`). Every later run works offline. Only masked keys are ever printed.
+- `avw status [--check]` shows the license (`--check` validates with Polar); `avw deactivate [--local]` frees the activation (`--local` forgets it on this machine only).
+- Every command except `help`, `list`, `activate`, `deactivate`, `status` and `hooks remove` needs a license.
+- Environment: `AVW_LICENSE_DIR` (folder for `license.json` and `steer.key`), `AVW_POLAR_ORG_ID` (overrides the `POLAR_ORG_ID` constant, which must be set before shipping), `AVW_POLAR_SANDBOX=1` (Polar's sandbox), `AVW_PRO=1` (developer and demo-recording override).
+
+---
+
+## 7. Growing villages
+
+A compact project starts on a **9x9 clearing**. The island grows by a 2-cell ring to **13x13**, **17x17**, then **21x21** (`GRID_SIZES` and `GROWTH_STEPS` in `public/layout.mjs`) when tracked source files reach 150 / 600 / 2,000, feature folders reach 3 / 5 / 7, or buildings fill the clearing.
+
+- Every board shares the town square's centre, so existing building tiles never move; new buildings fill one ring at a time.
+- Each new ring brings avenues, lanes, farmland and two landmarks (wind turbine, water tower, observatory, relay mast, monument, solar farm). The 3D and 2D views, the 360° street grid and the camera framing follow the island's size.
+- The browser never shrinks a village while it is open. `?grid=13|17|21` previews a larger board.
+
+---
+
+## 8. Neighbour visits (cross-village flights)
+
+When one server shows several projects as neighbour villages, a robot whose agent reads or edits a file in another village flies there along a curved arc, works at the building that owns the file, and flies home (`public/flight-model.mjs`, `public/motion.mjs`).
+
+- The Claude Code hook and `avw emit` walk up from the file to the nearest project root the server shows, comparing hashed project keys (`neighborTarget` in `src/instances.mjs`), and send `target: {project, path}` with a relative path.
+- The same session (or one of its subagents) reporting from a neighbour village is the same robot visiting, not a second robot. It keeps its place at home; the visited village lights the building, logs the visitor and records checks it runs there.
+- A visit ends on work at home, at `Stop` / `SubagentStop`, or after 45 s with no work over there. `avw emit` defaults to one session per provider and project.
+
+---
+
+## 9. Command Composer (`POST /control/prompt`)
+
+The **Command** box at the top of the side panel (`public/composer.mjs`, pure view model `public/composer-model.mjs`) talks to the active village's lead agent until you click a robot in the 3D or 2D village or its roster row; then it talks to that robot. If the robot you picked leaves, it stays the target, marked as gone, and nothing is sent until you pick another robot or press **Back to lead**.
+
+**Request** (`application/json`, 8 KB at most, checked by `sanitizePromptRequest` in `src/prompt-dispatch.mjs`):
+
+| Field | Values |
+| :--- | :--- |
+| `project` / `root` | Village id or key, and/or its folder. A folder must resolve (`realpath`) to exactly a village root this server shows: never a parent, a subfolder or a link to elsewhere (`403 unregistered_root`). |
+| `target` | `"lead"` (default), or a villager id: `lead:<session>`, `agent:<provider>:<session>`, `sub:<session>:<agentId>` |
+| `mode` | `"run"` (default) or `"steer"` |
+| `provider`, `edits` | `"claude"` (default) or `"codex"`; `edits: true` lets the run edit files |
+| `prompt` | 1 to 4,000 characters |
+
+**Routing:**
+- **Run, lead agent:** the prompt as typed goes to a new run in the village's folder. **Run, any other robot:** the prompt is wrapped with that robot's role, label, area and active file (`scopedPrompt`).
+- **Steer:** a note for the running lead (for a helper, its own lead). Only Claude Code lead agents take notes (`409 cannot_steer` for others, `409 no_live_lead` when none runs).
+
+**How a run starts:**
+- `claude -p` (with `edits`: `--permission-mode acceptEdits`) or `codex exec -` (with `edits`: `--sandbox workspace-write`). The prompt is written to stdin. Codex needs the folder to be a git repository.
+- The CLI comes from `AVW_CLAUDE_BIN` / `AVW_CODEX_BIN` (absolute paths) or a `PATH` search. On Windows a `.exe` runs directly and an npm `.cmd` shim is run as `node <script>`, still without a shell. Missing: `503 cli_missing`.
+- The child gets `AVW_SESSION` (12 hex characters) and `AVW_PORT`, so its hooks report as the robot the village shows; `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT` and `CLAUDE_PROJECT_DIR` are removed. Its output is discarded.
+- At most 4 runs at once (`429 busy`, also when commands arrive together). A run is stopped after 60 minutes. A run without hooks stays on the map while its process lives. The server does not stop its runs when it shuts down, though a Ctrl+C in its terminal reaches them too.
+
+**Steering notes:**
+- Held only in server memory: 5 per session (`429 too_many_notes`), dropped after 15 minutes. The roster shows how many wait; the text never reaches the public state.
+- The lead's next `PostToolUse` or `Stop` hook sends `/events` with a fresh `x-avw-steer` nonce. The answer carries the note signed with HMAC-SHA256 under `~/.agent-village/steer.key` (`0600`, created on first use). The hook checks the signature and prints `{"decision":"block","reason":"<note>"}`, which Claude Code hands to the agent. Notes need the project's hooks (`avw hooks install`).
+
+**Answers:** `202 {ok, kind: "run", project, session, villager, provider, scoped}` or `202 {ok, kind: "steer", project, session, villager, queued}`. Errors are `{ok: false, error: {code, message}}`: `400` bad fields or `project_mismatch`, `403` `bad_origin` / `unregistered_root`, `404` `unknown_project` / `unknown_target`, `405`, `409` `root_missing` / `no_live_lead` / `cannot_steer`, `413`, `415`, `421`, `429`, `500`, `503`.

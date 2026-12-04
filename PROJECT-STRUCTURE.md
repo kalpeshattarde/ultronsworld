@@ -20,46 +20,52 @@ ultronsworld/
 ├── PROJECT-STRUCTURE.md         # This repository file guide
 ├── PROMPT-GUIDE.md              # Agent auto-start & orchestration prompt index (links PROMPTS.md)
 ├── PROMPTS.md                   # Ready-to-paste copy prompts for single & multi-project startups
-├── README.md                    # Main overview, previews, quickstart, CLI & npm publish guide
+├── README.md                    # Main overview, previews, license, quickstart, CLI & private install guide
 ├── SKILL.md                     # Agent skill instructions for running and extending ultronsworld
 ├── USER-GUIDE.md                # End-user guide for UI views, controls, config & troubleshooting
 ├── VALIDATION-REPORT.md         # Verified test, formatting & headless browser checks
-├── package.json                 # Package metadata ("ultronsworld"), `avw`/`ultronsworld` bins, scripts
+├── package.json                 # Package metadata ("ultronsworld", `"private": true`), `avw`/`ultronsworld` bins, scripts
 ├── package-lock.json            # Exact npm lockfile (`three`, `vitest`, `prettier`)
-├── vitest.config.mts            # Vitest config (includes test/**/*.test.ts, 20s timeout)
+├── vitest.config.mts            # Vitest config (includes test/**/*.test.ts, 20s timeout, `AVW_PRO=1` for the suite)
 │
 ├── bin/
-│   └── avw.mjs                  # CLI (`serve`, `ensure`, `list`, `hooks`, `proxy`, `emit`, `msg`, `prompt`, `help`)
+│   └── avw.mjs                  # CLI (`quickstart`, `serve`, `ensure`, `demo`, `list`, `hooks`, `proxy`, `emit`, `msg`, `prompt`, `activate`, `deactivate`, `status`, `help`) and the license gate
 │
 ├── src/                         # Node 22+ backend & CLI runtime (no external runtime deps except three)
 │   ├── board.mjs                # Fleet message validation, secret filter, JSONL persistence, coverage reader
 │   ├── config.mjs               # `agents-village.config.json` loader, defaults, plain-words validation
 │   ├── contract.mjs             # Shared state contract, default squads, usage/control limits & sample state builder
-│   ├── demo.mjs                 # Dynamic scripted multi-provider demo (token spend + one staged edit conflict)
-│   ├── event-model.mjs          # Pure reducer: events -> buildings/topics/states, token burn, loop & conflict alerts, session control
-│   ├── hook.mjs                 # Privacy-preserving stdin hook runner, `classifyBash`, opt-in `--guard` & `--read-usage`
+│   ├── demo.mjs                 # 20-second scripted demo loop: edit conflict, costly retry loop, circuit breaker, a helper visiting next door
+│   ├── event-model.mjs          # Pure reducer: events -> buildings/topics/states, token burn, loop & conflict alerts, session control, neighbour-village visits, private active files, command log lines
+│   ├── hook.mjs                 # Privacy-preserving stdin hook runner, `classifyBash`, visit targets, signed steering notes, opt-in `--guard` & `--read-usage`
 │   ├── install-hooks.mjs        # Safely installs/removes `.claude/settings.local.json` hooks (`--guard`, `--read-usage`)
-│   ├── instances.mjs            # `os.tmpdir()/avw-instances.json` registry, free port & project key helpers
+│   ├── instances.mjs            # `os.tmpdir()/avw-instances.json` registry, free port, project key & neighbour-root lookup helpers
+│   ├── license.mjs              # Polar.sh license: activate / validate / deactivate, `~/.agent-village/license.json`, masked keys
 │   ├── msg.mjs                  # `avw msg send|inbox|thread` CLI client / offline JSONL writer
 │   ├── pricing.mjs              # Pure model price table, model-name matching, cost estimate & price overrides
 │   ├── project-profile.mjs      # Domain scorer + living growth feature folder scanner (MAX_FEATURES = 8)
+│   ├── prompt-dispatch.mjs      # Command Composer: request checks, CLI lookup (no shell), argument arrays, scoped prompts, notes, `startRun`
 │   ├── proxy.mjs                # Opt-in `avw proxy`: 127.0.0.1 Anthropic/OpenAI usage proxy, budgets & kill switch
 │   ├── repo-scan.mjs            # Read-only `TASKS.md` parser, git commit/branch reader, 20s active edits
-│   └── server.mjs               # `127.0.0.1` HTTP server, SSE `/stream`, `/events`, `/control/*`, `/fleet/messages`, `/vendor/three`
+│   ├── server.mjs               # `127.0.0.1` HTTP server, SSE `/stream`, `/events`, `/control/*` (incl. `/control/prompt`), `/fleet/messages`, `/vendor/three`
+│   └── steer.mjs                # Steering-note signing key (`~/.agent-village/steer.key`), HMAC sign/verify, note cleaning
 │
 ├── public/                      # Frontend browser assets served from localhost (ESM, no CDN)
 │   ├── agents-model.mjs         # Pure org chart (Founder -> Teams -> Agents -> Subagents) & comm links
 │   ├── agents-view.mjs          # SVG org chart (wraps teams into rows to fit), zoom & packet animation
 │   ├── boot.js                  # Entry bootstrap loading `village.mjs`
+│   ├── composer-model.mjs       # Pure Command Composer view: who a command goes to, request body, reply text, gone-robot picks
+│   ├── composer.mjs             # Command Composer form in the side panel (textContent and attributes only)
 │   ├── favicon.svg              # Vector icon
 │   ├── fleet-model.mjs          # Pure squad district metrics, coverage bars & message runner state
 │   ├── fleet-scene.mjs          # Fleet canvas district renderer
 │   ├── fleet-squads.mjs         # Default squad layout helpers
-│   ├── index.html               # Accessible HTML shell (tabs, map overlay controls, inspector, 360° HUD, burn pill & alert banner)
-│   ├── layout.mjs               # Isometric grid layout, neighborhood island placement & path routing
+│   ├── flight-model.mjs         # Pure flight arcs for robots visiting a neighbour village (lift-off, cruise, landing)
+│   ├── index.html               # Accessible HTML shell (tabs, map overlay controls, inspector, Command Composer, 360° HUD, burn pill & alert banner)
+│   ├── layout.mjs               # Isometric grid layout, growing boards (9x9 -> 13 -> 17 -> 21), ring landmarks, neighbourhood placement & path routing
 │   ├── models/prime_unit.glb    # Prime unit robot for the 3D view (built by tools/blender, ~56k triangles, ~1 MB)
-│   ├── motion.mjs               # Smooth villager walking & interpolated animations
-│   ├── panel.mjs                # DOM side panel (`createElement`/`textContent` only): keyed builder rows, agent controls, burn pill, alert banner
+│   ├── motion.mjs               # Smooth villager walking, flights to neighbour villages & interpolated animations
+│   ├── panel.mjs                # DOM side panel (`createElement`/`textContent` only): keyed builder rows, agent controls, notes waiting, burn pill, alert banner
 │   ├── pano-hud.mjs             # 360° view HUD: compass dial, place card & clickable minimap
 │   ├── pano-model.mjs           # Pure 360° maths: look/zoom, compass, minimap, walkable ground, routes
 │   ├── prime-model.mjs          # Pure Prime unit model facts: URL, rig joints, mesh-name → material, `?bot=classic`
@@ -89,7 +95,7 @@ ultronsworld/
 │   │   ├── geometry.py          # Pure Python (no bpy): vectors, skull frame, superellipsoid, curves & frames
 │   │   ├── compat.py            # Blender 3.6-4.x API differences (Principled sockets, smoothing, view transform)
 │   │   ├── meshkit.py           # bmesh builders (grid, lathe, tube, extrude) & Mirror/Subsurf/Solidify/Bevel stack
-│   │   ├── materials.py         # Ultron_Primary_Steel, Ultron_Underframe_Iron, Ultron_Active_Crimson
+│   │   ├── materials.py         # Primary steel, underframe iron & active crimson materials
 │   │   ├── rig.py               # Control properties, drivers, Damped Track pistons
 │   │   ├── layout.py            # Pure: the village rig's joints in metres (neck at 1.885 m), A-pose angles
 │   │   ├── skeleton.py          # J_<joint> empties; raises the arms into the A-pose after every part is placed
@@ -107,12 +113,15 @@ ultronsworld/
 │       ├── test_geometry.py     # Vectors, skull frame, curves & frames
 │       └── test_web.py          # Loft, layout, budget & glb writer
 │
-└── test/                        # Vitest suite (25 files, 292 tests)
+└── test/                        # Vitest suite (30 files, 428 tests)
     ├── agents.test.ts
     ├── board.test.ts
     ├── cli-serve.test.ts        # Full CLI end-to-end spawn & HTTP/hooks verification
     ├── config.test.ts
+    ├── control-prompt.test.ts   # /control/prompt security & routing, spawn without a shell, scoped runs, signed steering notes, composer model
     ├── control.test.ts          # Usage events, guarded holds, /control/* endpoints & HTTP rejections
+    ├── cross-village.test.ts    # Neighbour-village visits: hook & emit targets, reducer, server routing, flight arcs
+    ├── demo.test.ts             # The 20-second demo loop's conflict, retry loop and circuit breaker
     ├── event-model.test.ts
     ├── fleet-model.test.ts
     ├── fleet.test.ts
@@ -120,6 +129,7 @@ ultronsworld/
     ├── hook-guard.test.ts       # `--guard` exit codes & stderr, `--read-usage` transcript privacy
     ├── hook.test.ts
     ├── install-hooks.test.ts
+    ├── license.test.ts          # Polar.sh activation, offline validation, masked keys & the CLI license gate
     ├── msg.test.ts
     ├── multi-project.test.ts    # Multi-project registry, combined server & port collision checks
     ├── pano-model.test.ts       # 360° look maths, compass, minimap, walkable ground & street routing
@@ -132,5 +142,6 @@ ultronsworld/
     ├── repo-scan.test.ts
     ├── scene.test.ts
     ├── scene3d-model.test.ts
-    └── server.test.ts
+    ├── server.test.ts
+    └── village-growth.test.ts   # Board sizes, ring slots, landmarks, paths & neighbourhood layout as villages grow
 ```

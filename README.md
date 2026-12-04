@@ -1,6 +1,6 @@
 # Agent Village (`ultronsworld`)
 
-A local developer tool that watches any project's AI builders (Claude Code, ChatGPT/Codex, Gemini, Antigravity, Cursor, Copilot, Aider, or local LLMs like Ollama) inside an interactive **Realistic 3D Three.js village** (plus **Classic 2D** fallback), an **Agents org chart & live communication graph**, and a **Fleet view**. Features **articulated chrome robot agents** (Blender-built **Prime units**, with the earlier procedural robot as the fallback), domain-adapted tools & landmarks, living village growth as your codebase expands, zoom & pan, six 3D camera views (including a walk-around **360° street-level view**), and **multi-project neighbour villages**. Each building represents an area of your repository, its level tracks finished tasks, folder size grows machinery and floors, and checks light up at the Proving Ground.
+A local developer tool that watches any project's AI builders (Claude Code, ChatGPT/Codex, Gemini, Antigravity, Cursor, Copilot, Aider, or local LLMs like Ollama) inside an interactive **Realistic 3D Three.js village** (plus **Classic 2D** fallback), an **Agents org chart & live communication graph**, and a **Fleet view**. Features **articulated chrome robot agents** (Blender-built **Prime units**, with the earlier procedural robot as the fallback), domain-adapted tools & landmarks, living village growth as your codebase expands (from a 9x9 clearing up to a 21x21 island), zoom & pan, six 3D camera views (including a walk-around **360° street-level view**), and **multi-project neighbour villages** whose robots fly over to work next door. A **Command Composer** in the side panel sends your agents new work or a note. Each building represents an area of your repository, its level tracks finished tasks, folder size grows machinery and floors, and checks light up at the Proving Ground.
 
 Built with Node 22+ built-ins, locally vendored **Three.js** (served offline from `/vendor/three/`), plain HTML/CSS, and a Canvas 2D fallback. It runs strictly on your own computer (`127.0.0.1`) with no external network requests and is never shipped to customers.
 
@@ -102,7 +102,9 @@ Pass `--port <number>` or `--port auto` (or set `AVW_PORT`). From a clone withou
 - **Agents Hierarchy & Live Comms Tab:** Click **Agents** (`?view=agents`) to inspect the company org chart (**You · Founder & CEO** -> Project Teams -> Lead Agents -> Subagents) and real-time handoff, question, answer, blocker, done, and pairing communication arcs (also drawn live in 3D via **Agent links** / `?links=0`).
 - **Living Growth & Project-Domain Adaptation:** Automatically detects project context (`video`, `audio`, `game`, `ai`, `email`, `commerce`, `data`, `mobile`, `web`, `software`) to adapt tool rigs, holographic screens, and domain landmarks, while automatically growing building tiers, yard machinery, and new `feat_*` modules as repository folders expand (`"growth": "auto"`).
 - **Zoom, Pan, Rotate & Quality:** Scroll wheel zooms toward your cursor, drag orbits/pans smoothly, double-click flies closer, `+` / `-` / `100%` adjusts zoom (`+`, `-`, `0` keys), **Rotate 90°** (`R`) turns all 4 angles, and **Quality: High / Low** (`?quality=low`) toggles bloom & shadow detail.
+- **Growing villages:** A small project starts on a 9x9 clearing. As it grows (150, 600 and 2,000 tracked files, 3, 5 and 7 feature folders, or a full clearing), the island adds a ring to become 13x13, 17x17 and 21x21, with new avenues, fields and landmarks. Existing buildings never move, and an open page never shrinks a village. Add `?grid=13`, `17` or `21` to preview a larger board.
 - **Neighbour Village Switcher:** When multiple projects are combined, click **All** or any project pill to glide straight to that neighbour island and inspect its Builders, Gates, Git, and Log.
+- **Robots that fly next door:** When an agent reads or edits a file in a neighbour village on the same map, its robot lifts off, flies over to the building that owns the file, works there, and flies home when it is done. Cards and the roster say "visiting <village> / <building>".
 - **Day / Night mode:** Click **Night mode** / **Day mode** in the header (or add `?theme=night` to the URL). Buildings switch on warm lit windows, street lanterns cast pools of light, and stars twinkle overhead.
 - **Full-screen Village mode:** Click **Full screen** (or press `F`) to hide the header and side panel and view **only** the 3D map with a compact floating HUD. Press `F`, `Esc`, or click **Exit full screen** to return.
 
@@ -215,7 +217,22 @@ curl -X POST http://127.0.0.1:4319/control/session -H "content-type: application
   -d '{"session":"<12-char session id>","action":"pause"}'
 ```
 
-The actions are `pause`, `resume`, `approve`, `block` and `budget` (with `budgetUsd`). Session ids are the keys of `sessions` in `GET /state`. The village panel buttons for these are being wired up next (see [CONTINUATION.md](CONTINUATION.md)). Meanwhile, the offline [preview](examples/village-preview.html) shows how they are meant to work. It plays a conflict, a runaway loop and a budget hold with demo numbers.
+The actions are `pause`, `resume`, `approve`, `block` and `budget` (with `budgetUsd`). Session ids are the keys of `sessions` in `GET /state`. The village panel has the same controls: **Pause** / **Resume** and a budget cap on each lead agent's row, and **Approve** / **Block** on held calls. The offline [preview](examples/village-preview.html) plays a conflict, a runaway loop and a budget hold with demo numbers.
+
+---
+
+## Command your agents (Command Composer)
+
+The **Command** box at the top of the side panel sends work to your agents. It talks to the village's lead agent until you click a robot (in the 3D or 2D village, or its row under **Builders**); then it talks to that robot. **Back to lead** goes back, and the inspector card's **Command** button puts your cursor in the box.
+
+- **New run** starts a new agent in the village's project folder: Claude Code (`claude -p`) or Codex (`codex exec`). For the lead agent your text goes as typed. For a helper or another agent, the new run is told it is taking over that robot's role, with its area and the file it is working on. Its robot arrives in the village straight away.
+- **Let it edit files** is off by default. When on, Claude Code runs with `--permission-mode acceptEdits` and Codex with `--sandbox workspace-write`. When off, they keep their default permissions (Codex works read-only).
+- **Note** leaves a message for a running Claude Code lead agent (for a helper, its lead). The lead reads it at its next tool call, or when its turn ends, through the project's hooks (`avw hooks install`). The roster shows how many notes wait. Notes stay in memory only: at most 5 per session, for 15 minutes.
+- If the robot you picked leaves before you send, the box keeps it as the target, says it has left, and sends nothing until you pick another robot or go back to the lead.
+
+You need the `claude` or `codex` command on your `PATH`, or its full path in `AVW_CLAUDE_BIN` / `AVW_CODEX_BIN`. Codex also needs the project to be a git repository. Up to 4 runs go at once, and each is stopped after 60 minutes. The village shows what a run does (its robot, and with the project's hooks its tools and files), not its replies: Claude Code and Codex keep their own session history. Stopping the village does not stop runs already going.
+
+The same commands work over local HTTP from the village page (`POST /control/prompt`); see [CONTEXT.md](CONTEXT.md#9-command-composer-post-controlprompt) for the fields and answers.
 
 ---
 
@@ -226,13 +243,15 @@ Only minimal metadata ever leaves Claude Code to your own computer (`127.0.0.1`)
 - **Project-relative** file path for file tools (files outside the repo become `"(outside repo)"`; the UI displays only the file base name)
 - For shell commands: only the program name and a matched category (`typecheck`, `lint`, `tests`, `git_commit`, etc.)
 
-Never sent or stored: file contents, prompts, full shell commands, tool output, transcript paths, or secrets.
+Never sent or stored: file contents, prompts, full shell commands, tool output, transcript paths, or secrets. A file in a neighbour village is sent as that village's hashed key and a path relative to its folder.
 
 The opt-in extras keep the same rule. `--read-usage` sends only model names and token counts. `avw proxy` passes requests and responses through unchanged and sends the village only each response's usage numbers and model name; prompts, completions, headers and API keys are never stored or logged.
 
+The Command Composer takes commands only from the village page itself (`Origin` check, `403` otherwise). It starts an agent only in the folder of a village this server shows, with `spawn`, an argument list and no shell, and passes your text on the agent's stdin, never on its command line. Your text is never logged, stored in the village state or shown to other viewers. A note reaches your agent only with a signature made with your own key (`~/.agent-village/steer.key`, readable only by you), so no other program can slip one in.
+
 Server guards:
 - Binds `127.0.0.1` only.
-- Rejects requests with non-local `Host` headers (`421`).
+- Rejects requests with non-local `Host` headers (`421`), and control requests from other web pages (`403`).
 - Enforces `application/json` content types (`415`), `8 KB` body caps (`413`), schema validation (`400`), no CORS headers, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, and strict `Content-Security-Policy` (`default-src 'self'`).
 - All DOM updates use `createElement` and `textContent` only (never `innerHTML`).
 
@@ -262,6 +281,7 @@ Switch to the **Fleet** tab to view squad districts, member counts, coverage bar
 - **Headless screenshots:** Pages with a live EventSource (`/stream`) stay open forever under `--virtual-time-budget`. Use `--timeout` or drive headless Chrome over `--remote-debugging-port` with Node's built-in `WebSocket`.
 - **Narrow phone viewports:** Headless Chrome on Windows clamps `--window-size` around 500 px; use Chrome DevTools `Emulation.setDeviceMetricsOverride` (`width: 375`) to test phone layouts cleanly.
 - **Temp paths:** Node on Windows resolves `"/tmp"` to `C:\tmp`; use `os.tmpdir()` in scripts and tests.
+- **Command Composer:** The village runs `claude.exe` directly and runs an npm-installed `claude.cmd` or `codex.cmd` through `node`, so no shell is involved. If it cannot find the CLI, set `AVW_CLAUDE_BIN` or `AVW_CODEX_BIN` to the full path before `avw serve` (PowerShell: `$env:AVW_CLAUDE_BIN = "C:\path\to\claude.exe"`).
 
 ---
 
@@ -307,7 +327,7 @@ python3 -m unittest discover -s tools/blender/tests
 | [CHANGES.md](CHANGES.md) | Unified changelog covering both Claude Code and Antigravity sessions |
 | [CONTINUATION.md](CONTINUATION.md) | Current repository state, workspace transition & next actions |
 | [MEMORY.md](MEMORY.md) | Windows PowerShell, `schannel` TLS, Three.js & Chrome DevTools gotchas |
-| [VALIDATION-REPORT.md](VALIDATION-REPORT.md) | Verified Prettier, Vitest (24 files / 280 tests) & browser check results |
+| [VALIDATION-REPORT.md](VALIDATION-REPORT.md) | Verified Prettier, Vitest (30 files / 428 tests) & browser check results |
 
 ---
 

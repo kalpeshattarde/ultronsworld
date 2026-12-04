@@ -4,6 +4,46 @@ Chronological record of work across both **Claude Code (`[claude-code]`)** and *
 
 ---
 
+## Docs for Milestones 1 and 2, and `avw emit` Under `AVW_SESSION` (`[claude-code]`)
+- **Docs:** `AGENTS.md` gains the paid-product rules, the `/control/prompt` and steering-note boundaries, the full list of pure modules and the current commands. `CONTEXT.md` gains the license, growing villages, neighbour visits and the Command Composer endpoint. `README.md`, `USER-GUIDE.md`, `AGENT-SETUP.md`, `PROJECT-STRUCTURE.md`, `VALIDATION-REPORT.md` and `CONTINUATION.md` are brought up to date. Leftover comic-book wording is gone from the docs; code identifiers stay.
+- **`avw emit`:** without `--session`, a run the village started reports under its `AVW_SESSION`, so a Codex run's pings land on its own robot instead of a second one.
+- **Command Composer message:** a missing CLI now says to install it or set `AVW_CLAUDE_BIN` / `AVW_CODEX_BIN`.
+- **Tests:** 30 files, 428 tests.
+
+---
+
+## `92fa2c1` — Milestone 2C: Command Composer and `POST /control/prompt` (`[claude-code]`)
+- **Command Composer (`public/composer.mjs`, `public/composer-model.mjs`, `public/index.html`):** A **Command** box at the top of the side panel. It talks to the active village's lead agent until you click a robot (3D, 2D or roster); the inspector's **Command** button focuses it. **New run** starts Claude Code or Codex in the village's folder, scoped to the clicked robot's role, area and active file. **Note** queues a steering note for a running Claude Code lead. A picked robot that leaves stays the target, marked gone, until you pick again.
+- **Endpoint (`src/server.mjs`, `src/prompt-dispatch.mjs`):** `127.0.0.1` only, Origin `403`, 8 KB JSON, strict fields, and a folder that must be the real path of a village root. `child_process.spawn` with an argument array and `shell: false`; the prompt goes on stdin; `AVW_SESSION` and `AVW_PORT` are set; output is discarded. At most 4 runs (also for simultaneous commands), 60-minute timeout. The command is never logged, stored in the state or sent to viewers.
+- **Steering notes (`src/steer.mjs`, `src/hook.mjs`):** Memory only (5 per session, 15 minutes), delivered at the lead's next `PostToolUse` or `Stop`, signed with HMAC-SHA256 under `~/.agent-village/steer.key`; the hook checks the signature before printing `{"decision":"block"}`.
+- **Tests:** `test/control-prompt.test.ts` (66 tests).
+
+---
+
+## `bdea5d9` — Milestone 2B: Robots Fly to Neighbour Villages (`[claude-code]`)
+- When an agent reads or edits a file in a neighbour village on the same map, its robot lifts off, flies along a curved arc to the building that owns the file, works there and flies home (on work at home, `Stop` / `SubagentStop`, or 45 s of quiet).
+- The hook and `avw emit` send only the neighbour's hashed key and a relative path (`target`). The same session reporting from a neighbour village is the same robot visiting.
+- 3D and 2D flight arcs (`public/flight-model.mjs`, `public/motion.mjs`), "visiting <village> / <building>" on cards and rows, and a visiting helper in the demo. `avw emit` defaults to one session per provider and project.
+- **Tests:** `test/cross-village.test.ts` (22 tests).
+
+---
+
+## `2b70bb7` — Milestone 2A: Villages Grow from 9x9 to 13, 17 and 21 (`[claude-code]`)
+- Compact projects start on a 9x9 clearing; the island grows by a 2-cell ring (13x13, 17x17, 21x21) at 150 / 600 / 2,000 tracked files, 3 / 5 / 7 feature folders, or a full clearing. Existing building tiles never move.
+- New rings bring avenues, lanes, farmland and landmarks (wind turbine, water tower, observatory, relay mast, monument, solar farm) in 3D, 2D and the 360° view. An open page never shrinks a village; `?grid=13|17|21` previews a larger board.
+- Fixes a blank 3D view at high quality: a zero-length pipe put NaN pixels into the bloom pass.
+- **Tests:** `test/village-growth.test.ts` (16 tests).
+
+---
+
+## `3e81abc` — Milestone 1: Paid License Gate, Quickstart, 20-Second Demo, Conflict Beams and Heat Rings (`[claude-code]`)
+- **Phase 1 UI wired in:** combined panel state, Pause / Resume / Approve / Block / budget cap from rows and the card, the burn pill and alert banner, 3D heat rings and a pooled crimson conflict beam, 2D heat ellipses and dashed beams, and the Agents conflict kind.
+- **License (`src/license.mjs`):** Polar.sh activation saved in `~/.agent-village/license.json` for offline use, masked keys only, `avw activate | deactivate [--local] | status [--check]`. Every other command except `help`, `list` and `hooks remove` needs a license.
+- **Launch:** `avw quickstart` (config, guard + usage hooks, village, usage proxy, browser, base URL exports), the 20-second `avw demo` loop, `serve --open`, and a private package installed from the private repository.
+- **Tests:** `test/license.test.ts`, `test/demo.test.ts` and more guardrail and render-model checks.
+
+---
+
 ## Prime Unit Parts 2-4, and Prime Units as the 3D Village's Robots (`[claude-code]`)
 - **Model (`tools/blender/`):** Parts 2-4 finish the original Prime unit: torso and shoulders, arms and hands, pelvis, legs and feet, in the head's design language (louvers, slatted vents, radiator rings, keels, crimson seams). Body plates are panels on superellipse lofts (`geometry.Loft`) with the same Mirror / Subdivision / Solidify / Bevel stack. Every part hangs from a joint empty (`J_<joint>`) placed like the village robot's rig (`layout.py`), so the model drops onto the existing animations. The unit stands 2.31 m with its feet on Z = 0. The arms are modelled hanging and raised 45° into the A-pose last.
 - **Web export (`--web-glb`):** `webexport.py` bakes the unit for the browser: subdivision 0, no bevels, and the dense parts decimated to a 56k-triangle budget. Each joint gets one mesh per surface kind (`M_<joint>_<steel|iron|seam|eye|core>`), in village units. `glb.py` writes the file with quantized positions and normals (`KHR_mesh_quantization`). The result, `public/models/prime_unit.glb`, is about 1 MB with no textures.
@@ -120,11 +160,11 @@ Chronological record of work across both **Claude Code (`[claude-code]`)** and *
 
 ---
 
-## `248c8af` — Sculpted 3D Ultron Prime Units, Scrollable Agents View & Preview Update (`[antigravity]` + `[claude-code]`)
-- **Ultron Prime 3D Mesh (`public/scene3d.mjs`):** Built sculpted chrome/gunmetal Ultron Prime androids (`buildUltron`) with overhanging brow plates, deep orbital sockets, inward-slanted crimson eyes, ear rotor pods, swept upper crests, downward-curving jaw blade mandibles, 4-vent glowing mouth grille, layered V-pectoral chest armor, hexagonal reactor core + glowing rib vents, rear scapular armor & segmented spine vertebrae, multi-tiered pauldrons, beveled gauntlets, hip rotors, thigh/calf plates, knee guards, and split metallic boots.
+## `248c8af` — Sculpted 3D Robot Units, Scrollable Agents View & Preview Update (`[antigravity]` + `[claude-code]`)
+- **Classic Robot 3D Mesh (`public/scene3d.mjs`):** Built sculpted chrome/gunmetal robot androids (`buildUltron`) with overhanging brow plates, deep orbital sockets, inward-slanted crimson eyes, ear rotor pods, swept upper crests, downward-curving jaw blade mandibles, 4-vent glowing mouth grille, layered V-pectoral chest armor, hexagonal reactor core + glowing rib vents, rear scapular armor & segmented spine vertebrae, multi-tiered pauldrons, beveled gauntlets, hip rotors, thigh/calf plates, knee guards, and split metallic boots.
 - **Follow Bot & 3D Camera Polish (`public/scene3d.mjs`):** Added 3/4 portrait preference (`heroThetaForBot`), zoom/rotate target lock on `selectedBot`, initial `followPending` lock once live bots arrive, elevated comm-link apexes (`linkEnd`) clearing heads, unobstructed angle selection (`clearThetaForBot` from Claude Code), and immediate Night-mode startup initialization without fade-in delay.
 - **Scrollable Company Org Chart (`[claude-code]` preserved in `public/agents-view.mjs`, `public/index.html`, `public/village.css`):** Added `.agents-scroll` native-scale wrapper, horizontal scroll-centering on `Founder & CEO` once visible, and readable role titles.
-- **Examples Updated:** Upgraded `examples/village-preview.html` (`drawUltronRobot` Ultron Prime silhouette + `.agents-scroll` Founder-centered graph), added `"growth": "auto"` to `examples/agents-village.config.json`, and updated `examples/README.md`.
+- **Examples Updated:** Upgraded `examples/village-preview.html` (`drawUltronRobot` robot silhouette + `.agents-scroll` Founder-centered graph), added `"growth": "auto"` to `examples/agents-village.config.json`, and updated `examples/README.md`.
 
 ---
 

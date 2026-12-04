@@ -2,7 +2,7 @@
 // Command Composer: POST /control/prompt security and routing, steering notes and their signed
 // hand-over through the hook, the CLI launch (explicit argument lists, no shell, prompt on stdin),
 // and the composer's view model.
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import http from "node:http";
 import {
@@ -20,6 +20,7 @@ import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   activeFileOf,
@@ -52,6 +53,8 @@ import { controlView } from "../public/render-model.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const HOOK = path.join(ROOT, "src", "hook.mjs");
+const BIN = path.join(ROOT, "bin", "avw.mjs");
+const execFileAsync = promisify(execFile);
 const PROMPT = "Fix the login bug; then run `npm test` && $(whoami) > out.txt";
 
 const apps: any[] = [];
@@ -850,7 +853,8 @@ describe("POST /control/prompt runs", () => {
     expect(r.status).toBe(503);
     expect(r.json.error).toEqual({
       code: "cli_missing",
-      message: "Claude Code (claude) is not installed on this computer's PATH.",
+      message:
+        "Claude Code (claude) is not on this computer's PATH. Install it, or set AVW_CLAUDE_BIN to its full path.",
     });
     expect(none.spawner.calls).toHaveLength(0);
 
@@ -1158,6 +1162,31 @@ describe("steer key and hook helpers", () => {
     expect(canTakeNote({ event: "PreToolUse" })).toBe(false);
     expect(canTakeNote({ event: "Stop", provider: "gemini" })).toBe(false);
   });
+
+  it("avw emit reports under AVW_SESSION too, so a Codex run's pings land on its own robot", async () => {
+    const { app, port, villages, roots } = await village();
+    const run = await command(port, {
+      project: villages[0].key,
+      provider: "codex",
+      prompt: "tidy the helpers",
+    });
+    expect(run.status).toBe(202);
+    const { session, villager } = run.json;
+    expect(villager).toBe(`agent:codex:${session}`);
+    const emit = (extra: string[]) =>
+      execFileAsync(
+        process.execPath,
+        [BIN, "emit", "--project", roots[0], "--provider", "codex", ...extra],
+        { env: { ...process.env, AVW_SESSION: session, AVW_PORT: String(port) } },
+      );
+    await emit(["--event", "PreToolUse", "--tool", "Edit", "--path", "src/helpers.ts"]);
+    const codex = villagersOf(app).filter((v) => v.provider === "codex");
+    expect(codex.map((v) => v.id)).toEqual([villager]);
+    expect(codex[0].activity).toMatch(/helpers\.ts/);
+    // --session still wins over the environment.
+    await emit(["--event", "SessionStart", "--session", "other0000001"]);
+    expect(villagersOf(app).filter((v) => v.provider === "codex")).toHaveLength(2);
+  }, 20_000);
 });
 
 // ------------------------------------------------------------------ reducer

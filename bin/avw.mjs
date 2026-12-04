@@ -8,6 +8,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { CONFIG_FILENAME, loadConfigOrThrow } from "../src/config.mjs";
 import { GUARD_TIMEOUT, USAGE_LIMITS } from "../src/contract.mjs";
+import { sessionFromEnv } from "../src/hook.mjs";
 import { checkGuardTimeout, installHooks } from "../src/install-hooks.mjs";
 import {
   findFreePort,
@@ -96,8 +97,9 @@ Options:
   --open              With serve, open the village in your browser once it is up
   --path <file>       With emit, the file being worked on. A file in a neighbour village that the
                       same server shows makes the robot fly over to work there
-  --session <id>      With emit, the session (default: one per provider and project). The same
-                      session reporting from a neighbour village flies its robot over there
+  --session <id>      With emit, the session (default: AVW_SESSION in a run the village started,
+                      else one per provider and project). The same session reporting from a
+                      neighbour village flies its robot over there
 
 Run "avw proxy --help" for the usage proxy options.
 `;
@@ -549,10 +551,13 @@ async function cmdEmit(argv) {
   const key = projectKey(projectRoot);
   const provider = readFlag(argv, "provider") ?? "custom";
   const event = readFlag(argv, "event") ?? "PreToolUse";
-  // Without --session, each project gets its own session per provider: agents in two villages
-  // never look like one session working in both (which would fly one robot between them).
+  // Without --session, a run started from the Command Composer reports as the robot the village
+  // made for it (AVW_SESSION). Otherwise each project gets its own session per provider: agents
+  // in two villages never look like one session working in both (which would fly one robot
+  // between them).
   const session =
     readFlag(argv, "session") ??
+    sessionFromEnv(process.env) ??
     `${provider.replace(/[^A-Za-z0-9]/g, "").slice(0, 6)}${key.slice(0, 6)}`;
   const tool = readFlag(argv, "tool");
   const file = readFlag(argv, "path");

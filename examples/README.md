@@ -58,15 +58,13 @@ If your system asks for reduced motion, robots snap into place, the emotes are h
 
 ### How this compares with the live app
 
-The preview shows the agent controls the live app is getting. Some of them are not in the live app yet.
-
-**In the live app today** (`avw serve`):
-- spend tracking, through the opt-in `--read-usage` hook or the usage proxy;
-- loop and conflict detection;
-- the opt-in guard hook, which holds calls until you decide;
+The preview simulates agent controls that the live app (`avw serve`) has for real:
+- spend tracking, through the opt-in `--read-usage` hook or the usage proxy, with the burn pill and heat rings;
+- loop and conflict detection, with the alert banner and conflict beams;
+- Pause / Resume / Approve / Block and budget caps on builder rows and the card, and the opt-in guard hook that holds calls until you decide;
 - the `POST /control/session` actions.
 
-See [Cost, loops and conflicts](../README.md#cost-loops-and-conflicts-opt-in-agent-control) for these. The panel buttons and heat rings are still being wired into the live UI (see [CONTINUATION.md](../CONTINUATION.md)).
+The live app also has features the preview does not show yet: villages that grow from a 9x9 clearing to 21x21, robots that fly to neighbour villages, and the Command Composer. See [Cost, loops and conflicts](../README.md#cost-loops-and-conflicts-opt-in-agent-control) and [Command your agents](../README.md#command-your-agents-command-composer).
 
 The preview prices calls with the same per-million-token input and output rates as [`src/pricing.mjs`](../src/pricing.mjs), without cache discounts. Local models cost $0.
 

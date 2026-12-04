@@ -29,15 +29,17 @@ node bin/avw.mjs serve --project ../my-project
 # Combine multiple projects as connected neighbour villages:
 node bin/avw.mjs serve --project ../frontend --project ../backend --demo
 ```
-*(After `npm install -g .` in your clone of the private repository, use `avw` in place of `node bin/avw.mjs`. Every command except `help`, `list`, `activate`, `deactivate` and `status` needs an activated license: run `avw activate <your-license-key>` once.)*
+*(After `npm install -g .` in your clone of the private repository, use `avw` in place of `node bin/avw.mjs`. Every command except `help`, `list`, `activate`, `deactivate`, `status` and `hooks remove` needs an activated license: run `avw activate <your-license-key>` once.)*
 
 ---
 
 ## 2. Understanding the Village World
 - **Buildings:** Represent repository areas (`workshop`, `engine_house`, `vault`, `archive`, `gatehouse`, `proving_ground`, `town_square`). Completed task counts raise building heights/storeys (`extraFloors`), and folder growth adds machinery pods & new `feat_*` buildings (`"growth": "auto"`).
 - **Proving Ground:** Gate pedestals glow green on passing checks (`typecheck`, `lint`, `tests`, `build`) and red when a check fails.
+- **A growing island:** A small project starts on a 9x9 clearing. As it grows (more tracked files or feature folders, or buildings filling the clearing), the island adds a ring at a time: 13x13, 17x17, then 21x21, with new avenues, fields and landmarks such as a wind turbine, a water tower and an observatory. Buildings already standing never move, and an open page never shrinks the village.
 - **Robots:** Each active AI provider (`Claude Code`, `Antigravity`, `ChatGPT/Codex`, `Gemini`, `Cursor`, `Copilot`, `Aider`, `Local LLM`) appears as an articulated metallic robot carrying domain-matched tools.
 - **Robot Animations:** A unit beams in behind a scan ring when its session starts and beams out when it ends. It strolls or runs along the streets for short trips and jet-hops over the roofs for long ones (foot-thruster flames, take-off smoke, landing dust). It powers up when it starts working, celebrates when it finishes, and turns toward its partner while messages are being sent. Idle units glance at the camera when you come close. With reduced motion turned on in your system settings, every animation snaps to its final pose.
+- **Visiting neighbours:** With several projects on one map, a robot whose agent works on a file in a neighbour village lifts off, flies over to the building that owns that file, works there, and flies home when it is done. Its card and roster row say "visiting <village> / <building>".
 - **Communication Arcs:** Glowing trajectories link senders and receivers for `handoff`, `question`, `answer`, `blocker`, `done`, and pairing links.
 
 ---
@@ -61,7 +63,7 @@ The camera buttons sit on the map (top left). **View options** (bottom left) swi
 | **Night mode** | Switch between a sunlit world and a starry night with lit windows and glow |
 
 ### Inspector card
-Clicking a robot shows what it is doing, where, and which tool it holds. The buttons are **360° from here**, **Follow** / **Stop following**, **Zoom to**, and the emotes **Wave**, **Celebrate**, **Scan**, **Power up** and **Jet hop** (hidden when reduced motion is on). Clicking a building shows its level, tasks and recent activity, with **360° from here** and **Zoom to**.
+Clicking a robot shows what it is doing, where, and which tool it holds. The buttons are **360° from here**, **Command** (type a command for this robot, see section 6), **Follow** / **Stop following**, **Zoom to**, and the emotes **Wave**, **Celebrate**, **Scan**, **Power up** and **Jet hop** (hidden when reduced motion is on). Clicking a building shows its level, tasks and recent activity, with **360° from here** and **Zoom to**.
 
 ### 360° View (`?cam=pano`)
 A street-level view you can turn all the way around:
@@ -90,6 +92,28 @@ The card at the top right names where you stand (building, bridge, or street).
 ---
 
 ## 5. Tabs Overview
-- **Village Tab:** Live 3D/2D map that fills the window, with the side panel (Builders with a live count, Proving Ground, Buildings, Git commits, Activity Log, Agent Links, and the collapsible "Start the village from your AI builder" copy buttons). On phones the panel moves under the map and the inspector becomes a bottom sheet.
+- **Village Tab:** Live 3D/2D map that fills the window, with the side panel (the **Command** box, Builders with a live count, Proving Ground, Buildings, Git commits, Activity Log, Agent Links, and the collapsible "Start the village from your AI builder" copy buttons). On phones the panel moves under the map and the inspector becomes a bottom sheet.
 - **Agents Tab (`?view=agents`):** Company org chart (**You · Founder & CEO** → Project Teams → Lead Agents → Subagents) with animated message packets. **Fit** shows the whole company, stacking teams into rows when that makes them larger; `-` / `+` zoom and the chart scrolls. Click any unit to select it in the 3D village.
 - **Fleet Tab (`?view=fleet`):** Squad districts, coverage progress bars, and message board stream.
+
+---
+
+## 6. Sending Commands (Command Composer)
+
+The **Command** box at the top of the side panel sends work to your agents. The line under **Command** says who gets it.
+
+1. **Pick who to talk to.** By default it is the village's lead agent. Click a robot in the 3D or 2D village, or its row under **Builders**, to talk to that robot instead. **Back to lead** goes back.
+2. **Choose how to send it:**
+   - **New run** starts a new agent in the project's folder. Pick **Claude Code** or **Codex** under **Agent**. For a helper or another agent, the new run is told it is taking over that robot's role, with its area and the file it is working on.
+   - **Note** (Claude Code lead agents only) leaves a message for the running lead; for a helper, it goes to that helper's lead. The lead reads it after its next tool call or when its turn ends. The lead's row shows how many notes wait.
+3. Tick **Let it edit files** only when the run may change files. Without it, Claude Code asks before editing, and Codex works read-only.
+4. Type the command and press **Send** (or **Leave note**), or Ctrl+Enter. The line under the box says what happened; for a run, watch for its robot.
+
+If the robot you picked leaves the village before you send, the box keeps it as the target, says it has left, and sends nothing until you pick another robot or press **Back to lead**. Your text stays in the box.
+
+**What you need:**
+- `claude` or `codex` installed on this computer. If the village cannot find it, set `AVW_CLAUDE_BIN` or `AVW_CODEX_BIN` to its full path before starting the village.
+- For notes: the project's Claude Code hooks (`avw hooks install --project <folder>`).
+- For Codex: the project must be a git repository.
+
+**Limits:** up to 4 runs at once, each stopped after 60 minutes; up to 5 notes per lead, dropped after 15 minutes if not picked up. The village shows what a run does, not its replies: open the session in Claude Code or Codex to read them. Stopping the village does not stop runs already going.

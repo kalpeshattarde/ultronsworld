@@ -899,7 +899,7 @@ export function createVillageServer({
       return err(
         503,
         "cli_missing",
-        `${PROVIDER_NAMES[provider]} (${bin}) is not installed on this computer's PATH.`,
+        `${PROVIDER_NAMES[provider]} (${bin}) is not on this computer's PATH. Install it, or set ${bin === "codex" ? "AVW_CODEX_BIN" : "AVW_CLAUDE_BIN"} to its full path.`,
       );
     }
     const scoped = bot && !isLeadId(bot.id) ? contextOf(entry, bot) : null;

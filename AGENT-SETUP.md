@@ -32,6 +32,9 @@ node bin/avw.mjs hooks remove --project /path/to/your-repo
 - Hook events subscribed: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `SubagentStart`, `SubagentStop`, `Stop`, `PreCompact`, `SessionEnd`.
 - Existing settings in `.claude/settings.local.json` are preserved; `LEGACY_MARKERS` upgrades older paths (`agent-village/hook.mjs`, `agents-virtual-world/src/hook.mjs`, `ultronsworld/src/hook.mjs`).
 - `--autostart` spawns `avw ensure` detached at most once per `10,000 ms` cooldown per project key and **always exits `0`** so Claude Code is never blocked when the visualizer is stopped.
+- A file outside the project but inside a **neighbour village** the same server shows is sent as that village's hashed key and the path inside it (`target`), so the robot flies over to work there. Folder names and absolute paths are never sent.
+- **Command Composer notes:** at a lead agent's `PostToolUse` and `Stop`, the hook asks the village for a waiting note, sending a fresh random nonce. The note comes back signed with the key in `~/.agent-village/steer.key`; the hook checks the signature and prints `{"decision":"block","reason":"<note>"}`, which Claude Code hands to the agent. A note with a bad signature is ignored. Helpers never take their lead's notes.
+- **`AVW_SESSION`:** a run the village starts from the Command Composer carries `AVW_SESSION` (and `AVW_PORT`). The hook reports under that session, so the run's events land on the robot the village already shows for it.
 
 ---
 
@@ -50,6 +53,9 @@ avw emit --project /path/to/your-repo --provider chatgpt --event PreToolUse --to
 avw emit --project /path/to/your-repo --provider gemini --event PostToolUse --tool Bash
 avw emit --project /path/to/your-repo --provider local --name "Local LLM" --event Stop
 ```
+
+- Without `--session`, `avw emit` uses one session per provider and project, so agents in two villages never look like one session. Inside a run the village started (Command Composer), it uses `AVW_SESSION` instead, so a Codex run's pings land on the robot the village made for it. `--session` always wins.
+- `--path` may point into a neighbour village the same server shows (for example `../api/src/auth.ts`): the robot flies over to work there.
 
 ### B. Commit Signature Detection (`src/repo-scan.mjs`, `src/config.mjs`)
 Commits whose subject includes configured tags automatically animate the matching builder walking to the **Gatehouse** on each repository scan:
@@ -76,6 +82,8 @@ Any file modified within the last `20` seconds (`ACTIVE_EDIT_WINDOW_MS = 20_000`
    # or comma-separated:
    avw serve --projects /path/to/frontend,/path/to/backend --port 4319
    ```
+   When an agent works on a file in another village on the map, its robot flies there, works at the building that owns the file, and flies home when it is done (on work at home, at the end of its turn, or after 45 s with no work over there).
+
    Or declare `"neighbors"` permanently inside your primary project's `agents-village.config.json`:
    ```json
    {
@@ -100,3 +108,15 @@ avw msg inbox --project . --to api-lead --limit 20
 avw msg thread <message-id> --project .
 ```
 Messages with credential-looking patterns (`sk-ant-`, `AKIA...`, `ghp_`, `xoxb-`, JWTs, PEM keys, inline `password=`) are rejected before writing.
+
+---
+
+## 6. Agents Started from the Village (Command Composer)
+
+The **Command** box in the village side panel can start a new Claude Code or Codex run in a village's folder, or leave a note for a running Claude Code lead agent. For those runs:
+
+- The village finds the CLI on `PATH`, or at the absolute path in `AVW_CLAUDE_BIN` / `AVW_CODEX_BIN`. It runs it with an argument list and no shell: `claude -p` or `codex exec -`, with the prompt on stdin. **Let it edit files** adds `--permission-mode acceptEdits` (Claude Code) or `--sandbox workspace-write` (Codex).
+- The run gets `AVW_SESSION` and `AVW_PORT`, so the project's Claude Code hooks, or `avw emit` calls in a Codex run, report as its robot. Without hooks or pings the robot still shows while the process runs.
+- Codex needs the folder to be a git repository (`codex exec` refuses others unless told to skip that check, which the village never does).
+- Notes need the project's Claude Code hooks (`avw hooks install`; no `--guard` needed).
+- The village keeps no output from a run. Read the session in Claude Code or Codex.
