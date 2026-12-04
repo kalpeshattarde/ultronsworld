@@ -37,6 +37,11 @@ Key lessons and fixes recorded across **Claude Code (`[claude-code]`)** and **An
 - **Map Overlays Follow the Stage, Not the Viewport:** On desktop the side panel takes `clamp(300px, 26vw, 380px)`, so up to about 1180px the map is phone-narrow (624px wide at 960). The camera bar and the village switcher need about 820px side by side, so the phone arrangement (switcher and 360° card under the camera bar, zoom and compass at the bottom right) applies up to 1179px. The header's status column is `minmax(max-content, 1fr)`, so it never wraps; the brand title ellipsises instead.
 - **Bot Keys:** 3D and 2D robots are keyed `${villageId}:${villagerId}`, and villager ids already contain `:` (`lead:S`, `agent:<provider>:S`, `sub:S:<agent>`). Checking `key.includes(":")` cannot tell a raw id from a full key; match against the known keys instead.
 
+- **Prime Unit Model (`public/models/prime_unit.glb`):**
+  - `disposeTree` frees only `userData.owned` geometry and materials, so cloned Prime units share the model's geometry safely. The scene's `dispose()` frees the template once (`disposeModel`).
+  - `KHR_mesh_quantization` positions are normalized int16 with one uniform scale per mesh node, so normals need no correction. Accessor `min`/`max` stay in raw integer units, because the spec says `normalized` does not change them, and three.js rescales them itself.
+  - New robots wait (up to `MODEL_WAIT_MS`) for the model rather than beaming in as procedural robots and swapping. If the model lands later, the existing robots are rebuilt and beam in again.
+
 ---
 
 ## 4. Agent Control Plane Lessons (Phase 1)
@@ -55,3 +60,12 @@ Key lessons and fixes recorded across **Claude Code (`[claude-code]`)** and **An
   - Streaming chat reports usage only when the client sets `stream_options.include_usage`. The proxy never rewrites requests, so such streams pass through uncounted.
 - **Proxy Reading:** the proxy asks upstream for `accept-encoding: identity` so usage can be read without decompressing. It stops parsing SSE text deltas once the model is known, and only parses events that contain `"usage"`.
 - **Budget 429s:** stop responses send `x-should-retry: false` and the provider's own error shape, so SDKs stop instead of retrying in a loop.
+
+---
+
+## 5. Blender Model Lessons (`tools/blender/`)
+- **Fan Caps vs Solidify:** A fan cap wound against its grid (`mk.fan_cap(..., reverse=True)` on the pauldron pole) leaves the mesh with mixed normals, and Solidify then pushes the cap out into a huge flat disc. Wind caps like their grid. When a render shows stray plates, list the largest evaluated objects to find them.
+- **Place First, Rotate Last:** `mk.place` and `world_location` add up parent locations and ignore rotation. Rotate joints (the A-pose) only after every part is placed (`skeleton.apply_a_pose`). The web export puts the joints back at rest (`webexport.rest_pose`).
+- **Decimate Before Solidify:** Collapse-decimating after Solidify can fuse a thin plate's two faces. The export inserts Decimate before Solidify, so the surface thins first and then gets its thickness. Solidify rims make the first triangle estimate run about 7% over, so the export measures and retries.
+- **Normals Across Versions:** `mesh.calc_normals_split()` exists up to Blender 4.0; from 4.1 corner normals are always current. `MeshLoopTriangle.split_normals` works in both.
+- **Headless Blender:** Debian's Blender uses the system Python, so the glTF exporter needs `python3-numpy`. Our own `glb.py` writer needs nothing beyond the standard library.

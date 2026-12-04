@@ -6,7 +6,7 @@ Command line (Blender 3.6 LTS to 4.x)::
         --reset --blend tools/blender/out/prime_unit.blend --render tools/blender/out/renders
 
 Inside Blender: open this file in the Text Editor and press Run Script; it
-builds the head into the open file without other options.
+builds the whole unit into the open file without other options.
 """
 
 from __future__ import annotations

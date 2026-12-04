@@ -169,7 +169,7 @@ def run(opts: Options) -> dict:
     if opts.web_glb:
         from . import webexport
 
-        info["web_glb"] = webexport.export(built, opts.web_glb)
+        info["web_glb"] = webexport.export(opts.web_glb)
     if opts.render_dir:
         info["renders"] = studio.render_all(bpy.context.scene, built, os.path.abspath(opts.render_dir), opts.views,
                                             samples=opts.samples, resolution=opts.resolution)

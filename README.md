@@ -1,6 +1,6 @@
 # Agent Village (`ultronsworld`)
 
-A local developer tool that watches any project's AI builders (Claude Code, ChatGPT/Codex, Gemini, Antigravity, Cursor, Copilot, Aider, or local LLMs like Ollama) inside an interactive **Realistic 3D Three.js village** (plus **Classic 2D** fallback), an **Agents org chart & live communication graph**, and a **Fleet view**. Features **Ultron-style articulated chrome robot agents**, domain-adapted tools & landmarks, living village growth as your codebase expands, zoom & pan, six 3D camera views (including a walk-around **360° street-level view**), and **multi-project neighbour villages**. Each building represents an area of your repository, its level tracks finished tasks, folder size grows machinery and floors, and checks light up at the Proving Ground.
+A local developer tool that watches any project's AI builders (Claude Code, ChatGPT/Codex, Gemini, Antigravity, Cursor, Copilot, Aider, or local LLMs like Ollama) inside an interactive **Realistic 3D Three.js village** (plus **Classic 2D** fallback), an **Agents org chart & live communication graph**, and a **Fleet view**. Features **articulated chrome robot agents** (Blender-built **Prime units**, with the procedural Ultron-style robot as the fallback), domain-adapted tools & landmarks, living village growth as your codebase expands, zoom & pan, six 3D camera views (including a walk-around **360° street-level view**), and **multi-project neighbour villages**. Each building represents an area of your repository, its level tracks finished tasks, folder size grows machinery and floors, and checks light up at the Proving Ground.
 
 Built with Node 22+ built-ins, locally vendored **Three.js** (served offline from `/vendor/three/`), plain HTML/CSS, and a Canvas 2D fallback. It runs strictly on your own computer (`127.0.0.1`) with no external network requests and is never shipped to customers.
 
@@ -16,6 +16,22 @@ Want to see Agent Village immediately with **zero Node server or installation**?
 | 3D Isometric Village (Day Mode) | Combined Neighbour Villages (Night Mode) |
 | :---: | :---: |
 | ![Agent Village 3D Isometric Preview](examples/village-preview.svg) | ![Combined Neighbour Villages Night Preview](examples/village-neighbors-night.svg) |
+
+### Prime unit robots
+
+In the full app's 3D view, every AI builder is a **Prime unit**. It is an original heavy android, modelled in Blender from Python code ([tools/blender/](tools/blender/README.md)). It has jointed arms and legs, crimson heat seams, and a chest core that glows in its provider's colour. The village loads it from `public/models/prime_unit.glb` (about 1 MB, no textures). Each unit walks, works, jet-hops, beams in and celebrates with the same animations as before.
+
+![Prime unit robot from the front, three-quarter and back](examples/prime-unit.jpg)
+
+![Prime units at work in the 3D village](examples/prime-village.jpg)
+
+- To use the earlier procedural robot instead, add `?bot=classic` to the URL. That robot is also the fallback if the model cannot load.
+- The standalone preview above, and the Classic 2D view, draw their own 2D robots.
+- To rebuild the model after changing the Blender code, use Blender 3.6 to 4.x:
+
+```bash
+blender -b --factory-startup -P tools/blender/build_prime_unit.py -- --reset --web-glb public/models/prime_unit.glb
+```
 
 ---
 
@@ -75,6 +91,7 @@ Pass `--port <number>` or `--port auto` (or set `AVW_PORT`).
 - **Realistic 3D & Classic 2D:** Runs on Three.js WebGL by default (**Realistic 3D** with shadows, bloom, waterfalls, welding sparks, sky/stars, and articulated robots) and falls back cleanly or toggles anytime to **Classic 2D** (`?render=2d`).
 - **Camera Views:** Switch between **Orbit**, **Top-Down**, **Street**, **360° View**, **Follow Bot** (smoothly frames any active robot from an unobstructed 3/4 angle), and **Cinematic** auto-tour (`V` cycles views, `C` toggles Cinematic).
 - **360° View (`?cam=pano`):** Stand at eye level and drag to look all the way around. Click the ground or a street arrow to walk there, use `W`/`A`/`S`/`D` or the arrow keys, read the compass, and jump anywhere from the minimap. Select a robot or building and choose **360° from here** to stand right beside it.
+- **Prime units:** In 3D the robots are Prime units, a heavy android modelled in Blender (`tools/blender/`) with jointed arms and legs, crimson heat seams and a chest core in each provider's colour. Add `?bot=classic` to the URL to use the original procedural robot instead. That robot is also the fallback when the model cannot load.
 - **Robot Animations:** Units beam in when a session starts and beam out when it ends, stroll or run along the streets, jet-hop over the roofs for long trips, power up when they start working, celebrate when they finish, and turn to face each other when they exchange messages. The inspector card has **Wave**, **Celebrate**, **Scan**, **Power up** and **Jet hop** buttons. Reduced-motion settings snap everything to its final pose.
 - **Agents Hierarchy & Live Comms Tab:** Click **Agents** (`?view=agents`) to inspect the company org chart (**You · Founder & CEO** -> Project Teams -> Lead Agents -> Subagents) and real-time handoff, question, answer, blocker, done, and pairing communication arcs (also drawn live in 3D via **Agent links** / `?links=0`).
 - **Living Growth & Project-Domain Adaptation:** Automatically detects project context (`video`, `audio`, `game`, `ai`, `email`, `commerce`, `data`, `mobile`, `web`, `software`) to adapt tool rigs, holographic screens, and domain landmarks, while automatically growing building tiers, yard machinery, and new `feat_*` modules as repository folders expand (`"growth": "auto"`).
@@ -281,6 +298,12 @@ npm test
 npm run format:check
 ```
 
+The Blender model has its own pure-Python tests, which need no Blender:
+
+```bash
+python3 -m unittest discover -s tools/blender/tests
+```
+
 ---
 
 ## Documentation Index
@@ -295,6 +318,7 @@ npm run format:check
 | [AGENTS.md](AGENTS.md) & [GEMINI.md](GEMINI.md) | Core developer/AI agent engineering rules and Windows/Antigravity guidelines |
 | [SKILL.md](SKILL.md) | Reusable AI skill workflow for operating & extending `ultronsworld` |
 | [CONTEXT.md](CONTEXT.md) | Stack, config schema & security boundary summary |
+| [tools/blender/README.md](tools/blender/README.md) | How the Prime unit robot is built in Blender and exported for the 3D village |
 | [CHANGES.md](CHANGES.md) | Unified changelog covering both Claude Code and Antigravity sessions |
 | [CONTINUATION.md](CONTINUATION.md) | Current repository state, workspace transition & next actions |
 | [MEMORY.md](MEMORY.md) | Windows PowerShell, `schannel` TLS, Three.js & Chrome DevTools gotchas |

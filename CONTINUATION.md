@@ -1,14 +1,14 @@
 # Session Handoff & Continuation (`CONTINUATION.md`)
 
 > Last synced across **Claude Code (`[claude-code]`)** and **Antigravity (`[antigravity]`)** sessions.
-> Last update: 2026-12-04 `[claude-code]`, part way through **Phase 1** of the AI Agent Control Plane upgrade. The 360° view / UI branch (`claude/gallant-bohr-kysqvk`) is merged into `main`; Part 1 of the Prime unit Blender model is on that branch (section 4).
+> Last update: 2026-12-04 `[claude-code]`, part way through **Phase 1** of the AI Agent Control Plane upgrade. The 360° view / UI branch (`claude/gallant-bohr-kysqvk`) is merged into `main`; the Prime unit Blender model (Parts 1-4) and its use as the 3D village's bots are on that branch (section 4).
 
 ---
 
 ## 1. Current Repository State
 - **GitHub Repository:** `https://github.com/kalpeshattarde/ultronsworld.git` (`branch: main`)
 - **NPM Package Name:** `ultronsworld` (`bin`: `avw`, `ultronsworld`, version `0.1.0`)
-- **Tests:** `24` Vitest files, `280` tests passing; `npm run format:check` clean.
+- **Tests:** `25` Vitest files, `292` tests passing; `npm run format:check` clean. Blender model: 41 Python tests (`python3 -m unittest discover -s tools/blender/tests`).
 - **Latest Code State:**
   - Merge of `claude/gallant-bohr-kysqvk` into `main`: 360° street-level view, robot animation set, app shell UI/UX overhaul and Follow Bot fixes (`be7cc35`, `273f0b3`, `5438887`), combined with Phase 1 below. See "Notes for whoever resumes" for what moved.
   - `0d0f02c` `feat(control): Phase 1 ...`: Phase 1 backend for the agent control plane, the panel and header UI pieces, and these handoff notes. Section 3 lists what is done and what is left.
@@ -92,7 +92,7 @@ The goal is an **AI Agent Control Plane + 120-Person Team Village + Online Repo 
 - Grow the grid from 11x11 to 15x15 to 21x21 while canonical building positions stay fixed.
 - Repo and Squad districts. Org chart: Org → Repo/Squad → Devs → Agents → Subagents.
 - Shared robot materials.
-- 3-tier LOD: beacons, `InstancedMesh` crowds, and full `buildUltron` up close.
+- 3-tier LOD: beacons, `InstancedMesh` crowds, and full robots (`buildPrime`, or the `buildUltron` fallback) up close. Prime units already share one geometry set; only their materials are per robot.
 - Crowd pooling: a building with more than 6 bots shows 6 plus a `+N bots · $X.XX` badge.
 - Limit `updateLabels` to about 15 labels.
 - SSE delta streaming.
@@ -134,11 +134,12 @@ The goal is an **AI Agent Control Plane + 120-Person Team Village + Online Repo 
 
 ## 4. Other Next Actions
 1. **Prime unit Blender model (`tools/blender/`, on `claude/gallant-bohr-kysqvk`):**
-   - Part 1 is done: the head and faceplate, plus the three PBR materials. It is an original android design; keep it that way rather than copying a film character.
-   - Next are Part 2 (torso and shoulders), Part 3 (arms and hands) and Part 4 (pelvis and legs, feet on Z = 0, A-pose, 2.31 m tall).
-   - Then bring the full unit into the 3D village as a `.glb`, keeping `buildUltron` as the fallback. `tools/blender/README.md` has the plan.
-   - Build with Blender 3.6 to 4.x: `blender -b --factory-startup -P tools/blender/build_prime_unit.py -- --reset --render tools/blender/out/renders`.
-   - Test the geometry with `python3 -m unittest discover -s tools/blender/tests -v`.
+   - Parts 1-4 are done: head and faceplate, torso and shoulders, arms and hands, pelvis, legs and feet, plus the three PBR materials. The unit stands 2.31 m in the A-pose with its feet on Z = 0. It is an original android design; keep it that way rather than copying a film character.
+   - The 3D village uses it: `public/models/prime_unit.glb` (about 56k triangles, 1 MB) is loaded by `buildPrime` in `public/scene3d.mjs`. `buildUltron` is the fallback, and `?bot=classic` forces it.
+   - After changing the model, rebuild the web file and commit it: `blender -b --factory-startup -P tools/blender/build_prime_unit.py -- --reset --web-glb public/models/prime_unit.glb`. `test/prime-model.test.ts` checks its rig, names, budget and height.
+   - Renders: add `--render tools/blender/out/renders` (Blender 3.6 to 4.x, Cycles).
+   - Test the pure Python with `python3 -m unittest discover -s tools/blender/tests -v`.
+   - Ideas: a jaw node in the web model for talking, a lower-detail model for crowds (Phase 2 LOD).
 2. **Clean up the legacy folder:** close any IDE window on `agents-virtual-world`, then delete it.
 3. **Optional npm publish**, so `npx -y ultronsworld` works from anywhere:
    ```bash

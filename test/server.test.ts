@@ -159,6 +159,19 @@ describe("static files and contract", () => {
     expect((await req("POST", "/contract.mjs", { headers: json, body: "{}" })).status).toBe(405);
   });
 
+  it("serves the Prime unit model as binary glTF, and its loader from the vendored three.js", async () => {
+    const glb = await req("GET", "/models/prime_unit.glb");
+    expect(glb.status).toBe(200);
+    expect(glb.headers["content-type"]).toBe("model/gltf-binary");
+    expect(glb.headers["cache-control"]).toBe("no-store");
+    expect(glb.headers["x-content-type-options"]).toBe("nosniff");
+    expect(glb.text.startsWith("glTF")).toBe(true);
+    expect((await req("GET", "/models/missing.glb")).status).toBe(404);
+    const loader = await req("GET", "/vendor/three/examples/jsm/loaders/GLTFLoader.js");
+    expect(loader.status).toBe(200);
+    expect(loader.text).toContain("/vendor/three/build/three.module.js");
+  });
+
   it("serves allowed vendored three.js modules with rewritten bare imports and blocks traversal", async () => {
     const core = await req("GET", "/vendor/three/build/three.module.js");
     expect(core.status).toBe(200);
