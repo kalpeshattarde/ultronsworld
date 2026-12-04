@@ -30,9 +30,9 @@ The preview runs straight from `file://`. Its robots, spend and alerts are dummy
 
 The robots move every 2.6 seconds, and **Step Bots** moves them one step at a time. After a few moments:
 
-1. **About 10 s in:** Ultron-Claude and Ultron-Antigravity both edit `session.ts`. A crimson dashed link joins them, and Antigravity's edit is held as a **Conflict**.
-2. **About 30 s in:** Ultron-Codex starts retrying an edit in a loop. Its spend jumps, so its ring and the header turn amber. After five tries its next call is held as a **Loop**.
-3. **After about a minute:** Ultron-Claude reaches its $1.80 budget cap, and its next model call is held as **Budget**. On a budget hold, **Approve** lets one call through. To keep the robot working, raise or clear the cap on its card.
+1. **About 10 s in:** Prime-Claude and Prime-Antigravity both edit `session.ts`. A crimson dashed link joins them, and Antigravity's edit is held as a **Conflict**.
+2. **About 30 s in:** Prime-Codex starts retrying an edit in a loop. Its spend jumps, so its ring and the header turn amber. After five tries its next call is held as a **Loop**.
+3. **After about a minute:** Prime-Claude reaches its $1.80 budget cap, and its next model call is held as **Budget**. On a budget hold, **Approve** lets one call through. To keep the robot working, raise or clear the cap on its card.
 
 A hold you don't answer is blocked after about 45 seconds. The live guard does the same after `--guard-timeout`, which is 600 seconds by default. The conflict and the loop come back about a minute after they clear.
 
@@ -72,7 +72,7 @@ The preview prices calls with the same per-million-token input and output rates 
 
 ### Editing the preview
 
-Keep it to one inline `<script>`: no `type="module"` and no `src`. Build DOM with `createElement` and `textContent` (never `innerHTML`), and write colours as `hsl()` custom properties. Keep the Ultron Prime robot design in `drawUltronRobot`. [`test/preview.test.ts`](../test/preview.test.ts) checks these rules and compiles the script with `new Function()`.
+Keep it to one inline `<script>`: no `type="module"` and no `src`. Build DOM with `createElement` and `textContent` (never `innerHTML`), and write colours as `hsl()` custom properties. Keep the classic robot design in `drawUltronRobot`. [`test/preview.test.ts`](../test/preview.test.ts) checks these rules and compiles the script with `new Function()`.
 
 ---
 

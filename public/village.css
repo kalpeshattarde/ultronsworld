@@ -65,6 +65,7 @@
   --v-warn: hsl(38 95% 50%);
   --v-stop: hsl(352 75% 42%);
   --v-run: hsl(215 75% 38%);
+  --v-heat: hsl(172 70% 36%);
 
   /* AI Provider tokens */
   --v-lead: hsl(215 75% 38%);
@@ -152,6 +153,7 @@
   --v-dark: hsl(222 25% 14%);
   --v-glow: hsl(46 98% 60%);
   --v-win-lit: hsl(44 98% 66%);
+  --v-heat: hsl(172 75% 52%);
 
   color-scheme: dark;
 }
@@ -1796,6 +1798,168 @@ body[data-fullscreen="true"] .hud-tr {
 
 .ag-arrow.k-done {
   fill: var(--tone-ok);
+}
+
+/* Conflict links: crimson in the 3D labels and the Agents chart (dashed, like the 2D beam). */
+.l3d-link.k-conflict {
+  border-color: hsl(350 95% 55%);
+}
+
+.ag-link.k-conflict,
+.ag-packet.k-conflict {
+  stroke: var(--tone-stop);
+}
+
+.ag-link.k-conflict {
+  stroke-dasharray: 6 4;
+}
+
+.ag-arrow.k-conflict {
+  fill: var(--tone-stop);
+}
+
+/* Agent control: the header spend pill, the alert banner, and per-agent controls. */
+.burn {
+  border-color: var(--tone-run);
+  background: var(--tone-run-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.burn::before {
+  background: var(--tone-run);
+  opacity: 1;
+}
+
+.burn-label,
+.burn-rate {
+  color: var(--v-ink-2);
+  font-weight: 500;
+}
+
+.burn[data-level="high"] {
+  border-color: var(--tone-warn);
+  background: var(--tone-warn-soft);
+}
+
+.burn[data-level="high"]::before {
+  background: var(--tone-warn);
+  animation: live-pulse 1.1s ease-in-out infinite;
+}
+
+.alert-banner {
+  position: relative;
+  z-index: 4;
+  display: grid;
+  gap: 4px;
+  padding: 6px 16px;
+  background: var(--v-surface);
+  border-bottom: 1px solid var(--v-line);
+}
+
+.alert-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 6px 4px 10px;
+  border: 1px solid var(--tone);
+  border-left-width: 4px;
+  border-radius: 8px;
+  background: var(--tone-bg);
+}
+
+.alert-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.85rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-usage {
+  font-variant-numeric: tabular-nums;
+}
+
+.row-alert {
+  margin-top: 4px;
+  padding: 3px 8px;
+  border-left: 3px solid var(--tone);
+  border-radius: 4px;
+  background: var(--tone-bg);
+  color: var(--v-ink);
+  font-size: 0.82rem;
+}
+
+.row-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.btn-xs {
+  min-height: 28px;
+  padding: 2px 9px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.budget-input {
+  width: 6.5em;
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 1px solid var(--v-line);
+  border-radius: 6px;
+  background: var(--v-surface);
+  color: var(--v-ink);
+  font: inherit;
+  font-size: 0.8rem;
+}
+
+/* A short notice over the map: a refused control, a license change. */
+.toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  z-index: 60;
+  max-width: min(92vw, 520px);
+  padding: 8px 14px;
+  border: 1px solid var(--tone-warn);
+  border-radius: 10px;
+  background: var(--v-surface);
+  color: var(--v-ink);
+  box-shadow: 0 6px 24px var(--v-shadow);
+  font-size: 0.88rem;
+  transform: translateX(-50%);
+}
+
+.toast[data-tone="ok"] {
+  border-color: var(--tone-ok);
+}
+
+@media (max-width: 600px) {
+  /* Phones: the pill keeps just the total so the header stays on one line. */
+  .burn-label,
+  .burn-rate {
+    display: none;
+  }
+
+  .burn {
+    padding: 2px 8px;
+  }
+
+  .alert-banner {
+    padding: 6px 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .burn[data-level="high"]::before {
+    animation: none;
+  }
 }
 
 @media (max-width: 420px) {

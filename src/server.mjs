@@ -892,7 +892,8 @@ export function createVillageServer({
                     syncState();
                   }
                 },
-                { config: entry.config, immediate: idx === 0, intervalMs: 1500 + idx * 250 },
+                // Neighbour villages play the same loop a few seconds apart.
+                { config: entry.config, offsetMs: idx * 3500 },
               );
               demoStoppers.push(stopVillage);
               let n = idx * 2;

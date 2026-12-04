@@ -242,7 +242,7 @@ function drawTownHall(ctx, x, y, p) {
 }
 
 function drawActiveMember(ctx, x, y, color, p) {
-  // Miniature Ultron squad sentinel
+  // Miniature squad sentinel robot
   ctx.save();
   ctx.globalAlpha = 0.22;
   disc(ctx, x + 1, y + 1, 4.5, p.dark);
@@ -262,7 +262,7 @@ function drawActiveMember(ctx, x, y, color, p) {
     0.8,
   );
   disc(ctx, x, y - 7.5, 1.4, color);
-  // Ultron helmet & ear horns
+  // Robot helmet & ear horns
   poly(
     ctx,
     [

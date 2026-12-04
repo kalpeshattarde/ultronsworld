@@ -1,6 +1,6 @@
 # Validation & Test Report (`VALIDATION-REPORT.md`)
 
-> Verified across clean local clones on commit `ea0cf40` (code/package/docs rename to `ultronsworld`), `248c8af` (3D Ultron Prime + example preview), and re-verified after adding the documentation suite. Re-verified on 2026-12-03 on branch `claude/gallant-bohr-kysqvk` after the 360° view, robot animation and UI/UX work. Re-verified again on 2026-12-03 after merging that branch into `main` with the Phase 1 control plane (`0d0f02c`).
+> Verified across clean local clones on commit `ea0cf40` (code/package/docs rename to `ultronsworld`), `248c8af` (3D classic robot + example preview), and re-verified after adding the documentation suite. Re-verified on 2026-12-03 on branch `claude/gallant-bohr-kysqvk` after the 360° view, robot animation and UI/UX work. Re-verified again on 2026-12-03 after merging that branch into `main` with the Phase 1 control plane (`0d0f02c`).
 
 ---
 
@@ -33,7 +33,7 @@
 - `test/proxy.test.ts` (17 tests) — Anthropic and OpenAI usage parsing (JSON and SSE), byte-for-byte passthrough, session and daily budgets (`429`), runaway calls-per-minute kill switch, paused sessions, localhost only
 - `test/render-model.test.ts` (28 tests) — Topics, tool labels, status badges, building levels, token burn formatting, heat-ring levels, burn pill, alert banner and per-agent controls
 - `test/repo-scan.test.ts` (4 tests) — Markdown `TASKS.md` table parsing & git metadata scanning
-- `test/scene.test.ts` (3 tests) — 2D layout projections & Ultron renderer contract checks
+- `test/scene.test.ts` (3 tests) — 2D layout projections & robot renderer contract checks
 - `test/scene3d-model.test.ts` (16 tests) — 3D world placement, footprints, `extraFloors`, camera coordinates, walk vs jet-hop trips, flight poses, emotes and action clips (celebrate, wave, transmit, spawn, power-up, head look)
 - `test/server.test.ts` (9 tests) — HTTP `127.0.0.1` security guards (`421`, `415`, `413`, `400`, `405`), `/stream` SSE, vendored `/vendor/three` import rewriting & path traversal blocking
 
@@ -41,7 +41,7 @@
 
 ## 2. Live Browser & Visual Verification Results
 - **3D WebGL Live App (`http://127.0.0.1:4391/` via headless Chrome DevTools WebSocket):**
-  - Inspected Ultron Prime 3D hero close-up in Day Mode (`Follow Bot` 3/4 portrait) and Night Mode, confirming sculpted head crests/mandibles/visor, layered chest core, Follow Bot framing, and 0 console errors.
+  - Inspected the classic robot's 3D hero close-up in Day Mode (`Follow Bot` 3/4 portrait) and Night Mode, confirming sculpted head crests/mandibles/visor, layered chest core, Follow Bot framing, and 0 console errors.
   - Inspected `Agents` org chart tab with `.agents-scroll` verifying horizontal scroll-centering on `You · Founder & CEO`.
 - **Standalone Offline Preview (`file:///.../examples/village-preview.html`):**
   - Rendered both `Follow Bot` zoomed close-up (`DrawUltronRobot` chrome/crimson details & welding animations) and `3 Neighbor Villages` → `Agents` hierarchy tab cleanly via headless Chrome CDP with zero runtime exceptions.

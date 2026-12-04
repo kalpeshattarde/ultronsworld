@@ -1163,7 +1163,7 @@ body[data-fullscreen="true"] .village {
       <div class="top-main">
         <h1>Agent Village — Standalone 3D Dummy Preview</h1>
         <p class="note">
-          Single-file preview with dummy Ultron AI agents: 360° street view, robot animations, live spend, loop &amp; conflict holds, growth machinery and the company org chart. No backend server required. In the full app's 3D view the robots are Blender-built Prime units; this offline file draws them in 2D.
+          Single-file preview with sample robot agents: 360° street view, robot animations, live spend, loop &amp; conflict holds, growth machinery and the company org chart. No backend server required. In the full app's 3D view the robots are Blender-built Prime units; this offline file draws them in 2D.
         </p>
       </div>
       <div class="top-status">
@@ -1230,12 +1230,12 @@ body[data-fullscreen="true"] .village {
           <div id="inspector" class="inspector" role="dialog" aria-label="Inspector" hidden></div>
         </div>
         <p id="map-help" class="map-help">
-          Scroll to zoom, drag to pan, click any Ultron robot or building to inspect. Press V to cycle views, R to rotate, F for full screen. Works directly via file://.
+          Scroll to zoom, drag to pan, click any robot or building to inspect. Press V to cycle views, R to rotate, F for full screen. Works directly via file://.
         </p>
       </section>
 
       <section id="agents-stage" class="stage" aria-label="Agent organisation and communication" hidden>
-        <p class="note">Company hierarchy and live agent-to-agent communication graph. Click any Ultron Prime unit to fly to it in 3D, or scroll to inspect wider fleets.</p>
+        <p class="note">Company hierarchy and live agent-to-agent communication graph. Click any robot unit to fly to it in 3D, or scroll to inspect wider fleets.</p>
         <div class="agents-legend" aria-label="Link colour legend">
           <span class="chip">Reports to</span>
           <span class="chip tone-run">Handoff</span>
@@ -1256,7 +1256,7 @@ body[data-fullscreen="true"] .village {
 
       <aside class="panel" aria-label="Dummy village details">
         <details open>
-          <summary><h2 class="sec-title">Dummy Builders (Ultron Units) <span id="builders-count" class="muted"></span></h2></summary>
+          <summary><h2 class="sec-title">Sample Builders (Robot Units) <span id="builders-count" class="muted"></span></h2></summary>
           <ul id="builders" class="list"></ul>
         </details>
         <details open>
@@ -2114,7 +2114,7 @@ function sortLog(log, limit = 50) {
 
 // 3D Isometric & Top-Down Canvas 2D engine for Agent Village.
 // Features 4-way camera rotation, multi-village neighbour islands, Day/Night hsl() lighting,
-// Ultron-style metallic robot agents, realistic tool icons, and working mechanic animations.
+// Metallic robot agents, realistic tool icons, and working mechanic animations.
 
 const FONT = 'system-ui, "Segoe UI", Arial, sans-serif';
 const FALLBACK_COLOR = "hsl(0 0% 50%)";
@@ -3017,7 +3017,7 @@ function buildingAt(ux, uy, buildingsOrIds, tiles = TILES, cameraOpts = {}) {
   return best ? best.id : null;
 }
 
-/** Hit-test Ultron robot agents in projected world coordinates, preferring closest match. */
+/** Hit-test robot agents in projected world coordinates, preferring closest match. */
 function villagerAt(ux, uy, villagers = [], cameraOpts = {}) {
   let best = null;
   for (const v of villagers) {
@@ -3331,7 +3331,7 @@ function roleColor(p, role) {
 }
 
 /**
- * Draw realistic animated tools & working mechanic rigs held/operated by an Ultron robot.
+ * Draw realistic animated tools & working mechanic rigs held/operated by a robot.
  */
 function drawTopicTool(ctx, p, x, y, topic, now, reduced, accent) {
   const t = reduced ? 0 : now;
@@ -3500,7 +3500,7 @@ function drawTopicTool(ctx, p, x, y, topic, now, reduced, accent) {
 }
 
 /**
- * Draw an Avengers Ultron-inspired articulated metallic robot builder:
+ * Draw the classic articulated metallic robot builder:
  * gunmetal chrome exoskeleton, shoulder pauldrons, glowing chest reactor,
  * swept-back ear horns/crests, glowing slanted eyes, and segmented mouth grille!
  */
@@ -3649,7 +3649,7 @@ function drawUltronRobot(ctx, P, p, v, now, reduced) {
   line(ctx, [x - 2.7, y - 10.2], [x + 2.7, y - 10.2], p.metalHi, 0.7);
   line(ctx, [x - 2.4, y - 8.7], [x + 2.4, y - 8.7], p.metalHi, 0.65);
 
-  // Sculpted Ultron Prime V-tapered chest core + angled layered pectoral plates
+  // Sculpted V-tapered chest core + angled layered pectoral plates
   poly(
     ctx,
     [
@@ -3716,7 +3716,7 @@ function drawUltronRobot(ctx, P, p, v, now, reduced) {
   line(ctx, [x - 7.8, y - 19.3], [x - 4.8, y - 20.2], accent, 1.0);
   line(ctx, [x + 7.8, y - 19.3], [x + 4.8, y - 20.2], accent, 1.0);
 
-  // Glowing crimson/ember Ultron chest reactor & horizontal rib seam vents
+  // Glowing crimson/ember chest reactor & horizontal rib seam vents
   line(ctx, [x - 4.2, y - 13.0], [x - 2.0, y - 13.0], p.stop, 0.85);
   line(ctx, [x + 2.0, y - 13.0], [x + 4.2, y - 13.0], p.stop, 0.85);
   poly(
@@ -3776,10 +3776,10 @@ function drawUltronRobot(ctx, P, p, v, now, reduced) {
     }
   }
 
-  // Iconic Ultron Prime sculpted helmet: ear rotor pods, swept crests & jaw blade mandibles
+  // Sculpted helmet: ear rotor pods, swept crests & jaw blade mandibles
   const hx = x;
   const hy = y - 24.5;
-  // Swept-back upper angular Ultron crests
+  // Swept-back upper angular crests
   poly(
     ctx,
     [
@@ -3874,12 +3874,12 @@ function drawUltronRobot(ctx, P, p, v, now, reduced) {
     p.ink,
     0.65,
   );
-  // Menacing inward-slanted glowing crimson-orange Ultron eyes
+  // Inward-slanted glowing crimson-orange eyes
   line(ctx, [hx - 2.5, hy - 1.2], [hx - 0.65, hy - 0.45], p.stop, 1.65);
   line(ctx, [hx + 2.5, hy - 1.2], [hx + 0.65, hy - 0.45], p.stop, 1.65);
   disc(ctx, hx - 1.4, hy - 0.8, 0.72, p.glow);
   disc(ctx, hx + 1.4, hy - 0.8, 0.72, p.glow);
-  // Jagged crimson glowing Ultron mouth grille (4 vertical vents)
+  // Jagged crimson glowing mouth grille (4 vertical vents)
   for (const mx of [-1.6, -0.55, 0.55, 1.6]) {
     line(ctx, [hx + mx, hy + 0.9], [hx + mx, hy + 2.6], p.stop, 0.95);
   }
@@ -4117,7 +4117,7 @@ function drawScene(ctx, frame) {
 
   drawNeighborRoads(ctx, nh, p, angle, projection);
 
-  // Layer 2: Depth-sorted buildings and Ultron robot agents across all islands
+  // Layer 2: Depth-sorted buildings and robot agents across all islands
   const items = [];
   list.forEach((v, idx) => {
     const isl = nh.islands[idx] ?? nh.islands[0];
@@ -5374,9 +5374,9 @@ function makeDummyBuildings(seed = 0) {
 
 const INITIAL_SINGLE = {
   id: "acme-web",
-  name: "Ultron Demo Village",
+  name: "Agent Village Demo",
   projectId: "acme-web",
-  projectName: "Ultron Demo Village",
+  projectName: "Agent Village Demo",
   theme: "software",
   landmark: "browser_tower",
   updatedAt: new Date().toISOString(),
@@ -5388,11 +5388,11 @@ const INITIAL_SINGLE = {
     build: { status: "pass", at: new Date().toISOString() }
   },
   villagers: [
-    { id: "u-claude", name: "Ultron-Claude", role: "lead", provider: "claude", agentType: "backend-mechanic", at: "engine_house", activity: "Welding API pipeline", status: "working", lastSeenAt: new Date().toISOString() },
-    { id: "u-ag", name: "Ultron-Antigravity", role: "antigravity", provider: "antigravity", agentType: "ui-designer", at: "market_hall", activity: "Drafting 3D dashboard", status: "working", lastSeenAt: new Date().toISOString() },
-    { id: "u-codex", name: "Ultron-Codex", role: "chatgpt", provider: "chatgpt", agentType: "security-auditor", at: "guard_tower", activity: "Laser scanning auth", status: "working", lastSeenAt: new Date().toISOString() },
-    { id: "u-gemini", name: "Ultron-Gemini", role: "gemini", provider: "gemini", agentType: "ai-engineer", at: "town_square", activity: "Tuning neural lattice", status: "working", lastSeenAt: new Date().toISOString() },
-    { id: "u-local", name: "Ultron-Local", role: "local", provider: "local", agentType: "qa-tester", at: "proving_ground", activity: "Probing unit tests", status: "working", lastSeenAt: new Date().toISOString() },
+    { id: "u-claude", name: "Prime-Claude", role: "lead", provider: "claude", agentType: "backend-mechanic", at: "engine_house", activity: "Welding API pipeline", status: "working", lastSeenAt: new Date().toISOString() },
+    { id: "u-ag", name: "Prime-Antigravity", role: "antigravity", provider: "antigravity", agentType: "ui-designer", at: "market_hall", activity: "Drafting 3D dashboard", status: "working", lastSeenAt: new Date().toISOString() },
+    { id: "u-codex", name: "Prime-Codex", role: "chatgpt", provider: "chatgpt", agentType: "security-auditor", at: "guard_tower", activity: "Laser scanning auth", status: "working", lastSeenAt: new Date().toISOString() },
+    { id: "u-gemini", name: "Prime-Gemini", role: "gemini", provider: "gemini", agentType: "ai-engineer", at: "town_square", activity: "Tuning neural lattice", status: "working", lastSeenAt: new Date().toISOString() },
+    { id: "u-local", name: "Prime-Local", role: "local", provider: "local", agentType: "qa-tester", at: "proving_ground", activity: "Probing unit tests", status: "working", lastSeenAt: new Date().toISOString() },
     { id: "u-sub", name: "Doc-Sentinel", role: "subagent", manager: "u-claude", provider: "subagent", agentType: "doc-writer", at: "archive", activity: "Updating architecture", status: "working", lastSeenAt: new Date().toISOString() }
   ],
   links: [
@@ -5402,9 +5402,9 @@ const INITIAL_SINGLE = {
     { id: "dl-4", at: new Date().toISOString(), from: "u-local", to: "u-claude", kind: "done", subject: "Tests passing" }
   ],
   log: [
-    { at: new Date().toISOString(), who: "Ultron-Claude", text: "Welding API pipeline at Engine House" },
-    { at: new Date().toISOString(), who: "Ultron-Antigravity", text: "Drafting 3D dashboard at Market Hall" },
-    { at: new Date().toISOString(), who: "Ultron-Codex", text: "Laser scanning auth at Guard Tower" }
+    { at: new Date().toISOString(), who: "Prime-Claude", text: "Welding API pipeline at Engine House" },
+    { at: new Date().toISOString(), who: "Prime-Antigravity", text: "Drafting 3D dashboard at Market Hall" },
+    { at: new Date().toISOString(), who: "Prime-Codex", text: "Laser scanning auth at Guard Tower" }
   ]
 };
 
@@ -7299,7 +7299,7 @@ function spawnDummyBot() {
   const n = state.extraCount;
   const spec = EXTRA_DUMMY_POOL[(n - 1) % EXTRA_DUMMY_POOL.length];
   const id = "u-extra-" + n;
-  const name = "Ultron-" + (6 + n);
+  const name = "Prime-" + (6 + n);
   const nowIso = new Date().toISOString();
   const where = v.buildings.find((b) => b.id === spec.at)?.name ?? spec.at;
   const bot = ensureRuntime({

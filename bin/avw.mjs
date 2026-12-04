@@ -2,10 +2,11 @@
 // Agent Village CLI (`avw`). Supports single-project or combined neighbour-village servers,
 // separate per-project localhost auto-ports, hooks, live emit, instance listing, and message board.
 import { spawn } from "node:child_process";
-import { readFile, stat } from "node:fs/promises";
+import { readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { loadConfigOrThrow } from "../src/config.mjs";
+import { CONFIG_FILENAME, loadConfigOrThrow } from "../src/config.mjs";
 import { GUARD_TIMEOUT, USAGE_LIMITS } from "../src/contract.mjs";
 import { checkGuardTimeout, installHooks } from "../src/install-hooks.mjs";
 import {
@@ -18,6 +19,15 @@ import {
   projectKey,
   stateMatchesExactProjects,
 } from "../src/instances.mjs";
+import {
+  activateLicense,
+  deactivateLicense,
+  getLicenseStatus,
+  inactiveReason,
+  LICENSE_NAME,
+  unlicensedMessage,
+  validateLicense,
+} from "../src/license.mjs";
 import { run as runMsg } from "../src/msg.mjs";
 import { MODEL_PRICING, mergePricing, PRICING_AS_OF } from "../src/pricing.mjs";
 import {
@@ -30,21 +40,30 @@ import { createVillageServer } from "../src/server.mjs";
 
 const SELF_PATH = fileURLToPath(import.meta.url);
 const NORMALIZED_SELF = SELF_PATH.split(path.sep).join("/");
+const EXAMPLES_DIR = path.resolve(path.dirname(SELF_PATH), "..", "examples");
 
 const HELP = `Agent Village (avw) — watch any project's AI builders locally.
 
 Usage:
-  avw serve  [--project <path> ...] [--projects <p1,p2>] [--demo] [--port <number|auto>] [--background]
+  avw quickstart [--dir <path>] [--port <number|auto>] [--proxy-port <n>] [--budget <usd>] [--no-open]
+  avw serve  [--project <path> ...] [--projects <p1,p2>] [--demo] [--port <number|auto>] [--background] [--open]
   avw ensure [--project <path> ...] [--projects <p1,p2>] [--port <number|auto>]
+  avw demo   [--project <path>] [--port <number|auto>] [--no-open]
   avw list
   avw hooks  install|remove [--project <path>] [--autostart] [--guard [--guard-timeout <sec>]] [--read-usage]
   avw proxy  [--port 4320] [--budget <usd>] [--daily-budget <usd>] [--max-rpm <n>] [--project <path>]
   avw emit   --project <path> --provider <name> --event <PreToolUse|...> [--tool <tool>] [--path <rel>]
   avw msg    send|inbox|thread [--project <path>] ...
-  avw prompt [--project <path> ...] [--projects <p1,p2>] [--separate] [--npx]
+  avw prompt [--project <path> ...] [--projects <p1,p2>] [--separate] [--global]
+  avw activate <license-key>    avw deactivate [--local]    avw status [--check]
   avw help
 
+License: ${LICENSE_NAME}. Every command except help, list, activate, deactivate, status and
+"hooks remove" needs it. After "avw activate <key>" Agent Village runs fully offline.
+
 Examples:
+  avw activate ACME-XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX
+  avw quickstart --dir ../my-app
   avw serve --project ../my-app --demo
   avw serve --project ../api --project ../web --demo
   avw ensure --project ../api --port auto
@@ -69,7 +88,9 @@ Options:
   --read-usage        With hooks install, add up token usage from the Claude Code transcript
                       (numbers and model names only)
   --separate          With prompt, generate separate per-project localhost prompts
-  --npx               With prompt, use "npx -y ultronsworld" instead of local file path
+  --global            With prompt, use the installed "avw" command instead of this file's path
+                      (--npx is an older name for the same thing)
+  --open              With serve, open the village in your browser once it is up
 
 Run "avw proxy --help" for the usage proxy options.
 `;
@@ -267,9 +288,9 @@ async function cmdServe(argv) {
   }
 
   const label = app.getState().projectName;
-  console.log(
-    `Agent Village (${label}) on http://127.0.0.1:${actualPort} (Ctrl+C to stop)${demo ? " [demo]" : ""}`,
-  );
+  const url = `http://127.0.0.1:${actualPort}`;
+  console.log(`Agent Village (${label}) on ${url} (Ctrl+C to stop)${demo ? " [demo]" : ""}`);
+  if (argv.includes("--open")) openUrl(url);
   if (dirs.length > 1) {
     console.log(
       `Combined neighbour villages (${dirs.length}): ${app
@@ -553,8 +574,9 @@ async function cmdPrompt(argv) {
   const rawDirs = await resolveProjectDirs(argv);
   const portSpec = parsePortOverride(argv);
   const separate = argv.includes("--separate");
-  const useNpx = argv.includes("--npx");
-  const runner = useNpx ? "npx -y ultronsworld" : `node "${NORMALIZED_SELF}"`;
+  // The product is installed from its private repository, never fetched from a public registry.
+  const useGlobal = argv.includes("--global") || argv.includes("--npx");
+  const runner = useGlobal ? "avw" : `node "${NORMALIZED_SELF}"`;
   const { primaryConfig, dirs } = await loadPrimaryAndExpand(rawDirs, portSpec.port);
   const basePort = portSpec.port ?? primaryConfig.port ?? 4319;
 
@@ -610,20 +632,294 @@ Before starting work across [${names}], ensure the combined Agent Village neighb
   return 0;
 }
 
+/** Open a local village URL in the default browser. Best effort: the URL is always printed too. */
+function openUrl(url) {
+  // Only ever a loopback village URL, so nothing in it can reach a shell command line.
+  if (!/^http:\/\/127\.0\.0\.1:\d{1,5}\/?$/.test(url)) return;
+  const [cmd, args] =
+    process.platform === "win32"
+      ? ["cmd.exe", ["/d", "/c", "start", "", url]]
+      : [process.platform === "darwin" ? "open" : "xdg-open", [url]];
+  try {
+    const child = spawn(cmd, args, { detached: true, stdio: "ignore", windowsHide: true });
+    child.on("error", () => {});
+    child.unref();
+  } catch {
+    /* no browser launcher: the printed URL is enough */
+  }
+}
+
+async function cmdDemo(argv) {
+  if (argv.includes("--help") || argv.includes("-h")) {
+    console.log(HELP);
+    return 0;
+  }
+  const args = ["--project", readFlag(argv, "project") ?? EXAMPLES_DIR, "--demo"];
+  args.push("--port", readFlag(argv, "port") ?? "auto");
+  if (!argv.includes("--no-open")) args.push("--open");
+  return cmdServe(args);
+}
+
+const QUICKSTART_HELP = `avw quickstart — set up Agent Village for one project in one step.
+
+Usage:
+  avw quickstart [--dir <path>] [--port <number|auto>] [--proxy-port <n>] [--budget <usd>]
+                 [--daily-budget <usd>] [--max-rpm <n>] [--no-open]
+
+It checks your license, writes ${CONFIG_FILENAME} if the folder has none, installs the Claude Code
+hooks (--guard --read-usage), starts the village on 127.0.0.1 and the usage proxy, opens the
+browser, and prints the base URL settings for PowerShell and bash. Ctrl+C stops both.
+`;
+
+async function fileExists(file) {
+  try {
+    await stat(file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function cmdQuickstart(argv) {
+  if (argv.includes("--help") || argv.includes("-h")) {
+    console.log(QUICKSTART_HELP);
+    return 0;
+  }
+  const projectRoot = await assertProjectDir(readFlag(argv, "dir") ?? readFlag(argv, "project"));
+  const budgetUsd = parseUsdFlag(argv, "budget");
+  const dailyBudgetUsd = parseUsdFlag(argv, "daily-budget");
+  const maxCallsPerMin = parseWholeFlag(argv, "max-rpm", { min: 1, max: 100_000, fallback: 0 });
+  const proxyPortFlag = parseWholeFlag(argv, "proxy-port", { min: 1, max: 65535, fallback: 0 });
+  const portSpec = parsePortOverride(argv);
+
+  // 1. A starter config, only when the project has none.
+  const configFile = path.join(projectRoot, CONFIG_FILENAME);
+  let createdConfig = false;
+  if (!(await fileExists(configFile))) {
+    const defaults = await loadConfigOrThrow(projectRoot);
+    const starter = { projectName: defaults.projectName, growth: "auto" };
+    await writeFile(configFile, `${JSON.stringify(starter, null, 2)}\n`, { flag: "wx" });
+    createdConfig = true;
+  }
+  const config = await loadConfigOrThrow(projectRoot, { port: portSpec.port });
+
+  // 2. Claude Code hooks: guarded tool calls and transcript usage.
+  const hooks = await installHooks(projectRoot, {
+    guard: true,
+    guardTimeout: GUARD_TIMEOUT.default,
+    readUsage: true,
+  });
+
+  // 3. The village: reuse one already serving this project, or start it here.
+  let app = null;
+  let villagePort;
+  const running = portSpec.mode === "fixed" ? null : await findInstanceForProject(projectRoot);
+  if (running) {
+    villagePort = running.port;
+  } else {
+    const wanted =
+      portSpec.mode === "fixed" ? portSpec.port : await findFreePort(config.port || 4319);
+    app = createVillageServer({ port: wanted, projectRoot, config, register: true });
+    try {
+      villagePort = await app.listen();
+    } catch (err) {
+      console.error(
+        `Agent Village could not start on port ${wanted}: ${err?.code ?? err}. Pass --port <number> or --port auto.`,
+      );
+      return 1;
+    }
+  }
+
+  // 4. The usage proxy, reporting to that village.
+  const client = createVillageClient({ port: villagePort, project: projectKey(projectRoot) });
+  const proxy = createUsageProxy({
+    port: proxyPortFlag || (await findFreePort(DEFAULT_PROXY_PORT)),
+    budgetUsd,
+    dailyBudgetUsd,
+    maxCallsPerMin,
+    upstreams: DEFAULT_UPSTREAMS,
+    pricing: MODEL_PRICING,
+    emit: client.emit,
+    holdCheck: client.holdCheck,
+  });
+  let proxyPort;
+  try {
+    proxyPort = await proxy.listen();
+  } catch (err) {
+    await app?.close();
+    console.error(
+      `The usage proxy could not start: ${err?.code ?? err}. Pass --proxy-port <number>.`,
+    );
+    return 1;
+  }
+
+  const url = `http://127.0.0.1:${villagePort}`;
+  const base = `http://127.0.0.1:${proxyPort}`;
+  const limits = [
+    budgetUsd ? `$${budgetUsd.toFixed(2)} per session` : null,
+    dailyBudgetUsd ? `$${dailyBudgetUsd.toFixed(2)} per day` : null,
+    maxCallsPerMin ? `${maxCallsPerMin} calls per minute per session` : null,
+  ].filter(Boolean);
+  console.log(`Agent Village is running for ${config.projectName}.
+  Village:      ${url}${running ? " (already running)" : ""}
+  Usage proxy:  ${base}  (limits: ${limits.length ? limits.join(" · ") : "none; add --budget, --daily-budget or --max-rpm"})
+  Hooks:        ${hooks.added.length ? `guard + usage added to ${hooks.file}` : `already set up in ${hooks.file}`}
+  Config:       ${createdConfig ? `created ${configFile}` : `using ${configFile}`}
+
+Point your agents at the proxy (prompts, completions and API keys pass straight through; only usage
+numbers reach the village):
+
+  PowerShell:
+    $env:ANTHROPIC_BASE_URL = "${base}/anthropic"
+    $env:OPENAI_BASE_URL = "${base}/openai/v1"
+
+  bash / zsh:
+    export ANTHROPIC_BASE_URL=${base}/anthropic
+    export OPENAI_BASE_URL=${base}/openai/v1
+
+Then restart Claude Code (or your agent) in ${projectRoot} from that shell. When Claude Code goes
+through the proxy, its hooks stop reading transcript usage, so spend is never counted twice.
+Keep this window open: Ctrl+C stops the village and the proxy.`);
+  if (!argv.includes("--no-open")) openUrl(url);
+
+  await new Promise((resolve) => {
+    const shutdown = () => {
+      Promise.all([proxy.close(), app?.close()]).then(resolve, resolve);
+    };
+    process.once("SIGINT", shutdown);
+    process.once("SIGTERM", shutdown);
+  });
+  return 0;
+}
+
+async function readKeyFromStdin() {
+  if (process.stdin.isTTY) {
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      return await new Promise((resolve) => rl.question("Paste your license key: ", resolve));
+    } finally {
+      rl.close();
+    }
+  }
+  let data = "";
+  for await (const chunk of process.stdin) {
+    data += chunk;
+    if (data.length > 4096) break;
+  }
+  return data.split(/\r?\n/)[0] ?? "";
+}
+
+async function cmdActivate(argv) {
+  if (argv.includes("--help") || argv.includes("-h")) {
+    console.log("Usage: avw activate <license-key>   (or pipe the key in on stdin)");
+    return 0;
+  }
+  const keyArg = argv.find((a) => !a.startsWith("--"));
+  const result = await activateLicense(keyArg ?? (await readKeyFromStdin()));
+  if (!result.ok) {
+    console.error(result.error);
+    return 1;
+  }
+  if (result.already) {
+    console.log(`${LICENSE_NAME} is already active on this machine (${result.maskedKey}).`);
+    return 0;
+  }
+  console.log(`Activated ${LICENSE_NAME} (${result.maskedKey}) on ${result.label}.
+Saved in ${result.file}. Agent Village now runs fully offline.
+Next: avw quickstart --dir <your-project>`);
+  return 0;
+}
+
+async function cmdDeactivate(argv) {
+  const result = await deactivateLicense({ localOnly: argv.includes("--local") });
+  if (!result.ok) {
+    console.error(result.error);
+    return 1;
+  }
+  if (!result.removed) console.log("No license is activated on this machine. Nothing changed.");
+  else if (!result.maskedKey) console.log("Removed an unreadable license file.");
+  else if (result.local) {
+    console.log(
+      `Forgot the license (${result.maskedKey}) on this machine. Free its activation in your Polar customer portal.`,
+    );
+  } else {
+    console.log(
+      `Deactivated this machine (${result.maskedKey}). You can activate the key on another machine now.`,
+    );
+  }
+  return 0;
+}
+
+const day = (iso) => (typeof iso === "string" ? iso.slice(0, 10) : "unknown");
+
+async function cmdStatus(argv) {
+  let status;
+  if (argv.includes("--check")) {
+    const result = await validateLicense();
+    if (!result.ok) {
+      console.error(result.error);
+      return 1;
+    }
+    if (result.offline) console.log("Polar could not be reached; showing the saved license.");
+    status = result.status;
+  } else {
+    status = await getLicenseStatus();
+  }
+  if (!status.active) {
+    console.log(unlicensedMessage(status));
+    return 1;
+  }
+  if (status.source === "env") {
+    console.log(`${LICENSE_NAME}: active (AVW_PRO=1 developer override).`);
+    return 0;
+  }
+  console.log(`${LICENSE_NAME}: active on this machine${status.sandbox ? " (Polar sandbox)" : ""}.
+  Key:        ${status.maskedKey}
+  Activated:  ${day(status.activatedAt)}${status.label ? ` on ${status.label}` : ""}
+  Checked:    ${day(status.validatedAt)} with Polar
+  Saved in:   ${status.file}
+It works offline. Run "avw status --check" to confirm it with Polar.`);
+  return 0;
+}
+
+/** Commands that need an activated license (help for each still prints without one). */
+const LICENSED = {
+  quickstart: cmdQuickstart,
+  serve: cmdServe,
+  ensure: cmdEnsure,
+  demo: cmdDemo,
+  hooks: cmdHooks,
+  proxy: cmdProxy,
+  emit: cmdEmit,
+  msg: runMsg,
+  prompt: cmdPrompt,
+};
+
+async function licensed(cmd, rest) {
+  if (rest.includes("--help") || rest.includes("-h")) return true;
+  // Removing hooks always works, so you can uninstall without a license.
+  if (cmd === "hooks" && rest[0] !== "install") return true;
+  const status = await getLicenseStatus();
+  if (status.active) return true;
+  console.error(unlicensedMessage(status));
+  return false;
+}
+
 export async function main(argv = process.argv.slice(2)) {
   const cmd = argv[0];
+  const rest = argv.slice(1);
   if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") {
     console.log(HELP);
     return 0;
   }
-  if (cmd === "serve") return cmdServe(argv.slice(1));
-  if (cmd === "ensure") return cmdEnsure(argv.slice(1));
   if (cmd === "list") return cmdList();
-  if (cmd === "hooks") return cmdHooks(argv.slice(1));
-  if (cmd === "proxy") return cmdProxy(argv.slice(1));
-  if (cmd === "emit") return cmdEmit(argv.slice(1));
-  if (cmd === "msg") return runMsg(argv.slice(1));
-  if (cmd === "prompt") return cmdPrompt(argv.slice(1));
+  if (cmd === "activate") return cmdActivate(rest);
+  if (cmd === "deactivate") return cmdDeactivate(rest);
+  if (cmd === "status") return cmdStatus(rest);
+  if (Object.hasOwn(LICENSED, cmd)) {
+    if (!(await licensed(cmd, rest))) return 1;
+    return LICENSED[cmd](rest);
+  }
   console.error(`Unknown command "${cmd}". Run "avw help" for usage.`);
   return 1;
 }

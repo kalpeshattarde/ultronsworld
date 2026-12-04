@@ -8,7 +8,7 @@ Welcome to **ultronsworld** (Agent Village)—a private, localhost-only 3D & 2D 
 
 ### Option 1: Zero-Server Offline Preview (No Node Needed)
 Double-click [examples/village-preview.html](examples/village-preview.html) directly in Chrome, Edge, or Firefox (`file://` works out of the box):
-- Explore dummy **Ultron Prime** units walking, welding sparks, scanning shields, and drafting UI.
+- Explore sample **Prime** robot units walking, welding sparks, scanning shields, and drafting UI.
 - Toggle **3 Neighbor Villages**, click **+ Grow Feature**, switch **Context** themes (`Software`, `Cold Email Engine`, `Video`, `AI`, `Game`), switch **Day / Night**, or open the scrollable **Agents** org chart.
 - Drop into the **360° View** at street level. You can also click any robot or building to open its card, which has **360° from here**, **Follow**, **Zoom to** and emotes such as **Jet hop**.
 - Watch a simulated agent control plane:
@@ -29,14 +29,14 @@ node bin/avw.mjs serve --project ../my-project
 # Combine multiple projects as connected neighbour villages:
 node bin/avw.mjs serve --project ../frontend --project ../backend --demo
 ```
-*(Once published to npm, replace `node bin/avw.mjs` with `npx -y ultronsworld` or install globally via `npm install -g ultronsworld` and use `avw`.)*
+*(After `npm install -g .` in your clone of the private repository, use `avw` in place of `node bin/avw.mjs`. Every command except `help`, `list`, `activate`, `deactivate` and `status` needs an activated license: run `avw activate <your-license-key>` once.)*
 
 ---
 
 ## 2. Understanding the Village World
 - **Buildings:** Represent repository areas (`workshop`, `engine_house`, `vault`, `archive`, `gatehouse`, `proving_ground`, `town_square`). Completed task counts raise building heights/storeys (`extraFloors`), and folder growth adds machinery pods & new `feat_*` buildings (`"growth": "auto"`).
 - **Proving Ground:** Gate pedestals glow green on passing checks (`typecheck`, `lint`, `tests`, `build`) and red when a check fails.
-- **Ultron Prime Robots:** Each active AI provider (`Claude Code`, `Antigravity`, `ChatGPT/Codex`, `Gemini`, `Cursor`, `Copilot`, `Aider`, `Local LLM`) appears as an articulated metallic Ultron unit carrying domain-matched tools.
+- **Robots:** Each active AI provider (`Claude Code`, `Antigravity`, `ChatGPT/Codex`, `Gemini`, `Cursor`, `Copilot`, `Aider`, `Local LLM`) appears as an articulated metallic robot carrying domain-matched tools.
 - **Robot Animations:** A unit beams in behind a scan ring when its session starts and beams out when it ends. It strolls or runs along the streets for short trips and jet-hops over the roofs for long ones (foot-thruster flames, take-off smoke, landing dust). It powers up when it starts working, celebrates when it finishes, and turns toward its partner while messages are being sent. Idle units glance at the camera when you come close. With reduced motion turned on in your system settings, every animation snaps to its final pose.
 - **Communication Arcs:** Glowing trajectories link senders and receivers for `handoff`, `question`, `answer`, `blocker`, `done`, and pairing links.
 

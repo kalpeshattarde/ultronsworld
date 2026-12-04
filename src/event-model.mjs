@@ -719,6 +719,24 @@ export function applyEvent(prev, ev, nowIso, config = DEFAULT_CONFIG) {
       delete state.tracking.loops[v.id];
       delete state.tracking.burn[`v:${v.id}`];
     }
+    // A finished session no longer edits anything: its writes cannot start new conflicts, and a
+    // conflict with one of its robots ends unless another live session still writes that file.
+    const writes = state.tracking.writes;
+    for (const [rel, list] of Object.entries(writes)) {
+      const keep = (Array.isArray(list) ? list : []).filter((w) => w.session !== session);
+      if (keep.length) writes[rel] = keep;
+      else delete writes[rel];
+    }
+    const goneIds = new Set(gone.map((v) => v.id));
+    for (const v of state.villagers) {
+      if (v.alert !== "conflict" || !goneIds.has(v.alertWith)) continue;
+      const mine = sessionOf(v.id);
+      const others = (own(writes, v.alertPath) ? writes[v.alertPath] : []).filter(
+        (w) => w.session !== mine && state.villagers.some((x) => x.id === w.villagerId),
+      );
+      if (others.length) v.alertWith = others[others.length - 1].villagerId;
+      else clearAlert(v);
+    }
     if (own(state.sessions, session) && !state.villagers.some((v) => sessionOf(v.id) === session)) {
       delete state.sessions[session];
       delete state.tracking.burn[`s:${session}`];

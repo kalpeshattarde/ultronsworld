@@ -374,6 +374,110 @@ export function alertItems(alerts, limit = 4) {
   return out;
 }
 
+const atOf = (a) => (typeof a?.at === "string" ? a.at : "");
+
+/** Every village's alerts, each tagged with its village id, newest first (the banner). */
+export function combinedAlerts(villages) {
+  const out = [];
+  for (const v of Array.isArray(villages) ? villages : []) {
+    if (!v || typeof v.id !== "string") continue;
+    for (const a of Array.isArray(v.alerts) ? v.alerts : []) {
+      if (!a || typeof a !== "object") continue;
+      out.push({ ...a, id: `${v.id}|${a.id ?? a.kind}`, villageId: v.id });
+    }
+  }
+  // Array sort is stable, so alerts raised at the same moment keep their village order.
+  return out.sort((a, b) => (atOf(a) < atOf(b) ? 1 : atOf(a) > atOf(b) ? -1 : 0));
+}
+
+/**
+ * Sessions of several villages merged by id, for the combined view. One session can work in more
+ * than one project: its spend adds up and its waiting calls are listed together.
+ */
+export function mergeSessions(villages) {
+  const out = {};
+  for (const v of Array.isArray(villages) ? villages : []) {
+    const sessions = v?.sessions;
+    if (!sessions || typeof sessions !== "object") continue;
+    for (const [id, rec] of Object.entries(sessions)) {
+      if (!rec || typeof rec !== "object") continue;
+      const pending = Array.isArray(rec.pending) ? rec.pending : [];
+      const cur = out[id];
+      if (!cur) {
+        out[id] = { ...rec, pending: [...pending] };
+        continue;
+      }
+      cur.paused = Boolean(cur.paused || rec.paused);
+      if (typeof cur.budgetUsd !== "number" && typeof rec.budgetUsd === "number") {
+        cur.budgetUsd = rec.budgetUsd;
+      }
+      cur.costUsd = Math.round((positive(cur.costUsd) + positive(rec.costUsd)) * 1e8) / 1e8;
+      cur.costPerMin =
+        Math.round((positive(cur.costPerMin) + positive(rec.costPerMin)) * 1e4) / 1e4;
+      cur.hold = cur.hold ?? rec.hold ?? null;
+      cur.pending.push(...pending);
+    }
+  }
+  return out;
+}
+
+/**
+ * The scene key (`${villageId}:${villagerId}`) of a robot named by a panel row, a banner or the org
+ * chart. Villager ids contain ":" themselves (`lead:S`), so a raw id is told from a full key by
+ * matching the known robots, never by looking for ":". Unknown raw ids get the fallback village.
+ */
+export function resolveBotKey(raw, villages, fallbackVillageId = null) {
+  const key = String(raw ?? "");
+  const list = (Array.isArray(villages) ? villages : []).filter((v) => v && v.id !== undefined);
+  for (const v of list) {
+    for (const b of v.villagers ?? []) if (`${v.id}:${b?.id}` === key) return key;
+  }
+  const home = list.find((v) => v.id === fallbackVillageId);
+  for (const v of home ? [home, ...list.filter((x) => x !== home)] : list) {
+    if ((v.villagers ?? []).some((b) => String(b?.id) === key)) return `${v.id}:${key}`;
+  }
+  const prefix = fallbackVillageId ?? list[0]?.id;
+  return prefix === undefined || prefix === null ? key : `${prefix}:${key}`;
+}
+
+/**
+ * Robots joined by an edit conflict, one pair per conflict: [[keyA, keyB], ...] (keys sorted), for
+ * the warning beams. Reads frame robots (`_botKey`, `conflictWith`); both robots must be on screen.
+ */
+export function conflictPairs(villages, limit = 6) {
+  const list = Array.isArray(villages) ? villages : [];
+  const known = new Set();
+  for (const v of list) for (const b of v?.villagers ?? []) if (b?._botKey) known.add(b._botKey);
+  const seen = new Set();
+  const out = [];
+  for (const v of list) {
+    for (const b of v?.villagers ?? []) {
+      const a = b?._botKey;
+      const c = b?.conflictWith;
+      if (!a || typeof c !== "string" || a === c || !known.has(c)) continue;
+      const pair = a < c ? [a, c] : [c, a];
+      const id = pair.join("|");
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push(pair);
+      if (out.length >= limit) return out;
+    }
+  }
+  return out;
+}
+
+const HEAT_STRENGTH = Object.freeze({ normal: 0.7, high: 0.95, alert: 1 });
+
+/**
+ * Opacity of a heat ring at time `t` (seconds): steady for "normal" and "high", a 2 Hz flash for
+ * "alert" (steady under reduced motion), 0 for "none".
+ */
+export function heatPulse(level, t = 0, reducedMotion = false) {
+  if (!Object.hasOwn(HEAT_STRENGTH, level)) return 0;
+  if (level !== "alert" || reducedMotion) return HEAT_STRENGTH[level];
+  return 0.3 + 0.7 * (0.5 + 0.5 * Math.cos(t * Math.PI * 4));
+}
+
 export function sortLog(log, limit = 50) {
   const valid = (Array.isArray(log) ? log : []).filter(
     (entry) => entry && !Number.isNaN(Date.parse(entry.at)),

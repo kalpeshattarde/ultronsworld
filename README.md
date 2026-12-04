@@ -1,6 +1,6 @@
 # Agent Village (`ultronsworld`)
 
-A local developer tool that watches any project's AI builders (Claude Code, ChatGPT/Codex, Gemini, Antigravity, Cursor, Copilot, Aider, or local LLMs like Ollama) inside an interactive **Realistic 3D Three.js village** (plus **Classic 2D** fallback), an **Agents org chart & live communication graph**, and a **Fleet view**. Features **articulated chrome robot agents** (Blender-built **Prime units**, with the procedural Ultron-style robot as the fallback), domain-adapted tools & landmarks, living village growth as your codebase expands, zoom & pan, six 3D camera views (including a walk-around **360° street-level view**), and **multi-project neighbour villages**. Each building represents an area of your repository, its level tracks finished tasks, folder size grows machinery and floors, and checks light up at the Proving Ground.
+A local developer tool that watches any project's AI builders (Claude Code, ChatGPT/Codex, Gemini, Antigravity, Cursor, Copilot, Aider, or local LLMs like Ollama) inside an interactive **Realistic 3D Three.js village** (plus **Classic 2D** fallback), an **Agents org chart & live communication graph**, and a **Fleet view**. Features **articulated chrome robot agents** (Blender-built **Prime units**, with the earlier procedural robot as the fallback), domain-adapted tools & landmarks, living village growth as your codebase expands, zoom & pan, six 3D camera views (including a walk-around **360° street-level view**), and **multi-project neighbour villages**. Each building represents an area of your repository, its level tracks finished tasks, folder size grows machinery and floors, and checks light up at the Proving Ground.
 
 Built with Node 22+ built-ins, locally vendored **Three.js** (served offline from `/vendor/three/`), plain HTML/CSS, and a Canvas 2D fallback. It runs strictly on your own computer (`127.0.0.1`) with no external network requests and is never shipped to customers.
 
@@ -10,7 +10,7 @@ Built with Node 22+ built-ins, locally vendored **Three.js** (served offline fro
 
 Want to see Agent Village immediately with **zero Node server or installation**? Open the self-contained standalone HTML preview directly in any browser:
 
-- **Local file:** Open [examples/village-preview.html](examples/village-preview.html). It works straight from `file://`, and dummy Ultron AI agents walk, run, jet-hop, weld, scan and draft UI. In it you can:
+- **Local file:** Open [examples/village-preview.html](examples/village-preview.html). It works straight from `file://`, and sample robot agents walk, run, jet-hop, weld, scan and draft UI. In it you can:
   - drop into the **360° View** at street level, or switch between **3D Iso / Top-Down / Street / Follow Bot / Cinematic**;
   - click any robot or building for its card, with **360° from here**, **Follow** and emotes such as **Jet hop**;
   - watch simulated agent control: live spend with heat rings, plus an edit **Conflict**, a runaway **Loop** and a **Budget** cap that each hold a call until you **Approve** or **Block** it;
@@ -41,54 +41,54 @@ blender -b --factory-startup -P tools/blender/build_prime_unit.py -- --reset --w
 
 ---
 
-## Run via npm / npx or clone
+## Install, activate and start (paid product)
 
-Requires **Node.js 22+**. Runs strictly locally on `127.0.0.1` (`npm install` installs `three` automatically; no external CDN scripts).
+Agent Village is sold as the **Agent Village Control Plane — Lifetime License** ($29 Early Bird for the first 15 buyers (Reg. $99)) at [ultronsworld.in](https://ultronsworld.in). Your purchase gives you access to this private repository and a license key. It is **not** published to the public npm registry, so never run `npx ultronsworld`: that would fetch whatever someone else publishes under the name.
 
-### Option A — Directly from npm (once published)
-
-```bash
-# Run immediately without cloning
-npx -y ultronsworld serve --project . --demo
-
-# Or install globally for persistent `avw` commands & Claude Code hooks
-npm install -g ultronsworld
-avw serve --project ../my-project
-```
-
-### Option B — Clone from GitHub
-
-Repository: https://github.com/kalpeshattarde/ultronsworld
+Requires **Node.js 22+**. Runs strictly locally on `127.0.0.1` (`npm install` installs `three`; no external CDN scripts).
 
 ```bash
-git clone https://github.com/kalpeshattarde/ultronsworld.git
+git clone <your private repository URL> ultronsworld
 cd ultronsworld
+npm install
+npm install -g .                    # puts `avw` (and `ultronsworld`) on your PATH
+
+avw activate <your-license-key>     # once per machine; then it works fully offline
+avw quickstart --dir ../my-project  # config, hooks, village, usage proxy, browser
 ```
 
-Try the included generic example project in demo mode:
+`avw quickstart` checks your license, writes `agents-village.config.json` if the project has none, installs the Claude Code hooks (`--guard --read-usage`), starts the village on `127.0.0.1` and the usage proxy, opens your browser, and prints the `ANTHROPIC_BASE_URL` / `OPENAI_BASE_URL` settings for PowerShell and bash. Ctrl+C stops it.
+
+| License command | What it does |
+| :--- | :--- |
+| `avw activate <key>` | Activates this machine with Polar once and saves it in `~/.agent-village/license.json` (works offline afterwards). Pipe the key in on stdin instead to keep it out of your shell history. |
+| `avw status [--check]` | Shows the license (masked key). `--check` confirms it with Polar. |
+| `avw deactivate [--local]` | Frees this machine's activation so you can move the license. `--local` forgets it here without asking Polar. |
+
+Every other command needs an activated license, except `help`, `list` and `hooks remove`. Without one, `avw` prints where to buy it and how to activate.
+
+See the 20-second showcase (conflict beam, retry loop, heat rings, circuit breaker) with:
 
 ```bash
-node bin/avw.mjs serve --project examples --demo
+avw demo
 ```
-
-Open `http://127.0.0.1:4319` in your browser. A scripted multi-agent session loops through buildings, runs checks (showing pass/fail states), and sends sample fleet messages while reading real task counts and git commits from the watched folder.
 
 Watch any real project on your machine, or combine multiple projects as **connected neighbour villages**:
 
 ```bash
 # Single project (default port 4319)
-node bin/avw.mjs serve --project ../my-project
+avw serve --project ../my-project
 
 # Separate project-wise localhost servers with automatic free ports
-node bin/avw.mjs ensure --project ../project-a --port auto
-node bin/avw.mjs ensure --project ../project-b --port auto
-node bin/avw.mjs list
+avw ensure --project ../project-a --port auto
+avw ensure --project ../project-b --port auto
+avw list
 
 # Combine multiple projects as connected neighbour villages on one 3D map
-node bin/avw.mjs serve --project ../frontend --project ../backend --project ../worker --demo
+avw serve --project ../frontend --project ../backend --project ../worker --demo
 ```
 
-Pass `--port <number>` or `--port auto` (or set `AVW_PORT`).
+Pass `--port <number>` or `--port auto` (or set `AVW_PORT`). From a clone without the global install, use `node bin/avw.mjs` in place of `avw`.
 
 ---
 
@@ -265,34 +265,13 @@ Switch to the **Fleet** tab to view squad districts, member counts, coverage bar
 
 ---
 
-## Publishing to npm
+## Distribution (private, no public npm)
 
-`package.json` is configured with both `avw` and `ultronsworld` binaries plus a strict `files` allowlist (`bin/`, `src/`, `public/`, `examples/`, `README.md`, `PROMPTS.md`, `LICENSE`).
+`package.json` is marked `"private": true`, so `npm publish` refuses: buyers install from the private repository (`npm install -g .`). It still has both `avw` and `ultronsworld` binaries and a strict `files` allowlist (`bin/`, `src/`, `public/`, `examples/`, `README.md`, `PROMPTS.md`, `LICENSE`), so `npm pack` makes a clean tarball if you ever hand out a download instead.
 
-1. Preview the exact tarball contents:
-   ```bash
-   npm pack --dry-run
-   ```
-2. Check package name availability on npm and sign in:
-   ```bash
-   npm view ultronsworld || echo "Name is available"
-   npm login
-   ```
-3. Verify tests & formatting, then publish publicly:
-   ```bash
-   npm test
-   npm run format:check
-   npm publish --access public
-   ```
-4. Once published, anyone can run it immediately with:
-   ```bash
-   npx -y ultronsworld serve --project . --demo
-   # or:
-   npm install -g ultronsworld
-   avw ensure --project . --port auto
-   ```
+Before shipping a build, set your Polar organization id in `POLAR_ORG_ID` (`src/license.mjs`); `AVW_POLAR_ORG_ID` overrides it, and `AVW_POLAR_SANDBOX=1` tests against Polar's sandbox. `AVW_PRO=1` skips the license check for development and demo recording.
 
-> **Note on persistent Claude Code hooks:** `avw hooks install` stores the absolute path to `src/hook.mjs`. For permanent hooks across sessions, install globally (`npm install -g ultronsworld`) or clone from GitHub rather than relying on a temporary `npx` cache folder.
+> **Note on persistent Claude Code hooks:** `avw hooks install` stores the absolute path to `src/hook.mjs`, so install from a clone you keep (or the global install) rather than a temporary folder.
 
 ---
 

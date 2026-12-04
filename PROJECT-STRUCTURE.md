@@ -66,9 +66,9 @@ ultronsworld/
 │   ├── project-theme.mjs        # 10 project domain definitions, keywords, tool skins & feature shapes
 │   ├── render-model.mjs         # Pure topic/tool/status/level/sorting helpers + burn, heat, alert & control views
 │   ├── sample.mjs               # Offline `?sample=1` demo payload
-│   ├── scene.mjs                # Classic 2D Canvas renderer (`?render=2d`), Ultron bots, Day/Night & zoom
+│   ├── scene.mjs                # Classic 2D Canvas renderer (`?render=2d`), robots, Day/Night & zoom
 │   ├── scene3d-model.mjs        # Pure 3D coordinates, camera presets, android poses, trips & action clips
-│   ├── scene3d.mjs              # Three.js 3D world, Prime unit robots (procedural Ultron fallback), 360° view, animations & links
+│   ├── scene3d.mjs              # Three.js 3D world, Prime unit robots (procedural classic fallback), 360° view, animations & links
 │   ├── village.css              # Complete `hsl()` Day/Night/Fullscreen/Org-Chart responsive styling
 │   └── village.mjs              # Client state store, SSE listener, camera/keyboard/UI controller
 │

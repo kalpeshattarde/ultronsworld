@@ -1,6 +1,6 @@
 // 3D Isometric & Top-Down Canvas 2D engine for Agent Village.
 // Features 4-way camera rotation, multi-village neighbour islands, Day/Night hsl() lighting,
-// Ultron-style metallic robot agents, realistic tool icons, and working mechanic animations.
+// metallic robot agents, realistic tool icons, and working mechanic animations.
 import {
   DECOR_LANTERNS,
   DECOR_TREES,
@@ -17,7 +17,7 @@ import {
   tileFor,
   worldToCss,
 } from "./layout.mjs";
-import { topicForVillager, truncate } from "./render-model.mjs";
+import { conflictPairs, heatPulse, topicForVillager, truncate } from "./render-model.mjs";
 
 export { worldToCss };
 
@@ -62,6 +62,7 @@ const PALETTE_VARS = Object.freeze({
   warn: "--v-warn",
   stop: "--v-stop",
   run: "--v-run",
+  heat: "--v-heat",
   lead: "--v-lead",
   subagent: "--v-sub",
   antigravity: "--v-ag",
@@ -859,7 +860,7 @@ export function buildingAt(ux, uy, buildingsOrIds, tiles = TILES, cameraOpts = {
   return best ? best.id : null;
 }
 
-/** Hit-test Ultron robot agents in projected world coordinates, preferring closest match. */
+/** Hit-test robot agents in projected world coordinates, preferring closest match. */
 export function villagerAt(ux, uy, villagers = [], cameraOpts = {}) {
   let best = null;
   for (const v of villagers) {
@@ -1173,7 +1174,7 @@ function roleColor(p, role) {
 }
 
 /**
- * Draw realistic animated tools & working mechanic rigs held/operated by an Ultron robot.
+ * Draw realistic animated tools & working mechanic rigs held/operated by a robot.
  */
 function drawTopicTool(ctx, p, x, y, topic, now, reduced, accent) {
   const t = reduced ? 0 : now;
@@ -1342,10 +1343,39 @@ function drawTopicTool(ctx, p, x, y, topic, now, reduced, accent) {
 }
 
 /**
- * Draw an Avengers Ultron-inspired articulated metallic robot builder:
+ * Draw the classic articulated metallic robot builder:
  * gunmetal chrome exoskeleton, shoulder pauldrons, glowing chest reactor,
  * swept-back ear horns/crests, glowing slanted eyes, and segmented mouth grille!
  */
+/** Palette colour of each heat level. */
+const HEAT_TOKEN = Object.freeze({ normal: "heat", high: "warn", alert: "stop" });
+
+/** Height of a robot's chest above its feet, where conflict beams attach. */
+const CHEST_Y = 15;
+
+/** Dashed crimson beams between robots editing the same file, chest to chest. */
+function drawConflictBeams(ctx, p, villages, chests, now, reduced) {
+  const pairs = conflictPairs(villages);
+  if (!pairs.length) return;
+  const pulse = heatPulse("alert", now / 1000, reduced);
+  ctx.save();
+  ctx.lineCap = "round";
+  for (const [a, b] of pairs) {
+    const from = chests.get(a);
+    const to = chests.get(b);
+    if (!from || !to) continue;
+    // A soft glow under a dashed core that marches from one robot to the other.
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 0.18 + 0.2 * pulse;
+    line(ctx, from, to, p.stop, 5);
+    ctx.setLineDash([6 * PX, 4 * PX]);
+    ctx.lineDashOffset = reduced ? 0 : -((now / 45) % 10) * PX;
+    ctx.globalAlpha = 0.45 + 0.5 * pulse;
+    line(ctx, from, to, p.stop, 2.2);
+  }
+  ctx.restore();
+}
+
 function drawUltronRobot(ctx, P, p, v, now, reduced) {
   const [gx, gy] = P.pt(v.col, v.row, 0);
   const walking = v.walking && !reduced;
@@ -1374,6 +1404,16 @@ function drawUltronRobot(ctx, P, p, v, now, reduced) {
     ctx.ellipse(gx, gy + 1, 9.5, 3.8, 0, 0, Math.PI * 2);
     ctx.strokeStyle = accent;
     ctx.lineWidth = 1.4 * PX;
+    ctx.stroke();
+  }
+  // Heat ring: teal while spending, amber for a fast burn, flashing crimson for a loop or conflict.
+  const heatColor = HEAT_TOKEN[v.heat];
+  if (heatColor) {
+    ctx.globalAlpha = v.alpha * heatPulse(v.heat, now / 1000, reduced);
+    ctx.beginPath();
+    ctx.ellipse(gx, gy + 1, 12.5, 5, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = p[heatColor];
+    ctx.lineWidth = (v.heat === "alert" ? 2.4 : 1.9) * PX;
     ctx.stroke();
   }
   ctx.restore();
@@ -1458,7 +1498,7 @@ function drawUltronRobot(ctx, P, p, v, now, reduced) {
     0.7,
   );
 
-  // Glowing Ultron hexagonal V-core chest reactor
+  // Glowing hexagonal V-core chest reactor
   poly(
     ctx,
     [
@@ -1493,10 +1533,10 @@ function drawUltronRobot(ctx, P, p, v, now, reduced) {
     disc(ctx, x + 6.8, y - 8.2, 1.3, p.metalDark, p.ink, 0.5);
   }
 
-  // Iconic Ultron angular armored helmet with swept-back ear fins/horns
+  // Angular armored helmet with swept-back ear fins/horns
   const hx = x;
   const hy = y - 24.5;
-  // Swept-back angular Ultron ear crests
+  // Swept-back angular ear crests
   poly(
     ctx,
     [
@@ -1550,12 +1590,12 @@ function drawUltronRobot(ctx, P, p, v, now, reduced) {
     p.ink,
     0.5,
   );
-  // Slanted glowing Ultron eyes
+  // Slanted glowing eyes
   line(ctx, [hx - 2.5, hy - 1.1], [hx - 0.7, hy - 0.5], accent, 1.5);
   line(ctx, [hx + 2.5, hy - 1.1], [hx + 0.7, hy - 0.5], accent, 1.5);
   disc(ctx, hx - 1.4, hy - 0.8, 0.7, p.winLit);
   disc(ctx, hx + 1.4, hy - 0.8, 0.7, p.winLit);
-  // Jagged glowing Ultron mouth grille vents
+  // Jagged glowing mouth grille vents
   for (const mx of [-1.4, 0, 1.4]) {
     line(ctx, [hx + mx, hy + 1.0], [hx + mx, hy + 2.5], accent, 0.9);
   }
@@ -1705,8 +1745,9 @@ export function drawScene(ctx, frame) {
 
   drawNeighborRoads(ctx, nh, p, angle, projection);
 
-  // Layer 2: Depth-sorted buildings and Ultron robot agents across all islands
+  // Layer 2: Depth-sorted buildings and robots across all islands
   const items = [];
+  const chests = new Map();
   list.forEach((v, idx) => {
     const isl = nh.islands[idx] ?? nh.islands[0];
     const P = makeProjector({
@@ -1725,6 +1766,7 @@ export function drawScene(ctx, frame) {
     for (const bot of v.villagers ?? []) {
       const pos = P.pt(bot.col, bot.row, 0);
       items.push({ depth: pos[1], key: `${v.id}:v:${bot.id}`, kind: "v", bot, P });
+      if (bot._botKey) chests.set(bot._botKey, [pos[0], pos[1] - CHEST_Y]);
     }
   });
 
@@ -1733,6 +1775,7 @@ export function drawScene(ctx, frame) {
     if (item.kind === "b") drawBuilding(ctx, item.P, p, item.b, item.tiles, now, reduced);
     else drawUltronRobot(ctx, item.P, p, { ...item.bot, scale, compact }, now, reduced);
   }
+  drawConflictBeams(ctx, p, list, chests, now, reduced);
 
   // Layer 3: Proving Ground gate lamps, building labels, and multi-village banners
   list.forEach((v, idx) => {

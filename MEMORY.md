@@ -21,7 +21,7 @@ Key lessons and fixes recorded across **Claude Code (`[claude-code]`)** and **An
   - On initial page load `/state` can briefly arrive before any live bot spawns. Waiting via `state.followPending` and snapping once a bot appears ensures `?cam=follow` locks reliably.
   - Using `heroThetaForBot` (3/4 front portrait `yaw + 0.48`) with `clearThetaForBot` obstacle checking avoids staring through trees or building walls, and routing `zoomBy` / `rotate90` through `state.selectedBot` prevents controls from unlocking Follow mode.
 - **Instant Night Mode Init:** Applying `night` immediately when `state.world` has not mounted yet (`if (!state.world) state.night = ...`) avoids a jarring flash from daylight when opening `?theme=night`.
-- **Walk Kinematics & Link Heights:** Matching knee/elbow phase signs keeps the gait natural, and raising `linkEnd` to clear the 3D Ultron helmet prevents glowing communication orbs from intersecting heads.
+- **Walk Kinematics & Link Heights:** Matching knee/elbow phase signs keeps the gait natural, and raising `linkEnd` to clear the 3D robot helmet prevents glowing communication orbs from intersecting heads.
 
 ---
 

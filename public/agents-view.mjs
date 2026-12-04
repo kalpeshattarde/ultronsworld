@@ -17,6 +17,7 @@ const KIND_LABEL = Object.freeze({
   blocker: "Blocker",
   done: "Done",
   note: "Sync",
+  conflict: "Conflict",
 });
 
 const GUTTER = 22;
@@ -448,6 +449,7 @@ function toneFor(kind) {
       question: "tone-warn",
       answer: "tone-ag",
       blocker: "tone-stop",
+      conflict: "tone-stop",
       done: "tone-ok",
     }[kind] ?? "tone-muted"
   );

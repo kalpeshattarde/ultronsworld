@@ -10,10 +10,10 @@ Read [AGENTS.md](AGENTS.md) first for shared repository rules, then check [CONTI
 
 - **Live Provider Telemetry:** When emitting live events to a running village server from Antigravity or Gemini CLI, tag your sessions cleanly:
   ```powershell
-  npx -y ultronsworld ensure --project . --port auto
-  npx -y ultronsworld emit --project . --provider antigravity --event SessionStart --name "Ultron-Antigravity"
-  npx -y ultronsworld emit --project . --provider antigravity --event PreToolUse --tool Edit --path <rel-path>
-  npx -y ultronsworld emit --project . --provider antigravity --event Stop
+  avw ensure --project . --port auto
+  avw emit --project . --provider antigravity --event SessionStart --name "Prime-Antigravity"
+  avw emit --project . --provider antigravity --event PreToolUse --tool Edit --path <rel-path>
+  avw emit --project . --provider antigravity --event Stop
   ```
 - **Commit Attribution:** Include `[antigravity]` in commit subjects when working in automated sessions that demonstrate commit-signature watching.
 - **UI & WebGL Visual Verification:**

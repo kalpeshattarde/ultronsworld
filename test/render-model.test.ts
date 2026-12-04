@@ -22,14 +22,19 @@ import {
   alertItems,
   buildingLevel,
   burnView,
+  combinedAlerts,
   combinedMetrics,
   commitByLabel,
+  conflictPairs,
   controlView,
   formatAgo,
   formatTokens,
   formatUsd,
   gateRows,
   heatLevel,
+  heatPulse,
+  mergeSessions,
+  resolveBotKey,
   sessionOfId,
   usageLine,
   gateView,
@@ -297,7 +302,7 @@ describe("3D rotation, top-down projection, zoom camera, and neighbour layout", 
     expect(origins.size).toBe(3);
   });
 
-  it("hit-tests buildings and Ultron robots in rotated & top-down coordinates", () => {
+  it("hit-tests buildings and robots in rotated & top-down coordinates", () => {
     const opts = { angle: 1, projection: "top", originCol: 0, originRow: 0, span: GRID_SIZE };
     const ws = projectPoint(TILES.workshop.col + 0.5, TILES.workshop.row + 0.5, 10, opts);
     expect(buildingAt(ws.x, ws.y, [{ id: "workshop" }], TILES, opts)).toBe("workshop");
@@ -305,7 +310,7 @@ describe("3D rotation, top-down projection, zoom camera, and neighbour layout", 
     const bot = projectPoint(5.5, 5.5, 10, opts);
     expect(villagerAt(bot.x, bot.y, [{ id: "bot1", col: 5.5, row: 5.5 }], opts)).toBe("bot1");
 
-    // Picks the closest Ultron robot when two stand close together
+    // Picks the closest robot when two stand close together
     const bA = projectPoint(5.3, 5.3, 10, opts);
     const bB = projectPoint(5.6, 5.6, 10, opts);
     expect(
@@ -648,5 +653,124 @@ describe("token burn, alerts and agent controls", () => {
     } finally {
       restore();
     }
+  });
+});
+
+describe("combined view, robot keys, conflict beams and heat rings", () => {
+  it("tags every village's alerts and lists them newest first", () => {
+    const out = combinedAlerts([
+      { id: "api", alerts: [{ id: "loop|lead:a", kind: "loop", at: "2026-12-04T10:00:01.000Z" }] },
+      {
+        id: "web",
+        alerts: [
+          { id: "conflict|src/x.ts", kind: "conflict", at: "2026-12-04T10:00:05.000Z" },
+          null,
+        ],
+      },
+      null,
+      { id: "docs" },
+    ]);
+    expect(out.map((a) => [a.id, a.villageId, a.kind])).toEqual([
+      ["web|conflict|src/x.ts", "web", "conflict"],
+      ["api|loop|lead:a", "api", "loop"],
+    ]);
+    expect(combinedAlerts(undefined)).toEqual([]);
+  });
+
+  it("merges one session's spend and waiting calls across villages without changing them", () => {
+    const api = {
+      id: "api",
+      sessions: {
+        abc: {
+          paused: false,
+          budgetUsd: null,
+          costUsd: 0.1,
+          costPerMin: 0.2,
+          hold: null,
+          pending: [{ callId: "c1" }],
+        },
+      },
+    };
+    const web = {
+      id: "web",
+      sessions: {
+        abc: {
+          paused: true,
+          budgetUsd: 5,
+          costUsd: 0.2,
+          costPerMin: 0.05,
+          hold: { kind: "loop" },
+          pending: [{ callId: "c2" }],
+        },
+        xyz: { costUsd: 1 },
+      },
+    };
+    const merged = mergeSessions([api, web, null, { id: "docs", sessions: "bad" }]);
+    expect(merged.abc).toMatchObject({
+      paused: true,
+      budgetUsd: 5,
+      costUsd: 0.3,
+      costPerMin: 0.25,
+      hold: { kind: "loop" },
+    });
+    expect(merged.abc.pending.map((p) => p.callId)).toEqual(["c1", "c2"]);
+    expect(merged.xyz).toMatchObject({ costUsd: 1, pending: [] });
+    expect(api.sessions.abc.pending).toHaveLength(1);
+    expect(controlView({ id: "lead:abc", role: "main" }, merged)).toMatchObject({
+      session: "abc",
+      paused: true,
+      canBlock: true,
+    });
+  });
+
+  it("resolves raw villager ids to scene keys without guessing from ':'", () => {
+    const villages = [
+      { id: "api", villagers: [{ id: "lead:abc" }, { id: "sub:abc:a1" }, { id: "lead:same" }] },
+      { id: "web", villagers: [{ id: "lead:xyz" }, { id: "lead:same" }] },
+    ];
+    expect(resolveBotKey("api:lead:abc", villages, "web")).toBe("api:lead:abc");
+    expect(resolveBotKey("lead:abc", villages, "web")).toBe("api:lead:abc");
+    expect(resolveBotKey("sub:abc:a1", villages, "api")).toBe("api:sub:abc:a1");
+    expect(resolveBotKey("lead:xyz", villages, "api")).toBe("web:lead:xyz");
+    expect(resolveBotKey("lead:same", villages, "web")).toBe("web:lead:same");
+    expect(resolveBotKey("lead:gone", villages, "web")).toBe("web:lead:gone");
+    expect(resolveBotKey("lead:gone", villages, null)).toBe("api:lead:gone");
+    expect(resolveBotKey("lead:x", [], null)).toBe("lead:x");
+  });
+
+  it("pairs robots in an edit conflict once, only when both are on screen, at most six", () => {
+    const bot = (key: string, conflictWith: string | null = null) => ({
+      _botKey: key,
+      conflictWith,
+    });
+    const villages = [
+      {
+        id: "a",
+        villagers: [bot("a:2", "a:1"), bot("a:1", "a:2"), bot("a:3", "b:9"), bot("a:4", "a:4")],
+      },
+      { id: "b", villagers: [bot("b:1", "a:1"), bot("b:2")] },
+    ];
+    expect(conflictPairs(villages)).toEqual([
+      ["a:1", "a:2"],
+      ["a:1", "b:1"],
+    ]);
+    const many = [
+      {
+        id: "m",
+        villagers: Array.from({ length: 16 }, (_, i) => bot(`m:${i}`, `m:${i ^ 1}`)),
+      },
+    ];
+    expect(conflictPairs(many)).toHaveLength(6);
+    expect(conflictPairs(null)).toEqual([]);
+  });
+
+  it("keeps spend heat steady and flashes alerts unless motion is reduced", () => {
+    expect(heatPulse("none", 1)).toBe(0);
+    expect(heatPulse("bogus", 1)).toBe(0);
+    expect(heatPulse("normal", 0.3)).toBe(heatPulse("normal", 1.7));
+    expect(heatPulse("high", 0.3)).toBeGreaterThan(heatPulse("normal", 0.3));
+    expect(heatPulse("alert", 0)).toBeCloseTo(1);
+    expect(heatPulse("alert", 0.25)).toBeCloseTo(0.3);
+    expect(heatPulse("alert", 0.25, true)).toBe(1);
   });
 });

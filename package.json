@@ -1,7 +1,8 @@
 {
   "name": "ultronsworld",
   "version": "0.1.0",
-  "description": "Local 3D isometric developer tool that watches any project's AI builders as Ultron-style robots across single or neighbour villages.",
+  "private": true,
+  "description": "Agent Village Control Plane: a local 3D village where you watch, budget, pause and steer Claude Code, Codex and other AI coding agents.",
   "license": "MIT",
   "author": "kalpeshattarde",
   "repository": {

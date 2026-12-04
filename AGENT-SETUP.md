@@ -8,8 +8,7 @@
 
 | Install Method | Command Prefix | Notes |
 | :--- | :--- | :--- |
-| **npx** (once published on npm) | `npx -y ultronsworld` | Zero clone required; good for ad-hoc starts and prompts |
-| **Global install** (recommended for hooks) | `npm install -g ultronsworld` → `avw` | Persistent `avw` & `ultronsworld` commands on `PATH` |
+| **Global install** (recommended for hooks) | `npm install -g .` in your clone of the private repository → `avw` | Persistent `avw` & `ultronsworld` commands on `PATH` (not on the public npm registry) |
 | **Local clone** | `node /path/to/ultronsworld/bin/avw.mjs` | Uses vendored `three` (`node_modules/three`) directly |
 
 ---
@@ -46,7 +45,7 @@ Non-Claude coding agents report live activity with two complementary mechanisms:
 avw ensure --project /path/to/your-repo --port auto
 
 # 2. Emit session start and tool events (auto-discovers port from avw-instances.json)
-avw emit --project /path/to/your-repo --provider antigravity --event SessionStart --name "Ultron-Antigravity"
+avw emit --project /path/to/your-repo --provider antigravity --event SessionStart --name "Prime-Antigravity"
 avw emit --project /path/to/your-repo --provider chatgpt --event PreToolUse --tool Edit --path src/api/auth.ts
 avw emit --project /path/to/your-repo --provider gemini --event PostToolUse --tool Bash
 avw emit --project /path/to/your-repo --provider local --name "Local LLM" --event Stop

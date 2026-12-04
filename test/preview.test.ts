@@ -7,10 +7,10 @@ import { describe, expect, it } from "vitest";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 describe("standalone dummy HTML and SVG previews", () => {
-  it("provides a self-contained HTML preview with dummy Ultron agents and valid JS", async () => {
+  it("provides a self-contained HTML preview with sample robot agents and valid JS", async () => {
     const html = await readFile(path.join(ROOT, "examples", "village-preview.html"), "utf8");
     expect(html).toContain("Agent Village");
-    expect(html).toContain("Ultron-Claude");
+    expect(html).toContain("Prime-Claude");
     expect(html).toContain("3 Neighbor Villages");
     expect(html).toContain("Follow Bot");
     expect(html).toContain("Agents");

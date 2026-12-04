@@ -34,10 +34,15 @@ import { EMOTES, EMOTE_LABELS } from "./scene3d-model.mjs";
 import { createPanoHud } from "./pano-hud.mjs";
 import {
   buildingLevel,
+  combinedAlerts,
+  combinedMetrics,
   formatAgo,
   gateView,
+  heatLevel,
   labelForConnection,
+  mergeSessions,
   providerRoleLabel,
+  resolveBotKey,
   statusView,
   taskSummary,
   toolLabelForTopic,
@@ -315,6 +320,10 @@ function activeVillages(state = model.state) {
       git: state.git ?? { branch: null, ahead: 0, behind: 0, recent: [] },
       log: state.log ?? [],
       fleet: state.fleet ?? { squads: [], messages: [] },
+      links: state.links ?? [],
+      metrics: state.metrics ?? null,
+      sessions: state.sessions ?? {},
+      alerts: state.alerts ?? [],
     },
   ];
 }
@@ -1133,15 +1142,14 @@ function panelStateFor(state) {
     ...vList[0],
     villagers: mergedBuilders,
     log: mergedLogs,
+    sessions: mergeSessions(vList),
+    alerts: combinedAlerts(vList),
+    metrics: combinedMetrics(vList),
   };
 }
 
 function selectBuilderByKey(rawKey) {
-  const vList = activeVillages();
-  let key = String(rawKey);
-  if (!key.includes(":")) {
-    key = `${selectedVillageEntry().id}:${key}`;
-  }
+  const key = resolveBotKey(rawKey, activeVillages(), selectedVillageEntry()?.id ?? null);
   model.selectedBotKey = key;
   model.pinnedId = null;
   if (model.view !== "village") setView("village");
@@ -1167,12 +1175,18 @@ function renderAll() {
       ? Object.fromEntries(pState.gateMeta.map((g) => [g.id, g.name]))
       : model.names;
     const updated = `Updated ${formatAgo(state.updatedAt, Date.now())}`;
+    const vList = activeVillages(state);
     renderPanel(document, pState, {
       now: Date.now(),
       names,
       squads: model.squads,
       updatedText: updated,
       onSelectBuilder: selectBuilderByKey,
+      onControl: model.mode === "live" ? sendControl : undefined,
+      banner: {
+        metrics: vList.length > 1 ? combinedMetrics(vList) : (state.metrics ?? null),
+        alerts: combinedAlerts(vList),
+      },
     });
     const n = pState.villagers?.length ?? 0;
     els.countBuilders.textContent = n ? String(n) : "";
@@ -1183,6 +1197,52 @@ function renderAll() {
   if (model.view === "fleet" && (model.fleetPinnedId || model.fleetFocusIndex >= 0)) {
     showFleetTip(model.fleetPinnedId ?? focusedFleetId());
   }
+}
+
+let toastEl = null;
+let toastTimer = 0;
+
+/** A short status line over the map (for example, a refused control). */
+function showToast(text, tone = "warn") {
+  if (!toastEl) {
+    toastEl = document.createElement("p");
+    toastEl.className = "toast";
+    toastEl.setAttribute("role", "status");
+    toastEl.setAttribute("aria-live", "polite");
+    document.body.append(toastEl);
+  }
+  toastEl.textContent = text;
+  toastEl.dataset.tone = tone;
+  toastEl.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toastEl.hidden = true;
+  }, 4500);
+}
+
+const CONTROL_ERRORS = {
+  400: "the village did not understand that request",
+  403: "the village only takes controls from this page",
+  404: "that session has ended",
+};
+
+/** Send Pause / Resume / Approve / Block / a budget cap for one session to the local server. */
+async function sendControl(cmd) {
+  let reason;
+  try {
+    const res = await fetch("/control/session", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(cmd),
+      cache: "no-store",
+    });
+    if (res.ok) return true;
+    reason = CONTROL_ERRORS[res.status] ?? `the village answered ${res.status}`;
+  } catch {
+    reason = "the village server did not answer";
+  }
+  showToast(`Not sent: ${reason}.`);
+  return false;
 }
 
 function focusedId() {
@@ -1457,6 +1517,10 @@ function buildFrameVillages(now) {
         dest: pos.to,
         alpha: pos.alpha,
         selected: model.selectedBotKey === botKey,
+        // Ground heat ring (spend and alerts) and the crimson beam between conflicting robots.
+        heat: heatLevel(bot),
+        alert: bot.alert ?? null,
+        conflictWith: bot.alert === "conflict" && bot.alertWith ? `${v.id}:${bot.alertWith}` : null,
       });
     }
     return {

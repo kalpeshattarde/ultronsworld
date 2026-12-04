@@ -560,6 +560,23 @@ function finish(code, message) {
   setTimeout(() => process.exit(code), 500).unref();
 }
 
+/**
+ * True when this agent's Anthropic traffic goes through a local usage proxy (`avw proxy` or
+ * `avw quickstart`), which already reports its spend: reading the transcript too would count it twice.
+ * @param {Record<string, string | undefined>} env
+ */
+export function proxyCountsUsage(env = process.env) {
+  const raw = env?.ANTHROPIC_BASE_URL;
+  if (typeof raw !== "string" || !raw) return false;
+  try {
+    const u = new URL(raw);
+    const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(u.hostname);
+    return u.protocol === "http:" && loopback && /^\/anthropic(\/|$)/.test(u.pathname);
+  } catch {
+    return false;
+  }
+}
+
 async function tryAutostart(projectRoot, port) {
   const key = createHash("sha256").update(`${projectRoot}:${port}`).digest("hex").slice(0, 12);
   const lockFile = path.join(os.tmpdir(), `avw-autostart-${key}.lock`);
@@ -615,7 +632,9 @@ async function main() {
     if (owner) ev.owner = owner;
 
     const readUsage = process.argv.includes("--read-usage") || process.env.AVW_READ_USAGE === "1";
-    if (readUsage && USAGE_EVENTS.has(ev.event)) await postTranscriptUsage(input, ev, port);
+    if (readUsage && USAGE_EVENTS.has(ev.event) && !proxyCountsUsage(process.env)) {
+      await postTranscriptUsage(input, ev, port);
+    }
 
     const guard = process.argv.includes("--guard") || process.env.AVW_GUARD === "1";
     if (guard && ev.event === "PreToolUse") {

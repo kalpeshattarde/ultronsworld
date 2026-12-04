@@ -213,7 +213,7 @@ const ALL_BOTS = [
 ];
 
 describe("3D Canvas scene rendering across views, rotations, themes, and neighbour villages", () => {
-  it("renders all 11 building shapes and all Ultron tool animations across 4 angles and both projections", () => {
+  it("renders all 11 building shapes and all robot tool animations across 4 angles and both projections", () => {
     for (const projection of ["iso", "top"]) {
       for (const angle of [0, 1, 2, 3]) {
         for (const isNight of [false, true]) {
@@ -266,7 +266,7 @@ describe("3D Canvas scene rendering across views, rotations, themes, and neighbo
     expect(ctx.ops.fillText).toBeGreaterThan(15);
   });
 
-  it("renders Fleet view with Ultron squad sentinels and packet runners", () => {
+  it("renders Fleet view with squad sentinel robots and packet runners", () => {
     const ctx = makeMockCtx();
     const layout = fleetLayout(true, SAMPLE_STATE.fleet.squads);
     const hall = layout.tiles.hall;

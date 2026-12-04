@@ -10,6 +10,7 @@ export const LINK_KINDS = Object.freeze([
   "blocker",
   "done",
   "note",
+  "conflict",
 ]);
 const LIVE_MS = 120_000;
 

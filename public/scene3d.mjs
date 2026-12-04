@@ -38,6 +38,7 @@ import {
   zoomFov,
 } from "./pano-model.mjs";
 import { botModelChoice, missingJoints, PRIME_MODEL_URL, primeMeshInfo } from "./prime-model.mjs";
+import { conflictPairs, heatPulse } from "./render-model.mjs";
 import {
   CAMERA_MODES,
   CELL,
@@ -2336,7 +2337,7 @@ function scaffold(g, w, d, h) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Ultron units (articulated titanium/chrome combat androids matching Ultron Prime silhouette)
+// Classic robot units (articulated titanium/chrome androids, the original chrome-and-crimson design)
 // ---------------------------------------------------------------------------------------------
 
 /** One robot's own materials (disposed with it): chrome armour, gunmetal, dark joints and glow. */
@@ -2397,7 +2398,7 @@ function buildUltron(role) {
     const hip = new THREE.Group();
     hip.position.set(s * 0.08, -0.03, 0);
     hips.add(hip);
-    // Lateral Ultron hip rotor drum & dark socket
+    // Lateral hip rotor drum & dark socket
     cyl(hip, m.chrome, s * 0.044, -0.02, 0, 0.044, 0.022, 16, 0, 0, Math.PI / 2);
     P(hip, G.sphere(12), m.dark, 0, 0, 0, 0.05, 0.05, 0.05);
     // Layered quad armor thigh
@@ -2408,7 +2409,7 @@ function buildUltron(role) {
     const knee = new THREE.Group();
     knee.position.y = -0.3;
     hip.add(knee);
-    // Pointed armored Ultron knee guard & calf shin plate
+    // Pointed armored knee guard & calf shin plate
     P(knee, G.sphere(12), m.gun, 0, 0, 0.014, 0.048, 0.048, 0.052);
     box(knee, m.chrome, 0, 0.012, 0.052, 0.068, 0.068, 0.032, -0.25, 0, 0);
     P(knee, G.capsule(0.046, 0.19), m.gun, 0, -0.15, 0);
@@ -2436,7 +2437,7 @@ function buildUltron(role) {
   const chest = new THREE.Group();
   chest.position.y = 0.15;
   spine.add(chest);
-  // Broad V-tapered Ultron Prime ribcage & pectoral shell
+  // Broad V-tapered ribcage & pectoral shell
   const shell = P(
     chest,
     geo("chest", () => new THREE.CylinderGeometry(0.175, 0.115, 0.27, 6)),
@@ -2453,7 +2454,7 @@ function buildUltron(role) {
     // Arched sculpted pectoral & collarbone plates
     box(chest, m.chrome, s * 0.088, 0.205, 0.062, 0.13, 0.085, 0.08, -0.18, s * 0.26, -s * 0.16);
     box(chest, m.chrome, s * 0.12, 0.255, 0.01, 0.11, 0.042, 0.11, 0, 0, s * 0.22);
-    // Glowing Ultron ribbed chest vents flanking sternum
+    // Glowing ribbed chest vents flanking sternum
     box(chest, m.seam, s * 0.108, 0.125, 0.05, 0.011, 0.18, 0.012, 0.08, 0, s * 0.22);
     box(chest, m.seam, s * 0.072, 0.105, 0.088, 0.044, 0.012, 0.01, 0, s * 0.2, -s * 0.22);
     // Rear shoulder blade armor plates
@@ -2486,7 +2487,7 @@ function buildUltron(role) {
   head.position.y = 0.06;
   neck.add(head);
   j.head = head;
-  // Sculpted Ultron Prime titanium cranium + occipital rear plates + crown ridge
+  // Sculpted titanium cranium + occipital rear plates + crown ridge
   P(head, G.sphere(24), m.chrome, 0, 0.105, -0.006, 0.084, 0.1, 0.096);
   P(head, G.sphere(20), m.gun, 0, 0.065, 0.026, 0.072, 0.075, 0.072);
   box(head, m.gun, 0, 0.186, -0.014, 0.018, 0.044, 0.17, 0.18, 0, 0);
@@ -2495,21 +2496,21 @@ function buildUltron(role) {
   // Deep-set dark eye socket cavity
   box(head, m.dark, 0, 0.095, 0.068, 0.112, 0.034, 0.03);
   for (const s of [1, -1]) {
-    // Scowling triangular Ultron brow ridges overhanging the eyes
+    // Scowling triangular brow ridges overhanging the eyes
     box(head, m.chrome, s * 0.036, 0.121, 0.08, 0.068, 0.022, 0.038, -0.24, -s * 0.22, -s * 0.34);
-    // Iconic slanted glowing crimson-orange Ultron eyes
+    // Slanted glowing crimson-orange eyes
     const eye = box(head, m.eye, s * 0.029, 0.096, 0.084, 0.03, 0.011, 0.014, 0.06, 0, -s * 0.34);
     eye.castShadow = false;
     // Sculpted high cheekbones framing the muzzle
     box(head, m.chrome, s * 0.048, 0.064, 0.068, 0.046, 0.042, 0.038, 0.1, s * 0.3, s * 0.18);
-    // Signature Ultron Prime ear rotor pod + swept upper crest + downward-curving jaw mandible blade
+    // Ear rotor pod + swept upper crest + downward-curving jaw mandible blade
     cyl(head, m.gun, s * 0.084, 0.092, -0.004, 0.026, 0.026, 14, 0, 0, Math.PI / 2);
     cyl(head, m.trim, s * 0.098, 0.092, -0.004, 0.015, 0.008, 12, 0, 0, Math.PI / 2);
     box(head, m.chrome, s * 0.104, 0.122, -0.02, 0.017, 0.072, 0.036, -0.38, 0, -s * 0.28);
     box(head, m.chrome, s * 0.1, 0.056, 0.016, 0.017, 0.096, 0.034, 0.26, 0, s * 0.32);
     box(head, m.gun, s * 0.084, 0.014, 0.04, 0.014, 0.045, 0.024, 0.42, 0, s * 0.46);
   }
-  // Recessed dark jaw cavity with glowing red Ultron mouth grille vents & chiseled chin
+  // Recessed dark jaw cavity with glowing red mouth grille vents & chiseled chin
   box(head, m.dark, 0, 0.042, 0.06, 0.078, 0.046, 0.046);
   for (const mx of [-0.022, -0.007, 0.007, 0.022]) {
     box(head, m.seam, mx, 0.044, 0.084, 0.006, 0.034, 0.007);
@@ -2520,7 +2521,7 @@ function buildUltron(role) {
     const sh = new THREE.Group();
     sh.position.set(s * 0.2, 0.205, 0);
     chest.add(sh);
-    // Multi-layered arched Ultron Prime shoulder pauldrons
+    // Multi-layered arched shoulder pauldrons
     P(sh, G.sphere(16), m.chrome, s * 0.028, 0.032, 0, 0.098, 0.072, 0.09);
     box(sh, m.chrome, s * 0.036, 0.068, 0, 0.088, 0.028, 0.125, 0, 0, -s * 0.26);
     box(sh, m.trim, s * 0.06, 0.062, 0, 0.028, 0.018, 0.115);
@@ -2719,7 +2720,7 @@ function buildPrime(role, template) {
 }
 
 /**
- * Effects layered on an Ultron rig without touching its sculpt: jet-boot flames under both feet,
+ * Effects layered on a classic robot rig without touching its sculpt: jet-boot flames under both feet,
  * a palm emitter for transmitting, the teleport beam and scan ring for beaming in and out, and a
  * world-space clip plane that builds (or erases) the body from the feet up.
  */
@@ -4052,6 +4053,7 @@ export function createScene3D(opts) {
         r.leaving = t;
         r.halo.visible = false;
         r.select.visible = false;
+        if (r.heat) r.heat.visible = false;
         r.waitIcon.visible = false;
         for (const tool of r.tools.values()) for (const part of tool.parts) part.visible = false;
         state.leaving.add(r);
@@ -4287,9 +4289,109 @@ export function createScene3D(opts) {
     r.waitIcon.rotation.y = t * 1.5;
     r.select.visible = (Boolean(bot.selected) || state.selectedBot === r.key) && !spawning;
     r.select.rotation.z = t * 0.8;
+    poseHeat(r, bot, t, spawning);
     const alpha = Number.isFinite(bot.alpha) ? bot.alpha : 1;
     setRobotOpacity(r, alpha >= 0.55 ? 1 : Math.max(0.4, alpha * 1.5));
     robotFx(r, pose, action, waiting, t, dt);
+  }
+
+  /** Ground ring colours: teal while spending, amber for a fast burn, crimson for a loop or conflict. */
+  const HEAT_COLORS = { normal: 0x2fd6c0, high: 0xffb020, alert: 0xff1a3c };
+
+  /**
+   * The heat ring under a robot, made the first time it has something to show. It stays on the
+   * ground while the robot bobs or jet-hops, and it is not part of the robot's clipped materials,
+   * so it waits until the robot has beamed in.
+   */
+  function poseHeat(r, bot, t, spawning) {
+    const level = Object.hasOwn(HEAT_COLORS, bot.heat) ? bot.heat : "none";
+    if (!r.heat) {
+      if (level === "none") return;
+      r.heat = new THREE.Mesh(
+        G.ring(0.74, 0.88),
+        owned(
+          new THREE.MeshBasicMaterial({
+            color: 0xffffff,
+            transparent: true,
+            opacity: 0,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+          }),
+        ),
+      );
+      r.heat.rotation.x = -Math.PI / 2;
+      r.heat.castShadow = false;
+      r.heat.receiveShadow = false;
+      r.heat.renderOrder = 2;
+      r.heatLevel = "none";
+      r.root.add(r.heat);
+    }
+    const show = level !== "none" && !spawning && !r.leaving;
+    r.heat.visible = show;
+    if (!show) return;
+    if (r.heatLevel !== level) {
+      r.heatLevel = level;
+      r.heat.material.color
+        .setHex(HEAT_COLORS[level])
+        .multiplyScalar(level === "alert" ? 2.4 : 1.9);
+    }
+    r.heat.material.opacity = 0.8 * heatPulse(level, t, state.reduced);
+    const p = r.root.position;
+    r.heat.position.y = groundYAt(p.x, p.z) + 0.02 - p.y;
+  }
+
+  // Crimson warning beams between robots editing the same file: a pool of six, reused every frame.
+  const conflictBeams = [];
+  const beamGroup = new THREE.Group();
+  for (let i = 0; i < 6; i += 1) {
+    const beam = new THREE.Mesh(
+      geo("conflictBeam", () => new THREE.CylinderGeometry(1, 1, 1, 10, 1, true)),
+      owned(
+        new THREE.MeshBasicMaterial({
+          color: new THREE.Color(HEAT_COLORS.alert).multiplyScalar(2.2),
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        }),
+      ),
+    );
+    beam.castShadow = false;
+    beam.receiveShadow = false;
+    beam.visible = false;
+    beamGroup.add(beam);
+    conflictBeams.push(beam);
+  }
+  scene.add(beamGroup);
+  const beamFrom = new THREE.Vector3();
+  const beamTo = new THREE.Vector3();
+  const beamDir = new THREE.Vector3();
+  const BEAM_UP = new THREE.Vector3(0, 1, 0);
+
+  /** Point one beam from chest to chest for each pair of robots in an edit conflict. */
+  function updateConflictBeams(villages, t) {
+    let used = 0;
+    if (state.world) {
+      for (const [a, b] of conflictPairs(villages, conflictBeams.length)) {
+        if (!linkEnd(a, beamFrom, true) || !linkEnd(b, beamTo, true)) continue;
+        if (state.robots.get(a)?.leaving || state.robots.get(b)?.leaving) continue;
+        beamDir.subVectors(beamTo, beamFrom);
+        const len = beamDir.length();
+        if (len < 0.05) continue;
+        const beam = conflictBeams[used];
+        used += 1;
+        const pulse = heatPulse("alert", t, state.reduced);
+        const w = 0.02 + 0.016 * pulse;
+        beam.position.copy(beamFrom).addScaledVector(beamDir, 0.5);
+        beam.quaternion.setFromUnitVectors(BEAM_UP, beamDir.divideScalar(len));
+        beam.scale.set(w, len, w);
+        beam.material.opacity = 0.35 + 0.55 * pulse;
+        beam.visible = true;
+      }
+    }
+    for (let i = used; i < conflictBeams.length; i += 1) conflictBeams[i].visible = false;
   }
 
   /** Jet flames, palm glow, the teleport scan, and celebration bursts. */
@@ -4665,7 +4767,7 @@ export function createScene3D(opts) {
   function heroThetaForBot(key, fallback) {
     const r = state.robots.get(key);
     if (!r) return fallback;
-    // Prefer a front three-quarter portrait angle so Ultron's visor/face, chest core, and tool show clearly.
+    // Prefer a front three-quarter portrait angle so the robot's visor/face, chest core, and tool show clearly.
     if (Number.isFinite(r.yaw)) return r.yaw + 0.48;
     const vid = r.bot?._villageId ?? key.split(":")[0];
     const bKey = r.bot?.at ? `${vid}:${r.bot.at}` : null;
@@ -4721,7 +4823,7 @@ export function createScene3D(opts) {
       if (pos) {
         state.followPending = false;
         const s = presetSpherical(preset);
-        // Three-quarter view: looks clearly over trees/walls at Ultron's face, torso core, and tool.
+        // Three-quarter view: looks clearly over trees/walls at the robot's face, torso core, and tool.
         s.radius = FOLLOW_RADIUS;
         s.phi = 0.88;
         s.theta = clearThetaForBot(key, heroThetaForBot(key, s.theta), s.radius, s.phi);
@@ -6005,6 +6107,7 @@ export function createScene3D(opts) {
     blocker: 0xff3a2a,
     done: 0x2fe07c,
     note: 0x9fb0c0,
+    conflict: 0xff1a3c,
   };
   const MAX_ARCS = 24;
   const ARC_SEG = 28;
@@ -6278,6 +6381,7 @@ export function createScene3D(opts) {
     blocker: "Blocker",
     done: "Done",
     note: "Sync",
+    conflict: "Conflict",
   };
 
   // ------------------------------------------------------------------ loop
@@ -6351,6 +6455,7 @@ export function createScene3D(opts) {
     }
     applyLighting();
     syncRobots(villages, dt, t);
+    updateConflictBeams(villages, t);
     // Initial framing (and deferred Follow Bot lock) waits for robots so Follow Bot locks onto a live unit.
     if (first || (state.followPending && state.mode === "follow" && state.robots.size > 0)) {
       setCameraMode(state.mode, { instant: true });

@@ -196,6 +196,35 @@ describe("conflict detector", () => {
     expect(s.alerts).toEqual([]);
     expect(gateDecision(s, A).hold).toBe(false);
   });
+
+  it("ends when the other session finishes, and its old writes start no new conflict", () => {
+    const C = "sessC0000001";
+    let s = run([
+      [0, pre("Edit", "src/app.ts")],
+      [10, pre("Edit", "src/app.ts", {}, B)],
+      [20, ev({ event: "SessionEnd" }, B)],
+    ]);
+    expect(lead(s).alert).toBeUndefined();
+    expect(s.alerts).toEqual([]);
+    s = prune(s, T(22));
+    expect(gateDecision(s, A).hold).toBe(false);
+    // A new session writing the file now only meets session A, which is still live.
+    s = run([[30, pre("Edit", "src/app.ts", {}, C)]], s);
+    expect(lead(s, C).alertWith).toBe(`lead:${A}`);
+  });
+
+  it("stays up while another live session still writes the file", () => {
+    const C = "sessC0000001";
+    const s = run([
+      [0, pre("Edit", "src/app.ts")],
+      [10, pre("Edit", "src/app.ts", {}, C)],
+      [20, pre("Edit", "src/app.ts", {}, B)],
+      [30, ev({ event: "SessionEnd" }, B)],
+    ]);
+    // The lead's latest partner (B) left, but C is still editing the same file.
+    expect(lead(s)).toMatchObject({ alert: "conflict", alertWith: `lead:${C}` });
+    expect(lead(s, C).alert).toBe("conflict");
+  });
 });
 
 describe("agent control", () => {
