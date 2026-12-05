@@ -5,7 +5,7 @@
   if (!main || !note) return;
   main.addEventListener("error", function () {
     note.textContent =
-      "The village script did not load. Open this page through the Agent Village server over http, not from a file address.";
+      "The village script did not load. Open this page over http (the UltronView server, or a web server for an exported showcase), not from a file address.";
     note.hidden = false;
     var conn = document.getElementById("conn");
     if (conn) {

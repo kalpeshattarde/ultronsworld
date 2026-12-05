@@ -1,6 +1,9 @@
-// Agent Village browser controller: realistic WebGL 3D village (Orbit / Top-Down / Street / Follow /
+// UltronView browser controller: realistic WebGL 3D village (Orbit / Top-Down / Street / Follow /
 // Cinematic cameras) with a classic 2D canvas fallback, neighbour villages, android inspection,
 // the Agents org chart and communication graph, Fleet view, Day/Night, Full-Screen, and SSE.
+// Every URL it asks for is relative, so the same page runs on the local server and as a static
+// showcase (`ultronview export`) at a domain's root or under a sub-path. A showcase's contract.mjs
+// says STATIC_SNAPSHOT: the page then reads ./state.json once and shows it read-only.
 import {
   GRID_SIZE,
   TILES,
@@ -46,6 +49,7 @@ import {
   mergeSessions,
   providerRoleLabel,
   resolveBotKey,
+  showcaseNote,
   statusView,
   taskSummary,
   toolLabelForTopic,
@@ -299,7 +303,7 @@ function motionFor(id) {
 }
 
 async function loadContract() {
-  for (const url of ["/contract.mjs", "../src/contract.mjs"]) {
+  for (const url of ["./contract.mjs", "../src/contract.mjs"]) {
     try {
       return await import(new URL(url, import.meta.url).href);
     } catch {
@@ -639,6 +643,11 @@ function renderInspector() {
  */
 function renderComposer() {
   if (!composer) return;
+  // A showcase has no server behind it: nothing typed here could reach an agent.
+  if (isShowcase()) {
+    composer.render(null);
+    return;
+  }
   const villages = activeVillages();
   composerPick = nextComposerPick(composerPick, {
     selected: model.selectedBotKey,
@@ -699,9 +708,12 @@ function renderInspectorCard() {
     facts.push(...fact("Where", where || "Out and about"));
     facts.push(...fact("Tool", toolLabelForTopic(topic, bot.theme ?? model.state?.theme?.id)));
     const botKey = bot._botKey;
-    const command = actionButton("Command", () => composer?.focus(), {
-      title: "Type a command for this robot in the side panel",
-    });
+    // A showcase has no Command Composer, so its robot cards have no Command button.
+    const command = isShowcase()
+      ? null
+      : actionButton("Command", () => composer?.focus(), {
+          title: "Type a command for this robot in the side panel",
+        });
     if (three) {
       actions.push(
         actionButton("360° from here", () => scene3d.panoFrom("bot", botKey), {
@@ -742,7 +754,7 @@ function renderInspectorCard() {
     facts.push(
       ...fact(
         "Activity",
-        b.active ? "Active now" : `Last ${formatAgo(b.lastActivityAt, Date.now())}`,
+        b.active ? "Active now" : `Last ${formatAgo(b.lastActivityAt, stateNow())}`,
       ),
     );
     const pinned = model.pinnedId;
@@ -780,7 +792,7 @@ function renderInspectorCard() {
     els.inspChip.textContent = chip.label;
   }
   els.inspFacts.replaceChildren(...facts);
-  els.inspActions.replaceChildren(...actions);
+  els.inspActions.replaceChildren(...actions.filter(Boolean));
   els.inspEmotes.hidden = !emotes;
   if (emotes) {
     const botKey = model.selectedBotKey;
@@ -821,7 +833,7 @@ async function ensureScene3d() {
       scene3d.setActive(model.view === "village" && model.renderer === "3d");
       return scene3d;
     } catch (err) {
-      console.warn("Agent Village 3D unavailable, using classic 2D:", err);
+      console.warn("UltronView 3D unavailable, using classic 2D:", err);
       const note = document.getElementById("boot-note");
       if (note) {
         note.textContent = `Realistic 3D could not start (${err?.message ?? err}). Showing the classic 2D village instead.`;
@@ -1083,11 +1095,13 @@ function setView(nextView) {
 function setMode(mode) {
   model.mode = mode;
   const demo = Boolean(model.state?.demo);
+  // A showcase never connects: no reconnect button, and no help starting a local server.
+  const showcase = isShowcase();
   els.conn.textContent = labelForConnection(mode, demo);
   els.conn.dataset.mode = mode;
-  els.reconnect.hidden = mode === "live" || mode === "connecting";
-  els.sampleNote.hidden = !(mode === "sample" || demo);
-  els.autostartBox.hidden = !(mode === "sample" || demo || mode === "unavailable");
+  els.reconnect.hidden = showcase || mode === "live" || mode === "connecting";
+  els.sampleNote.hidden = !(mode === "sample" || mode === "showcase" || demo);
+  els.autostartBox.hidden = showcase || !(mode === "sample" || demo || mode === "unavailable");
   els.btnSampleNeighbors.hidden = mode !== "sample";
   els.btnSampleNeighbors.textContent = model.previewNeighbors
     ? "Single sample village"
@@ -1095,8 +1109,27 @@ function setMode(mode) {
   els.sampleNote.textContent =
     mode === "sample"
       ? "Sample data. The village server is not running, so this is a made-up snapshot that walks."
-      : "Demo mode. The builders are scripted; task levels and git are real. Run without --demo to watch your own sessions.";
+      : mode === "showcase"
+        ? showcaseNote(model.state)
+        : "Demo mode. The builders are scripted; task levels and git are real. Run without --demo to watch your own sessions.";
   renderAll();
+}
+
+/** True on a static showcase (`ultronview export`): its contract.mjs says so. */
+function isShowcase() {
+  return contract?.STATIC_SNAPSHOT === true;
+}
+
+/**
+ * Now, for reading the times in the state. A showcase reads as it did when it was exported, so
+ * its robots are still "active now" and their messages still fresh, however old the snapshot.
+ */
+function stateNow() {
+  if (model.mode === "showcase") {
+    const at = Date.parse(model.state?.updatedAt ?? "");
+    if (Number.isFinite(at)) return at;
+  }
+  return Date.now();
 }
 
 function statusMap(villagers) {
@@ -1130,8 +1163,8 @@ function renderVillageBar() {
 function applyState(next) {
   model.state = next;
   if (next.projectName) {
-    els.title.textContent = `${next.projectName} — Agent Village`;
-    document.title = `${next.projectName} — Agent Village`;
+    els.title.textContent = `${next.projectName} — UltronView`;
+    document.title = `${next.projectName} — UltronView`;
   }
   const vList = activeVillages(next);
   if (vList.length <= 1) model.selectedVillageId = vList[0]?.id ?? "main";
@@ -1273,10 +1306,13 @@ function renderAll() {
     const names = Array.isArray(pState.gateMeta)
       ? Object.fromEntries(pState.gateMeta.map((g) => [g.id, g.name]))
       : model.names;
-    const updated = `Updated ${formatAgo(state.updatedAt, Date.now())}`;
+    const updated =
+      model.mode === "showcase"
+        ? "Read-only snapshot"
+        : `Updated ${formatAgo(state.updatedAt, Date.now())}`;
     const vList = activeVillages(state);
     renderPanel(document, pState, {
-      now: Date.now(),
+      now: stateNow(),
       names,
       squads: model.squads,
       updatedText: updated,
@@ -1329,7 +1365,7 @@ const CONTROL_ERRORS = {
 async function sendControl(cmd) {
   let reason;
   try {
-    const res = await fetch("/control/session", {
+    const res = await fetch("./control/session", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(cmd),
@@ -1350,7 +1386,7 @@ async function sendControl(cmd) {
  */
 async function sendPrompt(body) {
   try {
-    const res = await fetch("/control/prompt", {
+    const res = await fetch("./control/prompt", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
@@ -1390,7 +1426,7 @@ async function connect() {
   clearTimeout(stateRetry);
   setConnecting();
   try {
-    const res = await fetch("/state", { cache: "no-store" });
+    const res = await fetch("./state", { cache: "no-store" });
     if (!res.ok) throw new Error(`state ${res.status}`);
     const json = await res.json();
     if (!isVillageState(json)) throw new Error("bad state");
@@ -1403,9 +1439,29 @@ async function connect() {
   }
 }
 
+/**
+ * A static showcase: its one snapshot, from state.json next to the page. It never opens the stream
+ * or sends a control; without a snapshot it says there is no data.
+ */
+async function loadShowcase() {
+  setMode("connecting");
+  try {
+    const res = await fetch("./state.json", { cache: "no-store" });
+    if (!res.ok) throw new Error(`state.json ${res.status}`);
+    const json = await res.json();
+    if (!isVillageState(json)) throw new Error("bad snapshot");
+    // The mode first: the snapshot is then read at its own time (stateNow).
+    model.mode = "showcase";
+    applyState(json);
+    setMode("showcase");
+  } catch {
+    setMode("unavailable");
+  }
+}
+
 function openStream() {
   closeStream();
-  const source = new EventSource("/stream");
+  const source = new EventSource("./stream");
   stream = source;
   source.addEventListener("open", () => {
     retryDelay = 1000;
@@ -1675,7 +1731,7 @@ function buildFrameVillages(now) {
 // ------------------------------------------------------------------------------ agents graph
 
 function commLinks() {
-  return deriveLinks(activeVillages(), { nowMs: Date.now() });
+  return deriveLinks(activeVillages(), { nowMs: stateNow() });
 }
 
 /** Links for the 3D village: live comms plus manager -> report lines. */
@@ -1684,7 +1740,7 @@ function links3d() {
   const vList = activeVillages();
   const org = buildOrg(vList);
   const reports = org.edges.filter((e) => !e.from.startsWith("team:") && e.from !== "founder");
-  return { comms: deriveLinks(vList, { nowMs: Date.now() }), reports };
+  return { comms: deriveLinks(vList, { nowMs: stateNow() }), reports };
 }
 
 function renderAgentsView() {
@@ -1692,7 +1748,7 @@ function renderAgentsView() {
   const vList = activeVillages();
   renderAgentsGraph(els.agentsGraph, els.agentsComms, buildOrg(vList), commLinks(), {
     onSelect: selectBuilderByKey,
-    now: Date.now(),
+    now: stateNow(),
     zoom: model.agentsZoom,
   });
   syncAgentsZoom();
@@ -1841,7 +1897,7 @@ function showTip(hitKey) {
   els.tipTasks.textContent = taskSummary(b.tasks);
   els.tipActivity.textContent = b.active
     ? "Active now"
-    : `Last activity ${formatAgo(b.lastActivityAt, Date.now())}`;
+    : `Last activity ${formatAgo(b.lastActivityAt, stateNow())}`;
   els.tip.hidden = false;
   if (model.renderer === "3d" && scene3d) {
     const anchor = scene3d.anchorFor("building", hitKey);
@@ -2235,8 +2291,8 @@ async function main() {
   if (contract) {
     model.names = Object.fromEntries((contract.GATES ?? []).map((g) => [g.id, g.name]));
     if (contract.PROJECT_NAME) {
-      els.title.textContent = `${contract.PROJECT_NAME} — Agent Village`;
-      document.title = `${contract.PROJECT_NAME} — Agent Village`;
+      els.title.textContent = `${contract.PROJECT_NAME} — UltronView`;
+      document.title = `${contract.PROJECT_NAME} — UltronView`;
     }
   }
   els.tabVillage.addEventListener("click", () => setView("village"));
@@ -2391,17 +2447,17 @@ async function main() {
   });
 
   els.copyCmd.addEventListener("click", () =>
-    copyText("node ../ultronsworld/bin/avw.mjs ensure --project . --port auto", "Start command"),
+    copyText("npx ultronview ensure --project . --port auto", "Start command"),
   );
   els.copyPrompt.addEventListener("click", () =>
     copyText(
-      "Before starting work, ensure Agent Village is running locally: check http://127.0.0.1:4319/state (or run `node ../ultronsworld/bin/avw.mjs ensure --project . --port auto`) and ping `avw emit --project .` as you edit files or run checks.",
+      "Before starting work, ensure UltronView is running locally: check http://127.0.0.1:4319/state (or run `npx ultronview ensure --project . --port auto`) and ping `npx ultronview emit --project .` as you edit files or run checks.",
       "Single-project prompt",
     ),
   );
   els.copyMultiPrompt.addEventListener("click", () =>
     copyText(
-      "Ensure the combined Agent Village neighbor world is running locally via `node ../ultronsworld/bin/avw.mjs ensure --project ../project-a --project ../project-b --port 4319` and emit events with `--project <project-path>` from whichever project you edit.",
+      "Ensure the combined UltronView neighbour villages are running locally via `npx ultronview ensure --project ../project-a --project ../project-b --port 4319` and emit events with `--project <project-path>` from whichever project you edit.",
       "Multi-project prompt",
     ),
   );
@@ -2421,6 +2477,10 @@ async function main() {
   if (forcedSample) {
     forcedMode = true;
     enterSample();
+    return;
+  }
+  if (isShowcase()) {
+    loadShowcase();
     return;
   }
   connect();

@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createVillageServer } from "../src/server.mjs";
+import { createVillageServer, rewriteThreeImports, threeImportFor } from "../src/server.mjs";
 
 let app: any;
 let port: number;
@@ -143,6 +143,8 @@ describe("static files and contract", () => {
     expect(c.status).toBe(200);
     expect(c.headers["content-type"]).toContain("javascript");
     expect(c.text).toContain("Widget Studio");
+    // The live village streams its state; only an exported showcase is a static snapshot.
+    expect(c.text).toContain("export const STATIC_SNAPSHOT = false;");
 
     for (const p of [
       "/..%2f..%2fpackage.json",
@@ -153,7 +155,7 @@ describe("static files and contract", () => {
     ]) {
       const r = await req("GET", p);
       expect([400, 403, 404]).toContain(r.status);
-      expect(r.text).not.toContain("ultronsworld");
+      expect(r.text).not.toContain("ultronview");
     }
     expect((await req("GET", "/server.mjs")).status).toBe(404);
     expect((await req("POST", "/contract.mjs", { headers: json, body: "{}" })).status).toBe(405);
@@ -169,7 +171,8 @@ describe("static files and contract", () => {
     expect((await req("GET", "/models/missing.glb")).status).toBe(404);
     const loader = await req("GET", "/vendor/three/examples/jsm/loaders/GLTFLoader.js");
     expect(loader.status).toBe(200);
-    expect(loader.text).toContain("/vendor/three/build/three.module.js");
+    expect(loader.text).toContain("../../../build/three.module.js");
+    expect(loader.text).not.toMatch(/\bfrom\s*["']three["']/);
   });
 
   it("serves allowed vendored three.js modules with rewritten bare imports and blocks traversal", async () => {
@@ -180,7 +183,7 @@ describe("static files and contract", () => {
 
     const orbit = await req("GET", "/vendor/three/examples/jsm/controls/OrbitControls.js");
     expect(orbit.status).toBe(200);
-    expect(orbit.text).toContain("/vendor/three/build/three.module.js");
+    expect(orbit.text).toContain("../../../build/three.module.js");
     expect(orbit.text).not.toMatch(/\bfrom\s*["']three["']/);
 
     for (const bad of [
@@ -192,6 +195,64 @@ describe("static files and contract", () => {
       const res = await req("GET", bad);
       expect([403, 404]).toContain(res.status);
     }
+  });
+});
+
+describe("relative three.js imports", () => {
+  it("points a module's bare three import at the core build, relative to the module", () => {
+    expect(threeImportFor("examples/jsm/controls/OrbitControls.js")).toBe(
+      "../../../build/three.module.js",
+    );
+    expect(threeImportFor("examples/jsm/Addons.js")).toBe("../../build/three.module.js");
+    expect(threeImportFor("build/three.webgpu.js")).toBe("./three.module.js");
+    expect(() => threeImportFor("")).toThrow();
+  });
+
+  it("rewrites static, side-effect and dynamic imports of three, and nothing else", () => {
+    const source = [
+      'import * as THREE from "three";',
+      "import { Vector3 } from 'three';",
+      'export { Color } from "three";',
+      'import "three";',
+      'const lazy = await import("three");',
+      " * import { OrbitControls } from 'three/addons/controls/OrbitControls.js';",
+      'import { Pass } from "./Pass.js";',
+      'const name = "three";',
+    ].join("\n");
+    const out = rewriteThreeImports(source, "examples/jsm/postprocessing/EffectComposer.js");
+    const rel = "../../../build/three.module.js";
+    expect(out).toContain(`import * as THREE from "${rel}";`);
+    expect(out).toContain(`import { Vector3 } from '${rel}';`);
+    expect(out).toContain(`export { Color } from "${rel}";`);
+    expect(out).toContain(`import "${rel}";`);
+    expect(out).toContain(`await import("${rel}")`);
+    expect(out).toContain("'three/addons/controls/OrbitControls.js'");
+    expect(out).toContain('import { Pass } from "./Pass.js";');
+    expect(out).toContain('const name = "three";');
+  });
+});
+
+describe("snapshot for static exports", () => {
+  it("takes one public snapshot without a port, with the contract marked static", async () => {
+    const s = createVillageServer({ scan: false, projectRoot: root });
+    const { state, contract } = await s.snapshot();
+    expect(state.projectName).toBe("Widget Studio");
+    expect(state.demo).toBe(false);
+    expect("tracking" in state).toBe(false);
+    expect(state.buildings.map((b: any) => b.id)).toContain("market_hall");
+    expect(contract).toContain("export const STATIC_SNAPSHOT = true;");
+    expect(contract).toContain("Widget Studio");
+    // The live server of the same project still streams.
+    expect((await req("GET", "/contract.mjs")).text).toContain("STATIC_SNAPSHOT = false;");
+  });
+
+  it("plays the demo's first seconds and two board messages into a demo snapshot", async () => {
+    const s = createVillageServer({ scan: false, demo: true, projectRoot: root });
+    const { state } = await s.snapshot();
+    expect(state.demo).toBe(true);
+    expect(state.villagers.length).toBeGreaterThan(0);
+    expect(state.fleet.messages.length).toBe(2);
+    expect("tracking" in state).toBe(false);
   });
 });
 

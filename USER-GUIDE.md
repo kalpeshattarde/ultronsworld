@@ -1,6 +1,6 @@
-# User Guide — `ultronsworld` (Agent Village)
+# User Guide — UltronView (`ultronview`)
 
-Welcome to **ultronsworld** (Agent Village)—a private, localhost-only 3D & 2D developer world that shows your AI coding assistants working across your codebase in real time.
+Welcome to **UltronView**, a localhost-only 3D & 2D developer world that shows your AI coding assistants working across your codebase in real time. It is free and open source (MIT), and nothing it sees leaves your computer unless you export a showcase (section 7).
 
 ---
 
@@ -20,16 +20,19 @@ Double-click [examples/village-preview.html](examples/village-preview.html) dire
 ### Option 2: Live Local Server (`--demo` or Real Project)
 Requires **Node.js 22+**:
 ```bash
-# Try the included sample project in demo mode:
-node bin/avw.mjs serve --project examples --demo
+# The 20-second demo: an edit conflict, a costly retry loop and the circuit breaker:
+npx ultronview demo
 
-# Watch your own project live (default http://127.0.0.1:4319):
-node bin/avw.mjs serve --project ../my-project
+# Watch the project in the current folder live (http://127.0.0.1:4319, or the next free port):
+npx ultronview
+
+# Set up a project in one step: config, hooks, village, usage proxy and browser:
+npx ultronview quickstart --dir ../my-project
 
 # Combine multiple projects as connected neighbour villages:
-node bin/avw.mjs serve --project ../frontend --project ../backend --demo
+npx ultronview serve --project ../frontend --project ../backend --demo
 ```
-*(After `npm install -g .` in your clone of the private repository, use `avw` in place of `node bin/avw.mjs`. Every command except `help`, `list`, `activate`, `deactivate`, `status` and `hooks remove` needs an activated license: run `avw activate <your-license-key>` once.)*
+*(After `npm install -g ultronview`, use `ultronview`, or the short `avw`, in place of `npx ultronview`. There is no license key.)*
 
 ---
 
@@ -86,8 +89,8 @@ The card at the top right names where you stand (building, bridge, or street).
 ---
 
 ## 4. Watching Your Real Coding Sessions
-1. **Claude Code:** Run `avw hooks install --project ../my-app --autostart` and restart Claude Code.
-2. **Any AI Tool (Antigravity, Codex, Gemini, Cursor, Ollama):** Use `avw ensure --project ../my-app --port auto` + `avw emit ...` (see [PROMPT-GUIDE.md](PROMPT-GUIDE.md) and [PROMPTS.md](PROMPTS.md)).
+1. **Claude Code:** Run `ultronview hooks install --project ../my-app --autostart` and restart Claude Code. Install UltronView globally first (`npm install -g ultronview`): hooks installed through `npx` point into npx's cache, which npm may clear.
+2. **Any AI Tool (Antigravity, Codex, Gemini, Cursor, Ollama):** Use `npx ultronview ensure --project ../my-app --port auto` + `npx ultronview emit ...` (see [PROMPT-GUIDE.md](PROMPT-GUIDE.md) and [PROMPTS.md](PROMPTS.md)).
 
 ---
 
@@ -113,7 +116,19 @@ If the robot you picked leaves the village before you send, the box keeps it as 
 
 **What you need:**
 - `claude` or `codex` installed on this computer. If the village cannot find it, set `AVW_CLAUDE_BIN` or `AVW_CODEX_BIN` to its full path before starting the village.
-- For notes: the project's Claude Code hooks (`avw hooks install --project <folder>`).
+- For notes: the project's Claude Code hooks (`ultronview hooks install --project <folder>`).
 - For Codex: the project must be a git repository.
 
 **Limits:** up to 4 runs at once, each stopped after 60 minutes; up to 5 notes per lead, dropped after 15 minutes if not picked up. The village shows what a run does, not its replies: open the session in Claude Code or Codex to read them. Stopping the village does not stop runs already going.
+
+---
+
+## 7. Sharing a 3D Showcase (`ultronview export`)
+
+`npx ultronview export --out dist` writes a static, read-only copy of the village for GitHub Pages, Vercel, Cloudflare Pages or any static host. The [README](README.md#share-a-3d-showcase-ultronview-export) has a ready-made GitHub Pages workflow.
+
+- **What it shows:** one snapshot of the village as it was when you exported it: buildings, task levels, the git branch and recent commit subjects, and the robots and what they were doing. Add `--demo` to show the demo's robots at work.
+- **What it never holds:** file contents, prompts, keys, or a folder path on your computer. Text that looks like a secret or names a local folder shows as `[hidden]`.
+- **On the page:** the pill says **Snapshot** (or **Demo snapshot**), and a note says the page is read-only. There is no **Command** box (and no **Command** button on robot cards), no Pause, Approve or Block, and nothing on the page can reach an agent. You can still move the camera, open the 360° view, click robots and buildings, and switch tabs.
+- **Opening it:** use a web server (`npx serve dist`), not a double-click: browsers do not load the page's modules from a file address. It works at a domain's root and under a sub-path such as `https://<user>.github.io/<repo>/`.
+- **Where it writes:** `--out` must be a new or empty folder, or an earlier export. It refuses your home folder, a drive root, a project folder or a folder above one.

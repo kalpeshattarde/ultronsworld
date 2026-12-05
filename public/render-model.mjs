@@ -21,6 +21,8 @@ const CONNECTION_LABEL = Object.freeze({
   reconnecting: "Reconnecting",
   sample: "Sample data",
   liveDemo: "Live demo",
+  showcase: "Snapshot",
+  showcaseDemo: "Demo snapshot",
   connecting: "Connecting",
   unavailable: "No data",
 });
@@ -277,9 +279,22 @@ export function truncate(text, max) {
 
 export function labelForConnection(mode, demo = false) {
   if (mode === "live" && demo) return CONNECTION_LABEL.liveDemo;
+  if (mode === "showcase" && demo) return CONNECTION_LABEL.showcaseDemo;
   return Object.hasOwn(CONNECTION_LABEL, mode)
     ? CONNECTION_LABEL[mode]
     : CONNECTION_LABEL.connecting;
+}
+
+/**
+ * The note over a static showcase (`ultronview export`): the day its snapshot was taken (UTC), and
+ * that nothing on the page reaches an agent.
+ * @param {{ updatedAt?: string, demo?: boolean } | null | undefined} state
+ */
+export function showcaseNote(state) {
+  const at = Date.parse(state?.updatedAt ?? "");
+  const when = Number.isFinite(at) ? ` from ${new Date(at).toISOString().slice(0, 10)}` : "";
+  const demo = state?.demo ? " The builders are scripted; task levels and git are real." : "";
+  return `Read-only snapshot${when}, exported with UltronView. Nothing on this page reaches an agent.${demo}`;
 }
 
 export function commitByLabel(by, labels = {}) {

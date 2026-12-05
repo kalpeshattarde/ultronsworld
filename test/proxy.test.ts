@@ -524,14 +524,14 @@ describe("limits", () => {
   it("refuses calls for a session paused in the village", async () => {
     await startProxy({
       holdCheck: async (s: string) =>
-        s === "held1" ? { kind: "paused", reason: "Paused from Agent Village" } : null,
+        s === "held1" ? { kind: "paused", reason: "Paused from UltronView" } : null,
     });
     const r = await call("POST", "/v1/messages", {
       body: ask(),
       headers: { "x-avw-session": "held1" },
     });
     expect(r.status).toBe(429);
-    expect(JSON.parse(r.text).error.message).toMatch(/Paused from Agent Village/);
+    expect(JSON.parse(r.text).error.message).toMatch(/Paused from UltronView/);
     expect(seen).toHaveLength(0);
     expect((await call("POST", "/v1/messages", { body: ask() })).status).toBe(200);
   });

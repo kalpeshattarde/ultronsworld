@@ -1,6 +1,6 @@
-# Agent Setup Guide (`ultronsworld`)
+# Agent Setup Guide (UltronView)
 
-`ultronsworld` watches **all** AI coding assistants simultaneously—via native Claude Code hooks, universal CLI telemetry (`avw emit` / `POST /events`), git commit signatures, and live file modification scans.
+UltronView watches **all** AI coding assistants simultaneously—via native Claude Code hooks, universal CLI telemetry (`ultronview emit` / `POST /events`), git commit signatures, and live file modification scans.
 
 ---
 
@@ -8,8 +8,9 @@
 
 | Install Method | Command Prefix | Notes |
 | :--- | :--- | :--- |
-| **Global install** (recommended for hooks) | `npm install -g .` in your clone of the private repository → `avw` | Persistent `avw` & `ultronsworld` commands on `PATH` (not on the public npm registry) |
-| **Local clone** | `node /path/to/ultronsworld/bin/avw.mjs` | Uses vendored `three` (`node_modules/three`) directly |
+| **Global install** (recommended for hooks) | `npm install -g ultronview` → `ultronview` | Persistent `ultronview` and short `avw` commands on `PATH`; hooks keep a stable path |
+| **npx** (no install) | `npx ultronview` | Fine for `demo`, `serve`, `ensure`, `emit` and `export`. Hooks installed this way point into npx's cache, which npm may clear, so the CLI warns |
+| **Local clone** (developing UltronView) | `node /path/to/ultronview/bin/avw.mjs` | Uses vendored `three` (`node_modules/three`) directly |
 
 ---
 
@@ -19,21 +20,21 @@ Install the native `.claude/settings.local.json` hook for any target repository 
 
 ```bash
 # Install event streaming hooks only
-node bin/avw.mjs hooks install --project /path/to/your-repo
+ultronview hooks install --project /path/to/your-repo
 
 # Install hooks + automatic background server startup on SessionStart (--autostart)
-node bin/avw.mjs hooks install --project /path/to/your-repo --autostart
+ultronview hooks install --project /path/to/your-repo --autostart
 
-# Remove ultronsworld hooks cleanly
-node bin/avw.mjs hooks remove --project /path/to/your-repo
+# Remove UltronView hooks cleanly
+ultronview hooks remove --project /path/to/your-repo
 ```
 
 ### How Hook Detection Works (`src/hook.mjs` & `src/install-hooks.mjs`)
 - Hook events subscribed: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `SubagentStart`, `SubagentStop`, `Stop`, `PreCompact`, `SessionEnd`.
-- Existing settings in `.claude/settings.local.json` are preserved; `LEGACY_MARKERS` upgrades older paths (`agent-village/hook.mjs`, `agents-virtual-world/src/hook.mjs`, `ultronsworld/src/hook.mjs`).
-- `--autostart` spawns `avw ensure` detached at most once per `10,000 ms` cooldown per project key and **always exits `0`** so Claude Code is never blocked when the visualizer is stopped.
+- Existing settings in `.claude/settings.local.json` are preserved; `LEGACY_MARKERS` upgrades older paths (`agent-village/hook.mjs`, `agents-virtual-world/src/hook.mjs`, `ultronsworld/src/hook.mjs`, `ultronview/src/hook.mjs`).
+- `--autostart` spawns `ultronview ensure` detached at most once per `10,000 ms` cooldown per project key and **always exits `0`** so Claude Code is never blocked when the visualizer is stopped.
 - A file outside the project but inside a **neighbour village** the same server shows is sent as that village's hashed key and the path inside it (`target`), so the robot flies over to work there. Folder names and absolute paths are never sent.
-- **Command Composer notes:** at a lead agent's `PostToolUse` and `Stop`, the hook asks the village for a waiting note, sending a fresh random nonce. The note comes back signed with the key in `~/.agent-village/steer.key`; the hook checks the signature and prints `{"decision":"block","reason":"<note>"}`, which Claude Code hands to the agent. A note with a bad signature is ignored. Helpers never take their lead's notes.
+- **Command Composer notes:** at a lead agent's `PostToolUse` and `Stop`, the hook asks the village for a waiting note, sending a fresh random nonce. The note comes back signed with the key in `~/.ultronview/steer.key` (a key an older install left in `~/.agent-village` is still read); the hook checks the signature and prints `{"decision":"block","reason":"<note>"}`, which Claude Code hands to the agent. A note with a bad signature is ignored. Helpers never take their lead's notes.
 - **`AVW_SESSION`:** a run the village starts from the Command Composer carries `AVW_SESSION` (and `AVW_PORT`). The hook reports under that session, so the run's events land on the robot the village already shows for it.
 
 ---
@@ -42,19 +43,19 @@ node bin/avw.mjs hooks remove --project /path/to/your-repo
 
 Non-Claude coding agents report live activity with two complementary mechanisms:
 
-### A. Live `avw emit` Pings
+### A. Live `ultronview emit` Pings
 ```bash
 # 1. Start (or reuse existing) server for your project
-avw ensure --project /path/to/your-repo --port auto
+npx ultronview ensure --project /path/to/your-repo --port auto
 
 # 2. Emit session start and tool events (auto-discovers port from avw-instances.json)
-avw emit --project /path/to/your-repo --provider antigravity --event SessionStart --name "Prime-Antigravity"
-avw emit --project /path/to/your-repo --provider chatgpt --event PreToolUse --tool Edit --path src/api/auth.ts
-avw emit --project /path/to/your-repo --provider gemini --event PostToolUse --tool Bash
-avw emit --project /path/to/your-repo --provider local --name "Local LLM" --event Stop
+npx ultronview emit --project /path/to/your-repo --provider antigravity --event SessionStart --name "Prime-Antigravity"
+npx ultronview emit --project /path/to/your-repo --provider chatgpt --event PreToolUse --tool Edit --path src/api/auth.ts
+npx ultronview emit --project /path/to/your-repo --provider gemini --event PostToolUse --tool Bash
+npx ultronview emit --project /path/to/your-repo --provider local --name "Local LLM" --event Stop
 ```
 
-- Without `--session`, `avw emit` uses one session per provider and project, so agents in two villages never look like one session. Inside a run the village started (Command Composer), it uses `AVW_SESSION` instead, so a Codex run's pings land on the robot the village made for it. `--session` always wins.
+- Without `--session`, `ultronview emit` uses one session per provider and project, so agents in two villages never look like one session. Inside a run the village started (Command Composer), it uses `AVW_SESSION` instead, so a Codex run's pings land on the robot the village made for it. `--session` always wins.
 - `--path` may point into a neighbour village the same server shows (for example `../api/src/auth.ts`): the robot flies over to work there.
 
 ### B. Commit Signature Detection (`src/repo-scan.mjs`, `src/config.mjs`)
@@ -70,17 +71,17 @@ Any file modified within the last `20` seconds (`ACTIVE_EDIT_WINDOW_MS = 20_000`
 
 1. **Separate Per-Project Localhost Servers:**
    ```bash
-   avw ensure --project /path/to/api --port auto
-   avw ensure --project /path/to/web --port auto
-   avw list
+   npx ultronview ensure --project /path/to/api --port auto
+   npx ultronview ensure --project /path/to/web --port auto
+   npx ultronview list
    ```
-   Each project gets its own isolated port (`4319`, `4320`, ...). `avw emit --project <dir>` and `avw msg --project <dir>` look up the owning port automatically via `os.tmpdir()/avw-instances.json`.
+   Each project gets its own isolated port (`4319`, `4320`, ...). `ultronview emit --project <dir>` and `ultronview msg --project <dir>` look up the owning port automatically via `os.tmpdir()/avw-instances.json`.
 
 2. **Combined Neighbour Villages on One 3D Map:**
    ```bash
-   avw serve --project /path/to/frontend --project /path/to/backend --project /path/to/worker --port 4319
+   npx ultronview serve --project /path/to/frontend --project /path/to/backend --project /path/to/worker --port 4319
    # or comma-separated:
-   avw serve --projects /path/to/frontend,/path/to/backend --port 4319
+   npx ultronview serve --projects /path/to/frontend,/path/to/backend --port 4319
    ```
    When an agent works on a file in another village on the map, its robot flies there, works at the building that owns the file, and flies home when it is done (on work at home, at the end of its turn, or after 45 s with no work over there).
 
@@ -97,15 +98,15 @@ Any file modified within the last `20` seconds (`ACTIVE_EDIT_WINDOW_MS = 20_000`
 
 ---
 
-## 5. Fleet Agent Messaging (`avw msg`)
+## 5. Fleet Agent Messaging (`ultronview msg`)
 
 Agents can exchange structured handoffs, questions, answers, blockers, and completion notes even when offline:
 
 ```bash
-avw msg send --project . --from ui-lead --to api-lead --kind handoff \
+npx ultronview msg send --project . --from ui-lead --to api-lead --kind handoff \
   --subject "Auth endpoints ready" --body "Connected login form to /api/auth." --ref src/auth.ts
-avw msg inbox --project . --to api-lead --limit 20
-avw msg thread <message-id> --project .
+npx ultronview msg inbox --project . --to api-lead --limit 20
+npx ultronview msg thread <message-id> --project .
 ```
 Messages with credential-looking patterns (`sk-ant-`, `AKIA...`, `ghp_`, `xoxb-`, JWTs, PEM keys, inline `password=`) are rejected before writing.
 
@@ -116,7 +117,7 @@ Messages with credential-looking patterns (`sk-ant-`, `AKIA...`, `ghp_`, `xoxb-`
 The **Command** box in the village side panel can start a new Claude Code or Codex run in a village's folder, or leave a note for a running Claude Code lead agent. For those runs:
 
 - The village finds the CLI on `PATH`, or at the absolute path in `AVW_CLAUDE_BIN` / `AVW_CODEX_BIN`. It runs it with an argument list and no shell: `claude -p` or `codex exec -`, with the prompt on stdin. **Let it edit files** adds `--permission-mode acceptEdits` (Claude Code) or `--sandbox workspace-write` (Codex).
-- The run gets `AVW_SESSION` and `AVW_PORT`, so the project's Claude Code hooks, or `avw emit` calls in a Codex run, report as its robot. Without hooks or pings the robot still shows while the process runs.
+- The run gets `AVW_SESSION`, `AVW_PORT` and `ULTRONVIEW_PORT`, so the project's Claude Code hooks, or `ultronview emit` calls in a Codex run, report as its robot. Without hooks or pings the robot still shows while the process runs.
 - Codex needs the folder to be a git repository (`codex exec` refuses others unless told to skip that check, which the village never does).
-- Notes need the project's Claude Code hooks (`avw hooks install`; no `--guard` needed).
+- Notes need the project's Claude Code hooks (`ultronview hooks install`; no `--guard` needed).
 - The village keeps no output from a run. Read the session in Claude Code or Codex.

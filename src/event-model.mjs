@@ -1,4 +1,4 @@
-// Config-driven state reducer for Agent Village. Pure: no I/O, no clock (callers pass `nowIso`).
+// Config-driven state reducer for UltronView. Pure: no I/O, no clock (callers pass `nowIso`).
 // Supports all AI builders (Claude Code, ChatGPT/Codex, Gemini, Antigravity, Cursor, Copilot, Aider, Local LLM).
 // Also keeps the live guardrails: token / dollar burn, the retry-loop and parallel-edit conflict
 // detectors, and the pause / budget / approval state that guarded hooks wait on.
@@ -778,7 +778,7 @@ function applyUsage(state, v, ev, nowIso) {
 export function gateDecision(state, session) {
   const rec = own(state?.sessions, session) ? state.sessions[session] : null;
   if (!rec) return { hold: false, kind: null, reason: null };
-  if (rec.paused) return { hold: true, kind: "paused", reason: "Paused from Agent Village" };
+  if (rec.paused) return { hold: true, kind: "paused", reason: "Paused from UltronView" };
   if (typeof rec.budgetUsd === "number" && rec.costUsd >= rec.budgetUsd) {
     return {
       hold: true,
@@ -1144,18 +1144,18 @@ export function applyControl(prev, cmd, nowIso) {
     case "resume":
       rec.paused = false;
       acknowledge();
-      resolve("approve", "Resumed from Agent Village");
+      resolve("approve", "Resumed from UltronView");
       addLog(state, nowIso, "You", `Resumed ${label}`);
       addLink(state, nowIso, FOUNDER_ID, who?.id, "handoff", "Resumed by you");
       break;
     case "approve":
       acknowledge();
-      resolve("approve", "Approved from Agent Village");
+      resolve("approve", "Approved from UltronView");
       addLog(state, nowIso, "You", `Approved ${label}'s next step`);
       addLink(state, nowIso, FOUNDER_ID, who?.id, "answer", "Approved");
       break;
     case "block":
-      resolve("block", "the user pressed Block in Agent Village");
+      resolve("block", "the user pressed Block in UltronView");
       addLog(state, nowIso, "You", `Blocked ${label}'s tool call`);
       addLink(state, nowIso, FOUNDER_ID, who?.id, "blocker", "Blocked by you");
       break;
@@ -1177,7 +1177,7 @@ export function applyControl(prev, cmd, nowIso) {
   if (action !== "block" && rec.pending.length && !gateDecision(state, session).hold) {
     resolve(
       "approve",
-      action === "budget" ? "Budget cap raised from Agent Village" : "Released from Agent Village",
+      action === "budget" ? "Budget cap raised from UltronView" : "Released from UltronView",
       null,
     );
   }

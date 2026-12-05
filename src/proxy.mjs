@@ -376,7 +376,7 @@ export function createUsageProxy({
     if (hold && (hold.kind === "paused" || hold.kind === "budget")) {
       return {
         kind: hold.kind,
-        message: String(hold.reason ?? "held in Agent Village").slice(0, 160),
+        message: String(hold.reason ?? "held in UltronView").slice(0, 160),
       };
     }
     return null;
@@ -395,11 +395,11 @@ export function createUsageProxy({
   function reject(res, provider, limit) {
     const next =
       limit.kind === "budget"
-        ? "Raise the cap (avw proxy --budget / --daily-budget, or the budget control in Agent Village) to continue."
+        ? "Raise the cap (ultronview proxy --budget / --daily-budget, or the budget control in UltronView) to continue."
         : limit.kind === "paused"
-          ? "Resume the session in Agent Village to continue."
+          ? "Resume the session in UltronView to continue."
           : "Check the agent for a retry loop, then try again in a minute.";
-    const message = `Agent Village proxy stopped this request: ${limit.message}. ${next}`;
+    const message = `UltronView proxy stopped this request: ${limit.message}. ${next}`;
     const body =
       provider === "anthropic"
         ? { type: "error", error: { type: "rate_limit_error", message } }
@@ -529,7 +529,7 @@ export function createUsageProxy({
       },
     );
     upstream.on("error", () =>
-      plainError(res, 502, route.provider, "Agent Village proxy could not reach the API."),
+      plainError(res, 502, route.provider, "UltronView proxy could not reach the API."),
     );
     res.on("close", () => {
       if (!res.writableFinished) upstream.destroy();

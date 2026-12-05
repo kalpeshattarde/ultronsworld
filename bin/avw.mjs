@@ -1,16 +1,17 @@
 #!/usr/bin/env node
-// Agent Village CLI (`avw`). Supports single-project or combined neighbour-village servers,
-// separate per-project localhost auto-ports, hooks, live emit, instance listing, and message board.
+// UltronView CLI (`ultronview`, and the short `avw`). Watches one project or neighbour villages on
+// 127.0.0.1, installs hooks, sends live events, lists running villages, runs the message board and
+// the usage proxy, and exports a static 3D showcase for any static host.
 import { spawn } from "node:child_process";
 import { readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { CONFIG_FILENAME, loadConfigOrThrow } from "../src/config.mjs";
 import { GUARD_TIMEOUT, USAGE_LIMITS } from "../src/contract.mjs";
 import { isEntryPoint } from "../src/entry.mjs";
+import { exportStaticSite, packageVersion } from "../src/export.mjs";
 import { sessionFromEnv } from "../src/hook.mjs";
-import { checkGuardTimeout, installHooks } from "../src/install-hooks.mjs";
+import { checkGuardTimeout, inNpxCache, installHooks } from "../src/install-hooks.mjs";
 import {
   findFreePort,
   findInstanceForProject,
@@ -18,20 +19,12 @@ import {
   isPortFree,
   listLiveInstances,
   neighborTarget,
+  portFromEnv,
   probeServer,
   projectKey,
   registeredKeys,
   stateMatchesExactProjects,
 } from "../src/instances.mjs";
-import {
-  activateLicense,
-  deactivateLicense,
-  getLicenseStatus,
-  inactiveReason,
-  LICENSE_NAME,
-  unlicensedMessage,
-  validateLicense,
-} from "../src/license.mjs";
 import { run as runMsg } from "../src/msg.mjs";
 import { MODEL_PRICING, mergePricing, PRICING_AS_OF } from "../src/pricing.mjs";
 import {
@@ -45,56 +38,63 @@ import { createVillageServer } from "../src/server.mjs";
 const SELF_PATH = fileURLToPath(import.meta.url);
 const NORMALIZED_SELF = SELF_PATH.split(path.sep).join("/");
 const EXAMPLES_DIR = path.resolve(path.dirname(SELF_PATH), "..", "examples");
+/** How printed hints call this CLI: through npx when it runs from npx's download cache. */
+const CLI = inNpxCache(SELF_PATH) ? "npx ultronview" : "ultronview";
 
-const HELP = `Agent Village (avw) — watch any project's AI builders locally.
+const HELP = `UltronView: watch your AI coding agents build your project in a local 3D village, and
+export a static 3D showcase of it. "avw" is a short name for the same command.
 
 Usage:
-  avw quickstart [--dir <path>] [--port <number|auto>] [--proxy-port <n>] [--budget <usd>] [--no-open]
-  avw serve  [--project <path> ...] [--projects <p1,p2>] [--demo] [--port <number|auto>] [--background] [--open]
-  avw ensure [--project <path> ...] [--projects <p1,p2>] [--port <number|auto>]
-  avw demo   [--project <path>] [--port <number|auto>] [--no-open]
-  avw list
-  avw hooks  install|remove [--project <path>] [--autostart] [--guard [--guard-timeout <sec>]] [--read-usage]
-  avw proxy  [--port 4320] [--budget <usd>] [--daily-budget <usd>] [--max-rpm <n>] [--project <path>]
-  avw emit   --project <path> --provider <name> --event <PreToolUse|...> [--tool <tool>] [--path <file>] [--session <id>]
-  avw msg    send|inbox|thread [--project <path>] ...
-  avw prompt [--project <path> ...] [--projects <p1,p2>] [--separate] [--global]
-  avw activate <license-key>    avw deactivate [--local]    avw status [--check]
-  avw help
-
-License: ${LICENSE_NAME}. Every command except help, list, activate, deactivate, status and
-"hooks remove" needs it. After "avw activate <key>" Agent Village runs fully offline.
+  ultronview             Watch this folder (serve --project . --port auto --open); --no-open keeps
+                         the browser closed
+  ultronview demo        [--project <path>] [--port <number|auto>] [--no-open]
+  ultronview quickstart  [--dir <path>] [--port <number|auto>] [--proxy-port <n>] [--budget <usd>] [--no-open]
+  ultronview serve       [--project <path> ...] [--projects <p1,p2>] [--demo] [--port <number|auto>] [--background] [--open]
+  ultronview export      [--project <path> ...] [--projects <p1,p2>] [--out <dir>] [--demo]
+  ultronview ensure      [--project <path> ...] [--projects <p1,p2>] [--port <number|auto>]
+  ultronview list
+  ultronview hooks       install|remove [--project <path>] [--autostart] [--guard [--guard-timeout <sec>]] [--read-usage]
+  ultronview proxy       [--port 4320] [--budget <usd>] [--daily-budget <usd>] [--max-rpm <n>] [--project <path>]
+  ultronview emit        --project <path> --provider <name> --event <PreToolUse|...> [--tool <tool>] [--path <file>] [--session <id>]
+  ultronview msg         send|inbox|thread [--project <path>] ...
+  ultronview prompt      [--project <path> ...] [--projects <p1,p2>] [--separate] [--global | --npx]
+  ultronview help | --version
 
 Examples:
-  avw activate ACME-XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX
-  avw quickstart --dir ../my-app
-  avw serve --project ../my-app --demo
-  avw serve --project ../api --project ../web --demo
-  avw ensure --project ../api --port auto
-  avw ensure --project ../api --project ../web
-  avw list
-  avw hooks install --project ../my-app --autostart
-  avw hooks install --project ../my-app --guard --read-usage
-  avw proxy --project ../my-app --budget 5 --daily-budget 25 --max-rpm 60
-  avw emit --project ../my-app --provider chatgpt --event PreToolUse --tool Edit --path src/app.ts
-  avw emit --project ../web --provider chatgpt --event PreToolUse --tool Edit --path ../api/src/auth.ts
-  avw prompt --project ../api --project ../web
+  npx ultronview demo
+  npx ultronview
+  npx ultronview export --out dist
+  ultronview quickstart --dir ../my-app
+  ultronview serve --project ../my-app --demo
+  ultronview serve --project ../api --project ../web --demo
+  ultronview export --project ../my-app --demo --out ../my-app/dist
+  ultronview ensure --project ../api --port auto
+  ultronview list
+  ultronview hooks install --project ../my-app --autostart
+  ultronview hooks install --project ../my-app --guard --read-usage
+  ultronview proxy --project ../my-app --budget 5 --daily-budget 25 --max-rpm 60
+  ultronview emit --project ../my-app --provider chatgpt --event PreToolUse --tool Edit --path src/app.ts
+  ultronview emit --project ../web --provider chatgpt --event PreToolUse --tool Edit --path ../api/src/auth.ts
+  ultronview prompt --project ../api --project ../web
 
 Options:
   --project <path>    Watched project folder; pass multiple times to combine neighbour villages
   --projects <list>   Comma-separated project folders to combine as neighbour villages
-  --demo              Loop a scripted demo session (never writes your message log)
-  --port <num|auto>   Port number or "auto" to pick the next free localhost port (default: 4319)
+  --demo              Loop a scripted demo session (never writes your message log). With export,
+                      the snapshot shows the demo's robots at work
+  --port <num|auto>   Port number or "auto" to pick the next free localhost port (default: 4319,
+                      or ULTRONVIEW_PORT / AVW_PORT when set)
+  --out <dir>         With export, the folder to write (default: dist): new, empty, or an earlier export
   --background        Start serve detached in the background and exit
-  --autostart         With hooks install, start Agent Village automatically on SessionStart
+  --autostart         With hooks install, start UltronView automatically on SessionStart
   --guard             With hooks install, make PreToolUse wait while a session is paused, over its
                       budget, or held for a loop / conflict, until you press Approve or Block
   --guard-timeout <s> Seconds a held tool call waits before it is blocked (default 600, 10-3600)
   --read-usage        With hooks install, add up token usage from the Claude Code transcript
                       (numbers and model names only)
   --separate          With prompt, generate separate per-project localhost prompts
-  --global            With prompt, use the installed "avw" command instead of this file's path
-                      (--npx is an older name for the same thing)
+  --global            With prompt, use the installed "ultronview" command instead of this file's path
+  --npx               With prompt, use "npx ultronview"
   --open              With serve, open the village in your browser once it is up
   --path <file>       With emit, the file being worked on. A file in a neighbour village that the
                       same server shows makes the robot fly over to work there
@@ -102,19 +102,20 @@ Options:
                       else one per provider and project). The same session reporting from a
                       neighbour village flies its robot over there
 
-Run "avw proxy --help" for the usage proxy options.
+Run "ultronview proxy --help" for the usage proxy options, and "ultronview export --help" for
+static showcase exports.
 `;
 
-const PROXY_HELP = `avw proxy — opt-in local usage proxy for model APIs (127.0.0.1 only).
+const PROXY_HELP = `ultronview proxy: opt-in local usage proxy for model APIs (127.0.0.1 only).
 
 Requests and responses pass through unchanged. The proxy reads only the numeric usage and model of
-each response, sends those numbers to Agent Village, and answers HTTP 429 when a cap is reached.
+each response, sends those numbers to UltronView, and answers HTTP 429 when a cap is reached.
 Prompts, completions, headers and API keys are never stored, logged, or sent to the village.
 
 Usage:
-  avw proxy [--port 4320] [--budget <usd>] [--daily-budget <usd>] [--max-rpm <n>]
-            [--project <path>] [--village-port <n>] [--pricing <file.json>]
-            [--anthropic-upstream <url>] [--openai-upstream <url>]
+  ultronview proxy [--port 4320] [--budget <usd>] [--daily-budget <usd>] [--max-rpm <n>]
+                   [--project <path>] [--village-port <n>] [--pricing <file.json>]
+                   [--anthropic-upstream <url>] [--openai-upstream <url>]
 
 Then point your tools at it:
   ANTHROPIC_BASE_URL=http://127.0.0.1:4320/anthropic
@@ -202,7 +203,7 @@ async function resolveProjectDirs(argv) {
 }
 
 function parsePortOverride(argv) {
-  const rawPort = readFlag(argv, "port") ?? process.env.AVW_PORT ?? process.env.RF_VILLAGE_PORT;
+  const rawPort = readFlag(argv, "port") ?? portFromEnv(process.env);
   if (rawPort === undefined) return { mode: "unset", port: undefined };
   if (String(rawPort).toLowerCase() === "auto") return { mode: "auto", port: undefined };
   const p = Number(rawPort);
@@ -272,7 +273,7 @@ async function cmdServe(argv) {
     const ok = await spawnBackgroundServe(dirs, targetPort, demo);
     console.log(
       ok
-        ? `Agent Village (${primaryConfig.projectName}) started in background on http://127.0.0.1:${targetPort}`
+        ? `UltronView (${primaryConfig.projectName}) started in background on http://127.0.0.1:${targetPort}`
         : `Started background process for http://127.0.0.1:${targetPort} (warming up).`,
     );
     return 0;
@@ -292,14 +293,14 @@ async function cmdServe(argv) {
     actualPort = await app.listen();
   } catch (err) {
     console.error(
-      `Agent Village could not start on port ${targetPort}: ${err?.code ?? err}. Pass --port <number>, --port auto, or set AVW_PORT.`,
+      `UltronView could not start on port ${targetPort}: ${err?.code ?? err}. Pass --port <number>, --port auto, or set ULTRONVIEW_PORT.`,
     );
     return 1;
   }
 
   const label = app.getState().projectName;
   const url = `http://127.0.0.1:${actualPort}`;
-  console.log(`Agent Village (${label}) on ${url} (Ctrl+C to stop)${demo ? " [demo]" : ""}`);
+  console.log(`UltronView (${label}) on ${url} (Ctrl+C to stop)${demo ? " [demo]" : ""}`);
   if (argv.includes("--open")) openUrl(url);
   if (dirs.length > 1) {
     console.log(
@@ -329,7 +330,7 @@ async function cmdEnsure(argv) {
     const existing = await findInstanceForProjects(dirs);
     if (existing) {
       console.log(
-        `Agent Village (${existing.state.projectName}) is already running on http://127.0.0.1:${existing.port}`,
+        `UltronView (${existing.state.projectName}) is already running on http://127.0.0.1:${existing.port}`,
       );
       return 0;
     }
@@ -340,13 +341,13 @@ async function cmdEnsure(argv) {
   if (atPreferred) {
     if (stateMatchesExactProjects(atPreferred, dirs)) {
       console.log(
-        `Agent Village (${atPreferred.projectName}) is already running on http://127.0.0.1:${preferredPort}`,
+        `UltronView (${atPreferred.projectName}) is already running on http://127.0.0.1:${preferredPort}`,
       );
       return 0;
     }
     if (portSpec.mode === "fixed") {
       console.error(
-        `Port ${preferredPort} is already serving a different Agent Village (${atPreferred.projectName ?? "unknown"}). Pass --port auto or another --port.`,
+        `Port ${preferredPort} is already serving a different UltronView (${atPreferred.projectName ?? "unknown"}). Pass --port auto or another --port.`,
       );
       return 1;
     }
@@ -363,21 +364,21 @@ async function cmdEnsure(argv) {
 
   const ok = await spawnBackgroundServe(dirs, port, argv.includes("--demo"));
   if (!ok) {
-    console.error(`Could not confirm Agent Village started on http://127.0.0.1:${port}.`);
+    console.error(`Could not confirm UltronView started on http://127.0.0.1:${port}.`);
     return 1;
   }
   const title =
     dirs.length > 1
       ? `${primaryConfig.projectName} + ${dirs.length - 1} ${dirs.length === 2 ? "neighbor" : "neighbors"}`
       : primaryConfig.projectName;
-  console.log(`Agent Village (${title}) started on http://127.0.0.1:${port}`);
+  console.log(`UltronView (${title}) started on http://127.0.0.1:${port}`);
   return 0;
 }
 
 async function cmdList() {
   const live = await listLiveInstances();
   if (live.length === 0) {
-    console.log("No running Agent Village servers found.");
+    console.log("No running UltronView servers found.");
     return 0;
   }
   for (const item of live) {
@@ -391,7 +392,7 @@ async function cmdHooks(argv) {
   const action = argv[0];
   if (!action || action === "--help" || action === "-h") {
     console.log(
-      "Usage:\n  avw hooks install --project <path> [--autostart] [--guard [--guard-timeout <sec>]] [--read-usage]\n  avw hooks remove --project <path>",
+      `Usage:\n  ${CLI} hooks install --project <path> [--autostart] [--guard [--guard-timeout <sec>]] [--read-usage]\n  ${CLI} hooks remove --project <path>`,
     );
     return action ? 0 : 1;
   }
@@ -414,16 +415,16 @@ async function cmdHooks(argv) {
   if (remove) {
     console.log(
       r.removed.length
-        ? `Removed Agent Village hooks for ${r.removed.length} events from ${r.file}.`
-        : "No Agent Village hooks were found. Nothing changed.",
+        ? `Removed UltronView hooks for ${r.removed.length} events from ${r.file}.`
+        : "No UltronView hooks were found. Nothing changed.",
     );
     console.log("Restart Claude Code to stop sending events.");
   } else {
     if (r.added.length) {
-      console.log(`Added Agent Village hooks for ${r.added.length} events to ${r.file}.`);
+      console.log(`Added UltronView hooks for ${r.added.length} events to ${r.file}.`);
       if (r.unchanged.length) console.log(`${r.unchanged.length} were already there.`);
     } else {
-      console.log("Agent Village hooks were already set up. Nothing changed.");
+      console.log("UltronView hooks were already set up. Nothing changed.");
     }
     console.log(`Hook target: ${r.hookCommand}`);
     if (r.guard) {
@@ -437,10 +438,18 @@ async function cmdHooks(argv) {
       );
     }
     console.log("Your other settings were kept. .claude/settings.json was not touched.");
-    console.log("Restart Claude Code to load hooks, then run: avw serve --project " + projectRoot);
+    if (inNpxCache()) console.log(NPX_HOOKS_NOTE);
+    console.log(
+      `Restart Claude Code to load hooks, then run: ${CLI} serve --project ${projectRoot}`,
+    );
   }
   return 0;
 }
+
+/** Printed when the hooks just written run UltronView from npx's download cache. */
+const NPX_HOOKS_NOTE = `Note: these hooks run UltronView from npx's download cache, which npm can clear at any time.
+For hooks that keep working, install it once with "npm install -g ultronview", then run this
+command again as "ultronview" instead of "npx ultronview".`;
 
 function parseUsdFlag(argv, name) {
   const raw = readFlag(argv, name);
@@ -513,7 +522,7 @@ async function cmdProxy(argv) {
     actual = await proxy.listen();
   } catch (err) {
     console.error(
-      `Agent Village usage proxy could not start on port ${port}: ${err?.code ?? err}. Pass --port <number>.`,
+      `UltronView usage proxy could not start on port ${port}: ${err?.code ?? err}. Pass --port <number>.`,
     );
     return 1;
   }
@@ -522,12 +531,12 @@ async function cmdProxy(argv) {
     dailyBudgetUsd ? `$${dailyBudgetUsd.toFixed(2)} per day` : null,
     maxCallsPerMin ? `${maxCallsPerMin} calls per minute per session` : null,
   ].filter(Boolean);
-  console.log(`Agent Village usage proxy on http://127.0.0.1:${actual} (Ctrl+C to stop)
+  console.log(`UltronView usage proxy on http://127.0.0.1:${actual} (Ctrl+C to stop)
 Point your tools at it (prompts, completions and keys pass straight through and are never sent to the village):
   ANTHROPIC_BASE_URL=http://127.0.0.1:${actual}/anthropic
   OPENAI_BASE_URL=http://127.0.0.1:${actual}/openai/v1
 Limits: ${limits.length ? limits.join(" · ") : "none (pass --budget, --daily-budget or --max-rpm)"}
-Reporting usage to Agent Village on http://127.0.0.1:${villagePort} (${config.projectName}). Prices as of ${PRICING_AS_OF}.`);
+Reporting usage to UltronView on http://127.0.0.1:${villagePort} (${config.projectName}). Prices as of ${PRICING_AS_OF}.`);
 
   await new Promise((resolve) => {
     const shutdown = () => {
@@ -608,9 +617,15 @@ async function cmdPrompt(argv) {
   const rawDirs = await resolveProjectDirs(argv);
   const portSpec = parsePortOverride(argv);
   const separate = argv.includes("--separate");
-  // The product is installed from its private repository, never fetched from a public registry.
-  const useGlobal = argv.includes("--global") || argv.includes("--npx");
-  const runner = useGlobal ? "avw" : `node "${NORMALIZED_SELF}"`;
+  // --npx and --global name the command the agent runs. Without either, the prompt runs UltronView
+  // the way it runs now: through npx from npx's cache, or by this file's path.
+  const runner = argv.includes("--npx")
+    ? "npx ultronview"
+    : argv.includes("--global")
+      ? "ultronview"
+      : inNpxCache(SELF_PATH)
+        ? "npx ultronview"
+        : `node "${NORMALIZED_SELF}"`;
   const { primaryConfig, dirs } = await loadPrimaryAndExpand(rawDirs, portSpec.port);
   const basePort = portSpec.port ?? primaryConfig.port ?? 4319;
 
@@ -618,7 +633,7 @@ async function cmdPrompt(argv) {
     const projPath = dirs[0].split(path.sep).join("/");
     console.log(`Auto-start prompt (paste into Claude Code, ChatGPT/Codex, Gemini, Cursor, or Antigravity):
 
-Before starting work on ${primaryConfig.projectName}, ensure Agent Village is running locally:
+Before starting work on ${primaryConfig.projectName}, ensure UltronView is running locally:
 1. Check http://127.0.0.1:${basePort}/state; if it is not responding, run in the background:
    ${runner} ensure --project "${projPath}" --port ${portSpec.mode === "fixed" ? basePort : "auto"}
 2. As you edit files or run checks, send live status pings when helpful:
@@ -632,7 +647,7 @@ Before starting work on ${primaryConfig.projectName}, ensure Agent Village is ru
     const lines = [
       `Multi-project separate localhost auto-start prompt (${dirs.length} independent villages):`,
       "",
-      "Start a dedicated localhost Agent Village server for each project:",
+      "Start a dedicated localhost UltronView server for each project:",
     ];
     dirs.forEach((d, idx) => {
       const p = d.split(path.sep).join("/");
@@ -657,7 +672,7 @@ Before starting work on ${primaryConfig.projectName}, ensure Agent Village is ru
   const names = configs.map((c) => c.projectName).join(", ");
   console.log(`Combined neighbour-villages auto-start prompt (${names}):
 
-Before starting work across [${names}], ensure the combined Agent Village neighborhood is running locally:
+Before starting work across [${names}], ensure the combined UltronView neighborhood is running locally:
 1. Check http://127.0.0.1:${basePort}/state; if down or missing projects, run:
    ${runner} ensure ${projectFlags} --port ${basePort}
 2. Whenever you edit files or run checks in any project, emit events targeting that project folder:
@@ -694,15 +709,15 @@ async function cmdDemo(argv) {
   return cmdServe(args);
 }
 
-const QUICKSTART_HELP = `avw quickstart — set up Agent Village for one project in one step.
+const QUICKSTART_HELP = `ultronview quickstart: set up UltronView for one project in one step.
 
 Usage:
-  avw quickstart [--dir <path>] [--port <number|auto>] [--proxy-port <n>] [--budget <usd>]
-                 [--daily-budget <usd>] [--max-rpm <n>] [--no-open]
+  ultronview quickstart [--dir <path>] [--port <number|auto>] [--proxy-port <n>] [--budget <usd>]
+                        [--daily-budget <usd>] [--max-rpm <n>] [--no-open]
 
-It checks your license, writes ${CONFIG_FILENAME} if the folder has none, installs the Claude Code
-hooks (--guard --read-usage), starts the village on 127.0.0.1 and the usage proxy, opens the
-browser, and prints the base URL settings for PowerShell and bash. Ctrl+C stops both.
+It writes ${CONFIG_FILENAME} if the folder has none, installs the Claude Code hooks
+(--guard --read-usage), starts the village on 127.0.0.1 and the usage proxy, opens the browser,
+and prints the base URL settings for PowerShell and bash. Ctrl+C stops both.
 `;
 
 async function fileExists(file) {
@@ -758,7 +773,7 @@ async function cmdQuickstart(argv) {
       villagePort = await app.listen();
     } catch (err) {
       console.error(
-        `Agent Village could not start on port ${wanted}: ${err?.code ?? err}. Pass --port <number> or --port auto.`,
+        `UltronView could not start on port ${wanted}: ${err?.code ?? err}. Pass --port <number> or --port auto.`,
       );
       return 1;
     }
@@ -794,7 +809,7 @@ async function cmdQuickstart(argv) {
     dailyBudgetUsd ? `$${dailyBudgetUsd.toFixed(2)} per day` : null,
     maxCallsPerMin ? `${maxCallsPerMin} calls per minute per session` : null,
   ].filter(Boolean);
-  console.log(`Agent Village is running for ${config.projectName}.
+  console.log(`UltronView is running for ${config.projectName}.
   Village:      ${url}${running ? " (already running)" : ""}
   Usage proxy:  ${base}  (limits: ${limits.length ? limits.join(" · ") : "none; add --budget, --daily-budget or --max-rpm"})
   Hooks:        ${hooks.added.length ? `guard + usage added to ${hooks.file}` : `already set up in ${hooks.file}`}
@@ -814,6 +829,7 @@ numbers reach the village):
 Then restart Claude Code (or your agent) in ${projectRoot} from that shell. When Claude Code goes
 through the proxy, its hooks stop reading transcript usage, so spend is never counted twice.
 Keep this window open: Ctrl+C stops the village and the proxy.`);
+  if (inNpxCache()) console.log(`\n${NPX_HOOKS_NOTE}`);
   if (!argv.includes("--no-open")) openUrl(url);
 
   await new Promise((resolve) => {
@@ -826,102 +842,114 @@ Keep this window open: Ctrl+C stops the village and the proxy.`);
   return 0;
 }
 
-async function readKeyFromStdin() {
-  if (process.stdin.isTTY) {
-    const rl = createInterface({ input: process.stdin, output: process.stdout });
-    try {
-      return await new Promise((resolve) => rl.question("Paste your license key: ", resolve));
-    } finally {
-      rl.close();
+const EXPORT_HELP = `ultronview export: write a static 3D showcase of your project, for any static host.
+
+Usage:
+  ultronview export [--project <path> ...] [--projects <p1,p2>] [--out <dir>] [--demo]
+
+It scans the project the way the live village does, takes one snapshot of the village, and writes
+a folder that GitHub Pages, Vercel, Cloudflare Pages or any static host serves as it is: the
+village page, the three.js modules it needs (vendor/three/), contract.mjs and state.json.
+
+Options:
+  --project <path>   Project folder (default: the current folder). Pass it more than once, or use
+                     --projects, to show neighbour villages
+  --projects <list>  Comma-separated project folders
+  --out <dir>        Folder to write (default: dist). It must be new, empty, or an earlier export
+  --demo             Show the demo's robots at work in the snapshot
+
+The showcase is read-only: it has no server, so nothing in it can reach an agent. state.json holds
+what the village shows (building names, task counts, the git branch, recent commit subjects and
+relative file names), never file contents, prompts, keys or a folder path on your computer. Every
+URL in it is relative, so it works at a domain's root or under a sub-path such as
+https://<user>.github.io/<repo>/. Open it through a web server (npx serve dist), not as a file.
+`;
+
+/** export's options that take a value; every other option it knows is a plain switch. */
+const EXPORT_VALUE_FLAGS = ["project", "projects", "out"];
+const EXPORT_SWITCHES = new Set(["--demo"]);
+
+/** Refuse any option export does not know, and a value option without its value. */
+function checkExportArgs(argv) {
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    if (EXPORT_SWITCHES.has(a)) continue;
+    const name = EXPORT_VALUE_FLAGS.find((n) => a === `--${n}` || a.startsWith(`--${n}=`));
+    if (!name) {
+      throw new Error(`Unknown option "${a}" for export. Run "${CLI} export --help" for usage.`);
+    }
+    if (a === `--${name}`) {
+      const value = argv[i + 1];
+      if (value === undefined || value.startsWith("--")) {
+        throw new Error(`--${name} needs a value.`);
+      }
+      i += 1;
+    } else if (!a.slice(name.length + 3).trim()) {
+      throw new Error(`--${name} needs a value.`);
     }
   }
-  let data = "";
-  for await (const chunk of process.stdin) {
-    data += chunk;
-    if (data.length > 4096) break;
-  }
-  return data.split(/\r?\n/)[0] ?? "";
 }
 
-async function cmdActivate(argv) {
+function megabytes(bytes) {
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+async function cmdExport(argv) {
   if (argv.includes("--help") || argv.includes("-h")) {
-    console.log("Usage: avw activate <license-key>   (or pipe the key in on stdin)");
+    console.log(EXPORT_HELP);
     return 0;
   }
-  const keyArg = argv.find((a) => !a.startsWith("--"));
-  const result = await activateLicense(keyArg ?? (await readKeyFromStdin()));
-  if (!result.ok) {
-    console.error(result.error);
-    return 1;
-  }
-  if (result.already) {
-    console.log(`${LICENSE_NAME} is already active on this machine (${result.maskedKey}).`);
-    return 0;
-  }
-  console.log(`Activated ${LICENSE_NAME} (${result.maskedKey}) on ${result.label}.
-Saved in ${result.file}. Agent Village now runs fully offline.
-Next: avw quickstart --dir <your-project>`);
+  checkExportArgs(argv);
+  const rawDirs = await resolveProjectDirs(argv);
+  const { primaryConfig, dirs } = await loadPrimaryAndExpand(rawDirs);
+  const out = readFlag(argv, "out") ?? "dist";
+  const result = await exportStaticSite({
+    dirs,
+    config: dirs.length === 1 ? primaryConfig : undefined,
+    demo: argv.includes("--demo"),
+    out,
+  });
+  // The folder as you named it, so the hints below work from this same shell.
+  const where = `"${out.split(path.sep).join("/")}"`;
+  const villages =
+    result.villages.length > 1
+      ? `${result.villages.length} neighbour villages (${result.villages.join(", ")})`
+      : `the ${result.projectName} village`;
+  console.log(`Exported a static 3D showcase of ${result.projectName} to ${result.out}
+  ${result.files.length} files, ${megabytes(result.bytes)}. state.json is one snapshot of ${villages}${result.demo ? ", with the demo's robots at work" : ""}.
+
+Preview it:        npx serve ${where}
+Publish it:
+  GitHub Pages     upload the folder with actions/upload-pages-artifact, then actions/deploy-pages
+  Vercel           npx vercel deploy ${where} --prod
+  Cloudflare Pages npx wrangler pages deploy ${where}`);
   return 0;
 }
 
-async function cmdDeactivate(argv) {
-  const result = await deactivateLicense({ localOnly: argv.includes("--local") });
-  if (!result.ok) {
-    console.error(result.error);
-    return 1;
-  }
-  if (!result.removed) console.log("No license is activated on this machine. Nothing changed.");
-  else if (!result.maskedKey) console.log("Removed an unreadable license file.");
-  else if (result.local) {
-    console.log(
-      `Forgot the license (${result.maskedKey}) on this machine. Free its activation in your Polar customer portal.`,
-    );
-  } else {
-    console.log(
-      `Deactivated this machine (${result.maskedKey}). You can activate the key on another machine now.`,
-    );
-  }
-  return 0;
+/**
+ * The serve arguments for a bare `ultronview` (no command, or only options): watch the current
+ * folder on the next free port and open the browser. --no-open keeps the browser closed; a
+ * --project, --projects or --port given (or ULTRONVIEW_PORT / AVW_PORT) is kept.
+ * @param {string[]} [argv]
+ * @param {Record<string, string | undefined>} [env]
+ * @returns {string[]}
+ */
+export function defaultServeArgs(argv = [], env = process.env) {
+  const args = argv.filter((a) => a !== "--no-open");
+  const has = (name) => args.some((a) => a === `--${name}` || a.startsWith(`--${name}=`));
+  if (!has("project") && !has("projects")) args.unshift("--project", ".");
+  if (!has("port") && portFromEnv(env) === undefined) args.push("--port", "auto");
+  if (!argv.includes("--no-open") && !args.includes("--open")) args.push("--open");
+  return args;
 }
 
-const day = (iso) => (typeof iso === "string" ? iso.slice(0, 10) : "unknown");
-
-async function cmdStatus(argv) {
-  let status;
-  if (argv.includes("--check")) {
-    const result = await validateLicense();
-    if (!result.ok) {
-      console.error(result.error);
-      return 1;
-    }
-    if (result.offline) console.log("Polar could not be reached; showing the saved license.");
-    status = result.status;
-  } else {
-    status = await getLicenseStatus();
-  }
-  if (!status.active) {
-    console.log(unlicensedMessage(status));
-    return 1;
-  }
-  if (status.source === "env") {
-    console.log(`${LICENSE_NAME}: active (AVW_PRO=1 developer override).`);
-    return 0;
-  }
-  console.log(`${LICENSE_NAME}: active on this machine${status.sandbox ? " (Polar sandbox)" : ""}.
-  Key:        ${status.maskedKey}
-  Activated:  ${day(status.activatedAt)}${status.label ? ` on ${status.label}` : ""}
-  Checked:    ${day(status.validatedAt)} with Polar
-  Saved in:   ${status.file}
-It works offline. Run "avw status --check" to confirm it with Polar.`);
-  return 0;
-}
-
-/** Commands that need an activated license (help for each still prints without one). */
-const LICENSED = {
+const COMMANDS = {
   quickstart: cmdQuickstart,
   serve: cmdServe,
   ensure: cmdEnsure,
   demo: cmdDemo,
+  export: cmdExport,
+  list: cmdList,
   hooks: cmdHooks,
   proxy: cmdProxy,
   emit: cmdEmit,
@@ -929,32 +957,28 @@ const LICENSED = {
   prompt: cmdPrompt,
 };
 
-async function licensed(cmd, rest) {
-  if (rest.includes("--help") || rest.includes("-h")) return true;
-  // Removing hooks always works, so you can uninstall without a license.
-  if (cmd === "hooks" && rest[0] !== "install") return true;
-  const status = await getLicenseStatus();
-  if (status.active) return true;
-  console.error(unlicensedMessage(status));
-  return false;
-}
+/** License commands of the earlier, paid version: they only print a note now. */
+const RETIRED = new Set(["activate", "deactivate", "status"]);
 
 export async function main(argv = process.argv.slice(2)) {
   const cmd = argv[0];
-  const rest = argv.slice(1);
-  if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") {
+  if (cmd === "help" || cmd === "--help" || cmd === "-h") {
     console.log(HELP);
     return 0;
   }
-  if (cmd === "list") return cmdList();
-  if (cmd === "activate") return cmdActivate(rest);
-  if (cmd === "deactivate") return cmdDeactivate(rest);
-  if (cmd === "status") return cmdStatus(rest);
-  if (Object.hasOwn(LICENSED, cmd)) {
-    if (!(await licensed(cmd, rest))) return 1;
-    return LICENSED[cmd](rest);
+  if (cmd === "version" || cmd === "--version" || cmd === "-v") {
+    console.log(await packageVersion());
+    return 0;
   }
-  console.error(`Unknown command "${cmd}". Run "avw help" for usage.`);
+  if (cmd === undefined || cmd.startsWith("-")) return cmdServe(defaultServeArgs(argv));
+  if (RETIRED.has(cmd)) {
+    console.log(
+      `"${cmd}" is no longer needed: UltronView is free and open source (MIT), with no license key. Run "${CLI} help" for the commands.`,
+    );
+    return 0;
+  }
+  if (Object.hasOwn(COMMANDS, cmd)) return COMMANDS[cmd](argv.slice(1));
+  console.error(`Unknown command "${cmd}". Run "${CLI} help" for usage.`);
   return 1;
 }
 

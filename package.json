@@ -1,17 +1,16 @@
 {
-  "name": "ultronsworld",
+  "name": "ultronview",
   "version": "0.1.0",
-  "private": true,
-  "description": "Agent Village Control Plane: a local 3D village where you watch, budget, pause and steer Claude Code, Codex and other AI coding agents.",
-  "license": "UNLICENSED",
+  "description": "UltronView: watch your AI coding agents build your project in a local 3D village, then export a static 3D showcase for GitHub Pages, Vercel or Cloudflare Pages.",
+  "license": "MIT",
   "author": "kalpeshattarde",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/kalpeshattarde/ultronsworld.git"
+    "url": "git+https://github.com/kalpeshattarde/ultronview.git"
   },
-  "homepage": "https://github.com/kalpeshattarde/ultronsworld#readme",
+  "homepage": "https://github.com/kalpeshattarde/ultronview#readme",
   "bugs": {
-    "url": "https://github.com/kalpeshattarde/ultronsworld/issues"
+    "url": "https://github.com/kalpeshattarde/ultronview/issues"
   },
   "keywords": [
     "ai-agents",
@@ -20,21 +19,27 @@
     "gemini",
     "antigravity",
     "cursor",
-    "isometric",
+    "threejs",
+    "3d",
     "visualizer",
+    "static-site",
+    "github-pages",
     "developer-tools",
     "cli"
   ],
   "type": "module",
   "bin": {
-    "avw": "./bin/avw.mjs",
-    "ultronsworld": "./bin/avw.mjs"
+    "ultronview": "bin/avw.mjs",
+    "avw": "bin/avw.mjs"
   },
   "files": [
     "bin/",
     "src/",
     "public/",
-    "examples/",
+    "examples/README.md",
+    "examples/TASKS.md",
+    "examples/agents-village.config.json",
+    "LICENSE",
     "README.md",
     "PROMPTS.md"
   ],

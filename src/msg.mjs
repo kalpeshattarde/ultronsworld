@@ -1,10 +1,10 @@
-// Fleet message board CLI. Works with the Agent Village server up (posts over 127.0.0.1) or down
+// Fleet message board CLI. Works with the UltronView server up (posts over 127.0.0.1) or down
 // (validates and appends directly to the configured messageLog).
 import path from "node:path";
 import { loadConfigOrThrow } from "./config.mjs";
 import { MESSAGE_KINDS } from "./contract.mjs";
 import { isEntryPoint } from "./entry.mjs";
-import { findInstanceForProject, projectKey } from "./instances.mjs";
+import { findInstanceForProject, portFromEnv, projectKey } from "./instances.mjs";
 import {
   appendToLog,
   filterMessages,
@@ -19,17 +19,17 @@ const SERVER_TIMEOUT_MS = 2000;
 export const HELP = `Fleet message board: plain-text messaging for AI agents and squads.
 
 Send a message:
-  avw msg send --project <path> --from <your-id> --to <id|squad|coordinator|founder|all> \\
+  ultronview msg send --project <path> --from <your-id> --to <id|squad|coordinator|founder|all> \\
     --kind <${MESSAGE_KINDS.join("|")}> --subject "short title" --body "details" \\
     [--ref TASK-01]... [--ref path/in/repo]... [--reply <message-id>]
 
 Read your messages:
-  avw msg inbox --project <path> --to <your-id> [--since <iso time>] [--limit 20] [--members] [--json]
+  ultronview msg inbox --project <path> --to <your-id> [--since <iso time>] [--limit 20] [--members] [--json]
 
 Read a conversation:
-  avw msg thread <message-id> --project <path> [--json]
+  ultronview msg thread <message-id> --project <path> [--json]
 
-Messages are saved to the project's messageLog (default fleet/messages.jsonl) and shown in Agent Village.
+Messages are saved to the project's messageLog (default fleet/messages.jsonl) and shown in UltronView.
 Never put secrets, tokens, customer data, or file contents in a message.
 `;
 
@@ -226,7 +226,7 @@ export async function run(argv, io = {}) {
     return 1;
   }
 
-  const rawPort = args.flags.port ?? env.AVW_PORT ?? env.RF_VILLAGE_PORT;
+  const rawPort = args.flags.port ?? portFromEnv(env);
   let port;
   if (rawPort !== undefined && String(rawPort).toLowerCase() !== "auto") {
     port = Number(rawPort);
@@ -251,7 +251,7 @@ export async function run(argv, io = {}) {
   if (cmd === "send") return cmdSend(args, ctx);
   if (cmd === "inbox") return cmdInbox(args, ctx);
   if (cmd === "thread") return cmdThread(args, ctx);
-  err(`Unknown command "${cmd}". Run "avw msg --help" for usage.`);
+  err(`Unknown command "${cmd}". Run "ultronview msg --help" for usage.`);
   return 1;
 }
 

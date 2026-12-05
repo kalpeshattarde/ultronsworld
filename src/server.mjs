@@ -1,4 +1,4 @@
-// Agent Village local server. Binds to 127.0.0.1 only with Host checks, JSON intake caps, CSP, and SSE.
+// UltronView local server. Binds to 127.0.0.1 only with Host checks, JSON intake caps, CSP, and SSE.
 // Supports both single-project villages and combined multi-project neighbour villages.
 import http from "node:http";
 import { readFile, realpath, stat } from "node:fs/promises";
@@ -32,7 +32,7 @@ import {
   sanitizeUsage,
   serializeContractModule,
 } from "./contract.mjs";
-import { startDemo } from "./demo.mjs";
+import { buildDemoScript, startDemo } from "./demo.mjs";
 import {
   activeFileOf,
   applyControl,
@@ -72,10 +72,12 @@ import { scanRepo } from "./repo-scan.mjs";
 import { loadSteerKey, NONCE_RE, signNote, STEER_EVENTS } from "./steer.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const PUBLIC_DIR = path.resolve(HERE, "..", "public");
+export const PUBLIC_DIR = path.resolve(HERE, "..", "public");
 const VENDOR_PREFIX = "/vendor/three/";
-const VENDOR_ALLOWED = ["build/", "examples/jsm/"];
-const VENDOR_SPECIFIER = "/vendor/three/build/three.module.js";
+/** The parts of the three package the village may load: the builds and the addon modules. */
+export const VENDOR_ALLOWED = Object.freeze(["build/", "examples/jsm/"]);
+/** three.js's core build, inside the package (and inside `vendor/three/` on the page). */
+export const THREE_CORE = "build/three.module.js";
 let threeRootCache;
 
 /**
@@ -94,14 +96,30 @@ export function resolveThreeRoot() {
 }
 
 /**
- * Rewrite bare `from "three"` imports in three.js addon modules to the local vendor URL so the
- * browser loads them without an inline import map (which our strict CSP would block).
- * @param {string} source
+ * The relative URL from a vendored three.js module to the core build:
+ * `examples/jsm/controls/OrbitControls.js` -> `../../../build/three.module.js`. Relative, so the
+ * same files work at `http://127.0.0.1:<port>/`, at a site's root and under a sub-path such as
+ * `https://you.github.io/my-repo/`, and every addon still shares the one core module.
+ * @param {string} sub - the module's path inside the three package, with `/` separators
  */
-export function rewriteThreeImports(source) {
-  return source.replace(
-    /(\bfrom\s*|\bimport\s*)(["'])three\2/g,
-    (_m, kw, q) => `${kw}${q}${VENDOR_SPECIFIER}${q}`,
+export function threeImportFor(sub) {
+  if (typeof sub !== "string" || !sub) throw new TypeError("threeImportFor needs a module path.");
+  const rel = path.posix.relative(path.posix.dirname(sub), THREE_CORE);
+  return rel.startsWith(".") ? rel : `./${rel}`;
+}
+
+/**
+ * Rewrite the bare `"three"` imports of the three.js addon module at `sub` (its path inside the
+ * three package) to the relative URL of the core build, so the browser loads them without an
+ * inline import map (which our strict CSP would block).
+ * @param {string} source
+ * @param {string} sub - e.g. `examples/jsm/loaders/GLTFLoader.js`
+ */
+export function rewriteThreeImports(source, sub) {
+  const target = threeImportFor(sub);
+  return String(source).replace(
+    /(\bfrom\s*|\bimport\s*(?:\(\s*)?)(["'])three\2/g,
+    (_m, kw, q) => `${kw}${q}${target}${q}`,
   );
 }
 const MAX_BODY = 8 * 1024;
@@ -124,6 +142,11 @@ const RUN_ALIVE_MS = 60_000;
 /** Steering notes that may wait for one session, and how long one waits before it is dropped. */
 export const MAX_NOTES = 5;
 export const NOTE_TTL_MS = 15 * 60_000;
+/**
+ * How far into the demo loop a demo snapshot is taken: Claude Code, two helpers and Codex are at
+ * work and the edit-conflict beam is on.
+ */
+export const SNAPSHOT_DEMO_MS = 5200;
 
 const BUILTIN_CATEGORIES = ["git_commit", "git_push", "git_other", "npm_other", "other"];
 
@@ -245,7 +268,7 @@ function uniqueVillageId(preferredId, usedIds) {
 }
 
 /**
- * Create the local Agent Village HTTP + SSE server.
+ * Create the local UltronView HTTP + SSE server.
  * Accepts a single `projectRoot` or multiple `projects` for combined neighbour villages.
  */
 export function createVillageServer({
@@ -260,7 +283,7 @@ export function createVillageServer({
   demoMessageMs = DEMO_MESSAGE_EVERY_MS,
   register = false,
   // Command Composer: how runs are started and where the CLI and steering key are looked up.
-  // Tests pass a fake `spawnImpl` and `resolveCliImpl`; `env` also locates ~/.agent-village.
+  // Tests pass a fake `spawnImpl` and `resolveCliImpl`; `env` also locates ~/.ultronview.
   spawnImpl,
   resolveCliImpl,
   env = process.env,
@@ -387,6 +410,21 @@ export function createVillageServer({
 
   let state = composeState();
 
+  /**
+   * The `/contract.mjs` module: this server's config, its villages and the sample states.
+   * `staticSnapshot` marks the copy a static export ships next to its `state.json`.
+   */
+  function contractModule({ staticSnapshot = false } = {}) {
+    const contractConfig =
+      demo && !activeConfig.squads?.length
+        ? { ...activeConfig, squads: DEFAULT_SAMPLE_SQUADS }
+        : activeConfig;
+    return serializeContractModule(contractConfig, {
+      villages: villages.map((v) => ({ id: v.id, key: v.key, name: v.name })),
+      staticSnapshot,
+    });
+  }
+
   /** @type {Set<http.ServerResponse>} */
   const clients = new Set();
   /** @type {NodeJS.Timeout[]} */
@@ -499,6 +537,32 @@ export function createVillageServer({
   const ingest = (ev) => {
     route(ev);
   };
+  /** Apply one demo-loop event to village `entry`, with the same checks as a posted event. */
+  function demoEvent(entry, ev) {
+    const valid = validateEvent(ev, entry.config.gates);
+    if (!valid) return;
+    noteEvent(entry, valid);
+    applyToVillage(entry, valid);
+    syncState();
+  }
+  /** With neighbours, one of each village's demo helpers flies next door for a while. */
+  const demoNeighborOf = (idx) => {
+    const next = villages.length > 1 ? villages[(idx + 1) % villages.length] : null;
+    return next ? { project: next.key, config: next.config } : null;
+  };
+  /** Posts the next scripted board message of the demo to village `entry` on each call. */
+  function demoMessenger(entry, idx) {
+    let n = idx * 2;
+    let lastQuestion;
+    return () => {
+      const m = demoMessage(n, now(), lastQuestion, activeSquadsFor(entry.config));
+      if (n % 3 === 0) lastQuestion = m.id;
+      n += 1;
+      remember(entry, m);
+      noteSeen(entry, m.from);
+      syncState(true);
+    };
+  }
   function remember(entry, msg) {
     entry.messages.push(msg);
     if (entry.messages.length > MEMORY_MESSAGES) {
@@ -825,11 +889,7 @@ export function createVillageServer({
       // queue and adding to it, so notes arriving at the same moment cannot overwrite each other.
       steerKey = await loadSteerKey(env, { create: true });
       if (!steerKey) {
-        return err(
-          500,
-          "steer_unavailable",
-          "Could not create the steering key in ~/.agent-village.",
-        );
+        return err(500, "steer_unavailable", "Could not create the steering key in ~/.ultronview.");
       }
     }
     const { entry, cwd } = found;
@@ -1177,21 +1237,10 @@ export function createVillageServer({
     }
     if (rel.includes("\0") || rel.includes("\\")) return send(res, 400);
     if (rel === "/contract.mjs") {
-      const contractConfig =
-        demo && !activeConfig.squads?.length
-          ? { ...activeConfig, squads: DEFAULT_SAMPLE_SQUADS }
-          : activeConfig;
-      return send(
-        res,
-        200,
-        serializeContractModule(contractConfig, {
-          villages: villages.map((v) => ({ id: v.id, key: v.key, name: v.name })),
-        }),
-        {
-          "content-type": "text/javascript; charset=utf-8",
-          "cache-control": "no-store",
-        },
-      );
+      return send(res, 200, contractModule(), {
+        "content-type": "text/javascript; charset=utf-8",
+        "cache-control": "no-store",
+      });
     }
     if (rel.startsWith(VENDOR_PREFIX)) return serveVendor(rel.slice(VENDOR_PREFIX.length), res);
     if (rel === "/") rel = "/index.html";
@@ -1210,7 +1259,7 @@ export function createVillageServer({
     if (!full.startsWith(root + path.sep)) return send(res, 403);
     try {
       let body = await readFile(full, "utf8");
-      if (sub.startsWith("examples/jsm/")) body = rewriteThreeImports(body);
+      if (sub.startsWith("examples/jsm/")) body = rewriteThreeImports(body, sub);
       send(res, 200, body, {
         "content-type": "text/javascript; charset=utf-8",
         "cache-control": "public, max-age=86400",
@@ -1278,6 +1327,24 @@ export function createVillageServer({
     return specs;
   }
 
+  /** Resolve the villages and their configs, and with `readMessages` load their message logs. */
+  async function prepare({ readMessages = true } = {}) {
+    const specs = await resolveProjectSpecs();
+    activeConfig = specs[0].config;
+    villages = specs.map((spec) => makeEntry(spec));
+    if (readMessages) {
+      await Promise.all(
+        villages.map(async (entry) => {
+          entry.messages = await readLog(entry.root, {
+            limit: MEMORY_MESSAGES,
+            messageLog: entry.config.messageLog,
+          });
+        }),
+      );
+    }
+    state = composeState();
+  }
+
   const server = http.createServer((req, res) => {
     if (!hostOk(req.headers.host)) return send(res, 421);
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
@@ -1323,20 +1390,36 @@ export function createVillageServer({
     /** How many steering notes wait for `session` (never their text). */
     countNotes: (session) => notes.get(session)?.length ?? 0,
     ingest,
+    /**
+     * One public snapshot, without binding a port or starting a timer (`ultronview export`). The
+     * villages are resolved, profiled and scanned once, as `listen` does; message logs are never
+     * read. With `demo`, the demo loop's first `demoMs` milliseconds and two board messages per
+     * village are played in, so the snapshot has robots at work.
+     * @param {{ demoMs?: number }} [opts]
+     * @returns {Promise<{ state: Record<string, any>, contract: string }>}
+     */
+    async snapshot({ demoMs = SNAPSHOT_DEMO_MS } = {}) {
+      await prepare({ readMessages: false });
+      if (scan) await rescan();
+      else await Promise.all(villages.map((entry) => refreshFleetFactsFor(entry)));
+      if (demo) {
+        villages.forEach((entry, idx) => {
+          const { steps } = buildDemoScript(entry.config, { neighbor: demoNeighborOf(idx) });
+          for (const { at, ev } of steps) if (at <= demoMs) demoEvent(entry, ev);
+          const nextMessage = demoMessenger(entry, idx);
+          nextMessage();
+          nextMessage();
+        });
+      }
+      syncState(true);
+      return {
+        state: structuredClone(state),
+        contract: contractModule({ staticSnapshot: true }),
+      };
+    },
     /** @returns {Promise<number>} bound port */
     async listen() {
-      const specs = await resolveProjectSpecs();
-      activeConfig = specs[0].config;
-      villages = specs.map((spec) => makeEntry(spec));
-      await Promise.all(
-        villages.map(async (entry) => {
-          entry.messages = await readLog(entry.root, {
-            limit: MEMORY_MESSAGES,
-            messageLog: entry.config.messageLog,
-          });
-        }),
-      );
-      state = composeState();
+      await prepare();
       const listenPort = requestedPort !== undefined ? requestedPort : activeConfig.port;
 
       return new Promise((resolve, reject) => {
@@ -1366,36 +1449,15 @@ export function createVillageServer({
           if (demo) {
             const demoStoppers = [];
             villages.forEach((entry, idx) => {
-              // With neighbours, one of each village's helpers flies next door for a while.
-              const next = villages.length > 1 ? villages[(idx + 1) % villages.length] : null;
-              const stopVillage = startDemo(
-                (ev) => {
-                  const valid = validateEvent(ev, entry.config.gates);
-                  if (valid) {
-                    noteEvent(entry, valid);
-                    applyToVillage(entry, valid);
-                    syncState();
-                  }
-                },
+              const neighbor = demoNeighborOf(idx);
+              const stopVillage = startDemo((ev) => demoEvent(entry, ev), {
+                config: entry.config,
                 // Neighbour villages play the same loop a few seconds apart.
-                {
-                  config: entry.config,
-                  offsetMs: idx * 3500,
-                  ...(next ? { neighbor: { project: next.key, config: next.config } } : {}),
-                },
-              );
+                offsetMs: idx * 3500,
+                ...(neighbor ? { neighbor } : {}),
+              });
               demoStoppers.push(stopVillage);
-              let n = idx * 2;
-              let lastQuestion;
-              const emitDemoMessage = () => {
-                const squads = activeSquadsFor(entry.config);
-                const m = demoMessage(n, now(), lastQuestion, squads);
-                if (n % 3 === 0) lastQuestion = m.id;
-                n += 1;
-                remember(entry, m);
-                noteSeen(entry, m.from);
-                syncState(true);
-              };
+              const emitDemoMessage = demoMessenger(entry, idx);
               emitDemoMessage();
               const demoTimer = setInterval(emitDemoMessage, demoMessageMs);
               demoTimer.unref();

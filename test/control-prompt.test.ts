@@ -42,7 +42,14 @@ import {
   steeringNote,
 } from "../src/prompt-dispatch.mjs";
 import { createVillageServer, MAX_NOTES, MAX_RUNS } from "../src/server.mjs";
-import { cleanNote, loadSteerKey, signNote, steerKeyFile, verifyNote } from "../src/steer.mjs";
+import {
+  cleanNote,
+  configDir,
+  loadSteerKey,
+  signNote,
+  steerKeyFile,
+  verifyNote,
+} from "../src/steer.mjs";
 import {
   composerReply,
   composerRequest,
@@ -123,7 +130,7 @@ async function village({
   const keyDir = await tmpDir("avw-cmd-key-");
   const env = {
     PATH: process.env.PATH ?? "",
-    AVW_LICENSE_DIR: keyDir,
+    ULTRONVIEW_DIR: keyDir,
     CLAUDECODE: "1",
     CLAUDE_PROJECT_DIR: "/somewhere/else",
   };
@@ -345,6 +352,12 @@ describe("cliArgs, childEnv and the prompts a run or a note carries", () => {
       PATH: "/usr/bin",
       HOME: "/home/me",
       AVW_SESSION: "abc123abc123",
+      ULTRONVIEW_PORT: "4319",
+      AVW_PORT: "4319",
+    });
+    // A port in your own environment never wins over the village that started the run.
+    expect(childEnv({ ULTRONVIEW_PORT: "5000" }, { session: "s1", port: 4319 })).toMatchObject({
+      ULTRONVIEW_PORT: "4319",
       AVW_PORT: "4319",
     });
   });
@@ -370,7 +383,7 @@ describe("cliArgs, childEnv and the prompts a run or a note carries", () => {
 
   it("words a note for the lead about itself or about one of its helpers", () => {
     expect(steeringNote("use the tokens")).toBe(
-      "Note from the user, sent from Agent Village:\nuse the tokens",
+      "Note from the user, sent from UltronView:\nuse the tokens",
     );
     expect(
       steeringNote("use the tokens", {
@@ -379,7 +392,7 @@ describe("cliArgs, childEnv and the prompts a run or a note carries", () => {
         file: "ui/button.tsx",
       }),
     ).toBe(
-      'Note from the user, sent from Agent Village, about your "ui-designer" helper (Workshop, ui/button.tsx):\nuse the tokens',
+      'Note from the user, sent from UltronView, about your "ui-designer" helper (Workshop, ui/button.tsx):\nuse the tokens',
     );
   });
 });
@@ -944,10 +957,10 @@ describe("steering notes", () => {
     expect(app.getRawState().sessions[L].notes).toBeUndefined();
     expect(app.getRawState().log[0].text).toBe("You left a note for Claude Code");
 
-    const key = await loadSteerKey({ AVW_LICENSE_DIR: keyDir });
+    const key = await loadSteerKey({ ULTRONVIEW_DIR: keyDir });
     expect(key).toMatch(/^[a-f0-9]{64}$/);
     if (process.platform !== "win32") {
-      expect((await stat(steerKeyFile({ AVW_LICENSE_DIR: keyDir }))).mode & 0o777).toBe(0o600);
+      expect((await stat(steerKeyFile({ ULTRONVIEW_DIR: keyDir }))).mode & 0o777).toBe(0o600);
     }
 
     // No challenge, a helper's step, or a tool that has not run yet: the note keeps waiting.
@@ -981,7 +994,7 @@ describe("steering notes", () => {
     const got = await postEvent(port, { event: "Stop", session: L }, { "x-avw-steer": nonce() });
     expect(got.status).toBe(200);
     const { text, proof } = got.json.directive;
-    expect(text).toBe("Note from the user, sent from Agent Village:\nuse the design tokens");
+    expect(text).toBe("Note from the user, sent from UltronView:\nuse the design tokens");
     expect(verifyNote(key, nonce(), L, text, proof)).toBe(true);
     expect(verifyNote(key, nonce(), "otherSession", text, proof)).toBe(false);
     expect(app.countNotes(L)).toBe(0);
@@ -1015,7 +1028,7 @@ describe("steering notes", () => {
       { "x-avw-steer": nonce() },
     );
     expect(got.json.directive.text).toBe(
-      'Note from the user, sent from Agent Village, about your "ui-designer" helper (Workshop, ui/button.tsx):\nkeep the old colours',
+      'Note from the user, sent from UltronView, about your "ui-designer" helper (Workshop, ui/button.tsx):\nkeep the old colours',
     );
   });
 
@@ -1045,7 +1058,7 @@ describe("steering notes", () => {
     expect(app.getState().sessions[L].notes).toBe(1);
     const got = await postEvent(port, { event: "Stop", session: L }, { "x-avw-steer": nonce() });
     expect(got.json.directive.text).toBe(
-      "Note from the user, sent from Agent Village:\nafter the resume",
+      "Note from the user, sent from UltronView:\nafter the resume",
     );
   });
 
@@ -1073,7 +1086,7 @@ describe("steering notes", () => {
             ...process.env,
             CLAUDE_PROJECT_DIR: roots[0],
             AVW_PORT: String(port),
-            AVW_LICENSE_DIR: keyDir,
+            ULTRONVIEW_DIR: keyDir,
             AVW_SESSION: L,
             ...env,
           },
@@ -1104,15 +1117,15 @@ describe("steering notes", () => {
     expect(lead.code).toBe(0);
     expect(JSON.parse(lead.out)).toEqual({
       decision: "block",
-      reason: "Note from the user, sent from Agent Village:\nstop and write tests first",
+      reason: "Note from the user, sent from UltronView:\nstop and write tests first",
     });
     // Signed with another key (another program posing as the village): the hook stays silent.
     await command(port, { project, mode: "steer", prompt: "forged" });
     const otherKeys = await tmpDir("avw-other-key-");
-    await loadSteerKey({ AVW_LICENSE_DIR: otherKeys }, { create: true });
+    await loadSteerKey({ ULTRONVIEW_DIR: otherKeys }, { create: true });
     const forged = await runHook(
       { hook_event_name: "Stop", session_id: "claude-session" },
-      { AVW_LICENSE_DIR: otherKeys },
+      { ULTRONVIEW_DIR: otherKeys },
     );
     expect(forged).toEqual({ code: 0, out: "" });
   });
@@ -1122,7 +1135,7 @@ describe("steering notes", () => {
 
 describe("steer key and hook helpers", () => {
   it("creates one private key, shared by racing callers", async () => {
-    const env = { AVW_LICENSE_DIR: path.join(await tmpDir("avw-key-"), "nested") };
+    const env = { ULTRONVIEW_DIR: path.join(await tmpDir("avw-key-"), "nested") };
     expect(await loadSteerKey(env)).toBeNull();
     const keys = await Promise.all(
       Array.from({ length: 6 }, () => loadSteerKey(env, { create: true })),
@@ -1134,14 +1147,48 @@ describe("steer key and hook helpers", () => {
     expect(await loadSteerKey(env)).toBeNull();
   });
 
+  it("keeps its key in ~/.ultronview, and still reads one an older install kept", async () => {
+    const home = await tmpDir("avw-home-");
+    const own = path.join(home, ".ultronview");
+    expect(configDir({}, home)).toBe(own);
+    expect(steerKeyFile({}, home)).toBe(path.join(own, "steer.key"));
+    // ULTRONVIEW_DIR wins over the older AVW_LICENSE_DIR, which still works on its own.
+    const a = path.join(home, "a");
+    const b = path.join(home, "b");
+    expect(configDir({ ULTRONVIEW_DIR: ` ${a} `, AVW_LICENSE_DIR: b }, home)).toBe(a);
+    expect(configDir({ AVW_LICENSE_DIR: b }, home)).toBe(b);
+    expect(configDir({ ULTRONVIEW_DIR: "  " }, home)).toBe(own);
+
+    // A key under the older folder name is read, and no second key is made next to it.
+    const legacy = "cd".repeat(32);
+    await mkdir(path.join(home, ".agent-village"), { recursive: true });
+    await writeFile(path.join(home, ".agent-village", "steer.key"), `${legacy}\n`);
+    expect(await loadSteerKey({}, { home })).toBe(legacy);
+    expect(await loadSteerKey({}, { home, create: true })).toBe(legacy);
+    await expect(stat(path.join(own, "steer.key"))).rejects.toThrow();
+    // A folder you name never falls back to the older one.
+    expect(await loadSteerKey({ ULTRONVIEW_DIR: a }, { home })).toBeNull();
+
+    // A new key goes into ~/.ultronview, and is the one read from then on.
+    const fresh = await tmpDir("avw-home-");
+    const made = await loadSteerKey({}, { home: fresh, create: true });
+    expect(made).toMatch(/^[a-f0-9]{64}$/);
+    const file = path.join(fresh, ".ultronview", "steer.key");
+    expect((await readFile(file, "utf8")).trim()).toBe(made);
+    if (process.platform !== "win32") expect((await stat(file)).mode & 0o777).toBe(0o600);
+    await mkdir(path.join(fresh, ".agent-village"));
+    await writeFile(path.join(fresh, ".agent-village", "steer.key"), `${legacy}\n`);
+    expect(await loadSteerKey({}, { home: fresh })).toBe(made);
+  });
+
   it("verifies notes and words the hook's answer", () => {
     const key = "ab".repeat(32);
     const n = nonce();
-    const text = "Note from the user, sent from Agent Village:\nhi\u0007 there";
+    const text = "Note from the user, sent from UltronView:\nhi\u0007 there";
     const proof = signNote(key, n, L, text);
     expect(noteReply({ text, proof }, { nonce: n, session: L, key })).toEqual({
       decision: "block",
-      reason: "Note from the user, sent from Agent Village:\nhi there",
+      reason: "Note from the user, sent from UltronView:\nhi there",
     });
     expect(noteReply({ text: `${text}!`, proof }, { nonce: n, session: L, key })).toBeNull();
     expect(noteReply({ text, proof }, { nonce: "f".repeat(32), session: L, key })).toBeNull();
@@ -1366,7 +1413,7 @@ describe("composerView / composerRequest / composerReply", () => {
     // Without a remembered name, and in the sample village, it still sends nothing.
     expect(composerView([web], { selectedBotKey: "web:gone" }).title).toBe("That robot");
     const sample = composerView([web], { selectedBotKey: "web:gone", live: false });
-    expect(composerRequest(sample, { prompt: "x" }).error).toMatch(/avw serve/);
+    expect(composerRequest(sample, { prompt: "x" }).error).toMatch(/(avw|ultronview) serve/);
     // A robot that is here is never "gone", and the lead view has nothing in the way.
     expect(composerView([web], { selectedBotKey: "web:sub:s1:a1" })).toMatchObject({
       gone: false,
@@ -1431,7 +1478,7 @@ describe("composerView / composerRequest / composerReply", () => {
     expect(composerRequest(v, { prompt: "x".repeat(4001) }).error).toMatch(/under 4000/);
     expect(composerRequest(v, { prompt: "€".repeat(3000) }).error).toMatch(/8 KB/);
     expect(composerRequest(composerView([web], { live: false }), { prompt: "x" }).error).toMatch(
-      /avw serve/,
+      /(avw|ultronview) serve/,
     );
   });
 

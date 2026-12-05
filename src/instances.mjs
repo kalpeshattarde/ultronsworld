@@ -1,4 +1,4 @@
-// Local instance registry and port helpers for multi-project localhost Agent Village servers.
+// Local instance registry and port helpers for multi-project localhost UltronView servers.
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import net from "node:net";
@@ -7,6 +7,21 @@ import path from "node:path";
 
 const DEFAULT_PORT_START = 4319;
 const DEFAULT_PORT_END = 4399;
+
+/** Environment variables that name the village port, first match wins (the last two are older names). */
+export const PORT_ENV_VARS = Object.freeze(["ULTRONVIEW_PORT", "AVW_PORT", "RF_VILLAGE_PORT"]);
+
+/**
+ * The village port set in the environment, as written (a number or "auto"), or undefined.
+ * @param {Record<string, string | undefined>} [env]
+ */
+export function portFromEnv(env = process.env) {
+  for (const name of PORT_ENV_VARS) {
+    const value = typeof env?.[name] === "string" ? env[name].trim() : "";
+    if (value) return value;
+  }
+  return undefined;
+}
 
 /** Canonical local registry path (overridable in tests via AVW_REGISTRY_FILE). */
 export function registryFilePath() {
@@ -96,7 +111,7 @@ async function writeRegistry(instances) {
   }
 }
 
-/** Record a running Agent Village server instance for port auto-discovery. */
+/** Record a running UltronView server instance for port auto-discovery. */
 export async function registerInstance({ port, pid = process.pid, projects = [] }) {
   const current = await readRegistry();
   const next = current.filter((item) => item && item.port !== port);

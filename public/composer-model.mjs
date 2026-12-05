@@ -71,7 +71,7 @@ function notesFor(village, id) {
  *   says so (named `knownName`) and nothing can be sent until you pick again: a command never
  *   quietly goes to another robot. `villageId`: the village picked in the header (otherwise the
  *   first); `live`: false in the sample village (nothing to send to); `demo`: the robots on the map
- *   are scripted (`avw serve --demo`), so none of them reads notes.
+ *   are scripted (`ultronview serve --demo`), so none of them reads notes.
  */
 export function composerView(
   villages,
@@ -101,7 +101,7 @@ export function composerView(
     return {
       ready: Boolean(live),
       gone: true,
-      notice: live ? notice : "Start the village server (avw serve) to send commands.",
+      notice: live ? notice : "Start the village server (ultronview serve) to send commands.",
       villageId: String(home.id),
       project: String(home.key ?? home.id),
       villageName: short(home.name ?? home.id, 40),
@@ -201,7 +201,7 @@ export function composerView(
     ready: Boolean(live),
     gone: false,
     /** Why nothing can be sent right now, or null. */
-    notice: live ? null : "Start the village server (avw serve) to send commands.",
+    notice: live ? null : "Start the village server (ultronview serve) to send commands.",
     villageId: String(village.id),
     project: String(village.key ?? village.id),
     villageName,

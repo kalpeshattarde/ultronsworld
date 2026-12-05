@@ -1,4 +1,4 @@
-/* Agent Village. Local developer tool, never shipped. Colours are hsl() custom properties only.
+/* UltronView. The local village page and its static showcase export. Colours are hsl() custom properties only.
    No gradients, no emoji, no external fonts. Supports Day/Night mode and Full-Screen Village-only mode. */
 
 :root {
@@ -363,6 +363,11 @@ h2 {
 .pill[data-mode="connecting"] {
   border-color: var(--tone-warn);
   background: var(--tone-warn-soft);
+}
+
+.pill[data-mode="showcase"] {
+  border-color: var(--tone-run);
+  background: var(--tone-run-soft);
 }
 
 .pill[data-mode="sample"],
@@ -1919,7 +1924,7 @@ body[data-fullscreen="true"] .hud-tr {
   font-size: 0.8rem;
 }
 
-/* A short notice over the map: a refused control, a license change. */
+/* A short notice over the map: a refused control, a village that grew. */
 .toast {
   position: fixed;
   bottom: 24px;

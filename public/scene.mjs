@@ -1,4 +1,4 @@
-// 3D Isometric & Top-Down Canvas 2D engine for Agent Village.
+// 3D Isometric & Top-Down Canvas 2D engine for UltronView.
 // Features 4-way camera rotation, multi-village neighbour islands, Day/Night hsl() lighting,
 // metallic robot agents, realistic tool icons, and working mechanic animations.
 import {

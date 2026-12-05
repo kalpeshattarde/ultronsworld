@@ -1,15 +1,15 @@
-# Application Architecture & Runtime Flows — `ultronsworld`
+# Application Architecture & Runtime Flows — `ultronview` (UltronView)
 
-This document describes the end-to-end data and rendering pipelines across the CLI, Node backend, WebGL/2D visualizers, and standalone preview.
+This document describes the end-to-end data and rendering pipelines across the CLI, Node backend, WebGL/2D visualizers, the static showcase export, and the standalone preview.
 
 ---
 
 ## 1. CLI & Server Boot Flow
 
 ```
-avw serve / avw ensure (bin/avw.mjs)
-  ├── licensed(cmd)                           [bin/avw.mjs + src/license.mjs]
-  │     └── reads ~/.agent-village/license.json (offline); without a license, says how to buy and exits
+ultronview / ultronview serve / ultronview ensure (bin/avw.mjs; `avw` is the same command)
+  ├── defaultServeArgs (bare `ultronview`)     [bin/avw.mjs]
+  │     └── serve --project . --port auto --open; ULTRONVIEW_PORT / AVW_PORT set the default port
   ├── loadConfigOrThrow(projectRoot)          [src/config.mjs]
   │     └── reads optional agents-village.config.json; applies defaults & expands `neighbors`
   ├── findInstanceForProjects / findFreePort  [src/instances.mjs]
@@ -20,6 +20,8 @@ avw serve / avw ensure (bin/avw.mjs)
         ├── runs initial `scanRepo` [src/repo-scan.mjs] + `profileProject` [src/project-profile.mjs]
         ├── starts demo loop [src/demo.mjs] when `--demo` is set
         └── streams SSE deltas on `GET /stream` & serves static assets + `/vendor/three/`
+
+ultronview export (bin/avw.mjs → exportStaticSite in src/export.mjs): section 7
 ```
 
 ### HTTP Endpoints (`src/server.mjs`)
@@ -35,15 +37,17 @@ avw serve / avw ensure (bin/avw.mjs)
 | `POST /control/prompt` | Command Composer: start a run in a village's folder, or queue a note for a running lead (Origin-checked; section 6) |
 | `GET /fleet/messages` | Filters fleet messages by `to`, `since`, `limit`, `thread`, `members` |
 | `POST /fleet/messages` | Validates & appends messages to `fleet/messages.jsonl` (`src/board.mjs`), broadcasts updates |
-| `GET /contract.mjs` | Dynamically generated project contract descriptor |
-| `GET /vendor/three/*` | Serves allowlisted vendored Three.js files with rewritten bare `from "three"` imports |
+| `GET /contract.mjs` | Dynamically generated project contract descriptor (`STATIC_SNAPSHOT = false` from the live server) |
+| `GET /vendor/three/*` | Serves allowlisted vendored Three.js files, with bare `"three"` imports rewritten to relative URLs (`rewriteThreeImports`) |
+
+The page asks for every one of these with a relative URL (`./state`, `./stream`, `./control/*`, `./contract.mjs`, `./vendor/three/...`, `./models/...`), so the same files work at a domain's root and under a sub-path.
 
 ---
 
 ## 2. Telemetry Ingestion & Privacy Pipeline
 
 ```
-Claude Code Hook / `avw emit` / `POST /events`
+Claude Code Hook / `ultronview emit` / `POST /events`
   ├── `src/hook.mjs` parses stdin JSON (max 1 MB), extracts only:
   │     ├── event name (`HOOK_EVENTS`), hashed 12-char `session`
   │     ├── `provider`, `agentId`, `agentType`
@@ -55,14 +59,14 @@ Claude Code Hook / `avw emit` / `POST /events`
 
 - When multiple projects share one server (`villages[]`), `src/server.mjs` matches incoming events by `projectKey`, `project` slug, or relative path prefix so each robot walks inside the right neighbour village island.
 - An event with a `target` in another village makes its robot **visit** there (`beginVisit` in `src/event-model.mjs`): it keeps its place at home, flies to the building that owns the file, and flies home on work at home, at `Stop` / `SubagentStop`, or after 45 s of quiet. The visited village lights the building and logs the visitor.
-- `AVW_SESSION` (set on runs the Command Composer starts) overrides the session id in the hook and in `avw emit`, so a run's events land on the robot the village made for it.
+- `AVW_SESSION` (set on runs the Command Composer starts) overrides the session id in the hook and in `ultronview emit`, so a run's events land on the robot the village made for it.
 
 ---
 
 ## 3. Codebase Profiling, Tasks & Living Village Growth
 
 On startup and scan ticks (`src/repo-scan.mjs`, `src/project-profile.mjs`, `public/project-theme.mjs`):
-1. **Tasks Table (`parseTasks`):** Parses configured `tasksFile` (default `plan/TASKS.md`, fallback `TASKS.md`), bucketing rows into `done`, `review`, `inProgress`, `todo` per building via `taskPrefixes`.
+1. **Tasks Table (`parseTasks`):** Parses configured `tasksFile` (default `plan/TASKS.md`, fallback `TASKS.md`), bucketing rows into `done`, `review`, `inProgress`, `todo` per building via `taskPrefixes`. With no table tasks, **Markdown checklists** (`parseChecklist`: `[x]` done, `[ ]` to do, `[/]` or `[~]` in progress) count from the tasks file, then `TASKS.md`, `TODO.md` or `README.md`, by task prefix, else the heading above, else in turn. `taskSource` says which was used.
 2. **Git & Active Edits (`scanRepo`):** Reads current branch, recent commit subjects for `[provider]` signatures, and mtime of recent files (`20s` active pulse).
 3. **Domain Theme Scoring (`profileProject` -> `detectTheme`):** Scores package names, README keywords, and file extensions across 10 domains (`video`, `audio`, `game`, `ai`, `email`, `commerce`, `data`, `mobile`, `web`, `software`), choosing domain landmarks and robot tool rigs.
 4. **Adaptive Growth (`"growth": "auto"`):** Discovers cohesive feature folders (at least `3` files, up to `MAX_FEATURES = 8`) and promotes small areas into auxiliary `machine` pods or larger areas into multi-storey `feat_<name>` buildings (`extraFloors`).
@@ -73,7 +77,7 @@ On startup and scan ticks (`src/repo-scan.mjs`, `src/project-profile.mjs`, `publ
 ## 4. Browser Frontend & Dual-Renderer Flow
 
 `public/index.html` + `public/boot.js` loads `public/village.mjs`:
-- Connects to `GET /stream` (`EventSource`) or renders offline sample (`?sample=1`).
+- Loads the contract module (`./contract.mjs`). On a static showcase (`STATIC_SNAPSHOT`) it reads `./state.json` once (`loadShowcase`, section 7); otherwise it connects to `./stream` (`EventSource`), or renders the offline sample (`?sample=1`).
 - Maintains state across three top-level views:
   1. **Village Tab (`?view=village`):**
      - **Realistic 3D (`public/scene3d.mjs` + `scene3d-model.mjs`):** WebGL Three.js scene with sky/stars, Day/Night lighting, waterfalls, multi-storey buildings, domain landmarks, Prime unit robots (`buildPrime`, with the classic `buildUltron` robot as the fallback), glowing arc comms (`linkEnd`), and 6 camera presets (`orbit`, `top`, `street`, `pano`, `follow`, `cinematic`).
@@ -115,13 +119,44 @@ Side panel Command box (public/composer.mjs)
         │     ├── resolveCli: AVW_CLAUDE_BIN / AVW_CODEX_BIN or PATH (no shell; .cmd shims run via node)
         │     ├── scopedPrompt for a helper or another agent (role, label, area, active file)
         │     ├── startRun: spawn(cli, ["-p"] | ["exec", "-"], {cwd, shell: false}), prompt on stdin,
-        │     │     env AVW_SESSION + AVW_PORT, output discarded; at most 4 runs, 60-minute timeout
+        │     │     env AVW_SESSION + AVW_PORT + ULTRONVIEW_PORT, output discarded; at most 4 runs, 60-minute timeout
         │     └── a SessionStart for the run's robot, a "You sent ..." log line, SessionEnd on exit
         └── mode "steer"
               ├── queue a note for the running lead (memory only, 5 per session, 15 minutes)
               └── the lead's next PostToolUse / Stop hook posts /events with an x-avw-steer nonce,
-                    gets the note signed (HMAC-SHA256, ~/.agent-village/steer.key), verifies it,
+                    gets the note signed (HMAC-SHA256, ~/.ultronview/steer.key), verifies it,
                     and prints {"decision":"block","reason": note} for Claude Code
 ```
 
 The command text never enters the village state, the log or the stream; the public state carries only how many notes wait for each session.
+
+---
+
+## 7. Static Showcase Export Flow
+
+```
+ultronview export [--project <path> ...] [--out dist] [--demo]      (bin/avw.mjs)
+  └── exportStaticSite                                              [src/export.mjs]
+        ├── checkOutDir: refuses a drive root, home or above, a project folder or above,
+        │     UltronView's own files, and a non-empty folder without .ultronview-export
+        ├── createVillageServer(...).snapshot()                     [src/server.mjs]
+        │     └── one public state, no port bound; with --demo, the demo's first 5.2 s
+        ├── publishableSnapshot: project keys → exportKey, secret-like text and local paths
+        │     → "[hidden]"; a local path in the contract or an object key stops the export
+        ├── page files from public/ (.html .css .mjs .js .svg .png .glb)
+        ├── collectThreeModules: only the three.js modules the page imports, bare "three" rewritten
+        └── writes .ultronview-export, the page, vendor/three/..., contract.mjs (STATIC_SNAPSHOT = true),
+              state.json and .nojekyll
+```
+
+In the browser (`public/village.mjs`):
+
+```
+loadContract("./contract.mjs") → isShowcase()
+  └── loadShowcase: fetch("./state.json") once → applyState → setMode("showcase")
+        ├── never asks for ./state, ./stream or ./control/*
+        ├── the Command Composer, the inspector's Command button, agent controls,
+        │     the reconnect button and the auto-start help are hidden
+        ├── pill "Snapshot" / "Demo snapshot" and showcaseNote(state)    [public/render-model.mjs]
+        └── stateNow(): state times read as of the snapshot's updatedAt; animations use Date.now()
+```

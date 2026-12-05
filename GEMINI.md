@@ -1,4 +1,4 @@
-# Instructions for Gemini CLI and Google Antigravity — `ultronsworld`
+# Instructions for Gemini CLI and Google Antigravity — `ultronview` (UltronView)
 
 Read [AGENTS.md](AGENTS.md) first for shared repository rules, then check [CONTINUATION.md](CONTINUATION.md) for current handoff notes and [MEMORY.md](MEMORY.md) for Windows, WebGL, and GitHub push quirks.
 
@@ -10,10 +10,10 @@ Read [AGENTS.md](AGENTS.md) first for shared repository rules, then check [CONTI
 
 - **Live Provider Telemetry:** When emitting live events to a running village server from Antigravity or Gemini CLI, tag your sessions cleanly:
   ```powershell
-  avw ensure --project . --port auto
-  avw emit --project . --provider antigravity --event SessionStart --name "Prime-Antigravity"
-  avw emit --project . --provider antigravity --event PreToolUse --tool Edit --path <rel-path>
-  avw emit --project . --provider antigravity --event Stop
+  node bin/avw.mjs ensure --project . --port auto
+  node bin/avw.mjs emit --project . --provider antigravity --event SessionStart --name "Prime-Antigravity"
+  node bin/avw.mjs emit --project . --provider antigravity --event PreToolUse --tool Edit --path <rel-path>
+  node bin/avw.mjs emit --project . --provider antigravity --event Stop
   ```
 - **Commit Attribution:** Include `[antigravity]` in commit subjects when working in automated sessions that demonstrate commit-signature watching.
 - **UI & WebGL Visual Verification:**

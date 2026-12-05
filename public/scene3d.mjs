@@ -1,17 +1,17 @@
-// Realistic WebGL village for Agent Village (three.js, served locally from /vendor/three/).
+// Realistic WebGL village for UltronView (three.js, from ./vendor/three/ next to the page).
 // PBR chrome androids with articulated rigs and per-topic tool animations, shadowed buildings with
 // working machinery, particles (welding sparks, smoke, fountains, waterfall mist), bloom, sky with
 // sun/moon/stars, day-night blending, neighbour islands joined by bridges, HTML labels, picking,
 // and five camera modes (Orbit, Top-Down, Street, Follow Bot, Cinematic).
 // Loaded lazily by village.mjs; the classic 2D canvas renderer stays available as a fallback.
-import * as THREE from "/vendor/three/build/three.module.js";
-import { OrbitControls } from "/vendor/three/examples/jsm/controls/OrbitControls.js";
-import { EffectComposer } from "/vendor/three/examples/jsm/postprocessing/EffectComposer.js";
-import { RenderPass } from "/vendor/three/examples/jsm/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "/vendor/three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "/vendor/three/examples/jsm/postprocessing/OutputPass.js";
-import { mergeGeometries } from "/vendor/three/examples/jsm/utils/BufferGeometryUtils.js";
-import { GLTFLoader } from "/vendor/three/examples/jsm/loaders/GLTFLoader.js";
+import * as THREE from "./vendor/three/build/three.module.js";
+import { OrbitControls } from "./vendor/three/examples/jsm/controls/OrbitControls.js";
+import { EffectComposer } from "./vendor/three/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "./vendor/three/examples/jsm/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "./vendor/three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "./vendor/three/examples/jsm/postprocessing/OutputPass.js";
+import { mergeGeometries } from "./vendor/three/examples/jsm/utils/BufferGeometryUtils.js";
+import { GLTFLoader } from "./vendor/three/examples/jsm/loaders/GLTFLoader.js";
 import {
   DECOR_LANTERNS,
   DECOR_TREES,

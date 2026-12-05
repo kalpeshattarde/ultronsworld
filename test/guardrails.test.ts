@@ -297,7 +297,7 @@ describe("agent control", () => {
 
     const r = control(s, { action: "budget", budgetUsd: 5 }, 4);
     expect(r.resolved).toEqual([
-      { callId: "call1", decision: "approve", reason: "Budget cap raised from Agent Village" },
+      { callId: "call1", decision: "approve", reason: "Budget cap raised from UltronView" },
     ]);
     expect(gateDecision(r.state, A).hold).toBe(false);
     expect(lead(r.state).alert).toBeUndefined();

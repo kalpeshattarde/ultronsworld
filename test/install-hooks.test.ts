@@ -8,6 +8,7 @@ import {
   HOOK_COMMAND,
   HOOK_COMMAND_AUTOSTART,
   HOOK_FILE,
+  inNpxCache,
   installHooks,
 } from "../src/install-hooks.mjs";
 
@@ -81,6 +82,46 @@ describe("installHooks", () => {
     const s = await read();
     expect(s.hooks.PreToolUse).toHaveLength(1);
     expect(s.hooks.PreToolUse[0].hooks[0].command).toBe(HOOK_COMMAND);
+  });
+
+  it("replaces and removes hooks that an npm or npx install, or an older name, wrote", async () => {
+    await mkdir(path.dirname(file()), { recursive: true });
+    const theirs = [
+      'node "/home/me/.npm/_npx/0a1b2c3d/node_modules/ultronview/src/hook.mjs"',
+      String.raw`node "C:\Users\me\AppData\Roaming\npm\node_modules\ultronview\src\hook.mjs" --guard`,
+      'node "/home/me/code/ultronsworld/src/hook.mjs" --read-usage',
+    ].map((command) => ({ matcher: "*", hooks: [{ type: "command", command }] }));
+    const other = { matcher: "*", hooks: [{ type: "command", command: "node lint.mjs" }] };
+    const settings = JSON.stringify({ hooks: { PreToolUse: [...theirs, other] } });
+
+    await writeFile(file(), settings);
+    await installHooks(dir);
+    let s = await read();
+    expect(s.hooks.PreToolUse).toHaveLength(2);
+    expect(s.hooks.PreToolUse).toContainEqual(other);
+    expect(s.hooks.PreToolUse.map((g: any) => g.hooks[0].command)).toContain(HOOK_COMMAND);
+
+    await writeFile(file(), settings);
+    await installHooks(dir, { remove: true });
+    s = await read();
+    expect(s.hooks).toEqual({ PreToolUse: [other] });
+  });
+
+  it("knows a hook file in npx's download cache, which npm may clear", () => {
+    expect(inNpxCache("/home/me/.npm/_npx/0a1b2c3d/node_modules/ultronview/src/hook.mjs")).toBe(
+      true,
+    );
+    expect(
+      inNpxCache(
+        String.raw`C:\Users\me\AppData\Local\npm-cache\_npx\9f8e7d\node_modules\ultronview\src\hook.mjs`,
+      ),
+    ).toBe(true);
+    expect(inNpxCache("/usr/lib/node_modules/ultronview/src/hook.mjs")).toBe(false);
+    expect(inNpxCache("/home/me/code/_npx/ultronview/src/hook.mjs")).toBe(false);
+    expect(inNpxCache(null)).toBe(false);
+    // This checkout is not in npx's cache.
+    expect(inNpxCache()).toBe(false);
+    expect(inNpxCache(HOOK_FILE)).toBe(false);
   });
 
   it("remove on a missing file changes nothing", async () => {

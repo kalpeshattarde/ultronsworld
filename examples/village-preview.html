@@ -3,9 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Agent Village — Independent 3D Dummy Preview</title>
+    <title>UltronView — Independent 3D Dummy Preview</title>
     <style>
-/* Agent Village. Local developer tool, never shipped. Colours are hsl() custom properties only.
+/* UltronView. Offline preview of the village page. Colours are hsl() custom properties only.
    No gradients, no emoji, no external fonts. Supports Day/Night mode and Full-Screen Village-only mode. */
 
 :root {
@@ -1161,7 +1161,7 @@ body[data-fullscreen="true"] .village {
   <body>
     <header class="top">
       <div class="top-main">
-        <h1>Agent Village — Standalone 3D Dummy Preview</h1>
+        <h1>UltronView — Standalone 3D Dummy Preview</h1>
         <p class="note">
           Single-file preview with sample robot agents: 360° street view, robot animations, live spend, loop &amp; conflict holds, growth machinery and the company org chart. No backend server required. In the full app's 3D view the robots are Blender-built Prime units; this offline file draws them in 2D.
         </p>
@@ -2112,7 +2112,7 @@ function sortLog(log, limit = 50) {
     .map((item) => item.entry);
 }
 
-// 3D Isometric & Top-Down Canvas 2D engine for Agent Village.
+// 3D Isometric & Top-Down Canvas 2D engine for UltronView.
 // Features 4-way camera rotation, multi-village neighbour islands, Day/Night hsl() lighting,
 // Metallic robot agents, realistic tool icons, and working mechanic animations.
 
@@ -5374,9 +5374,9 @@ function makeDummyBuildings(seed = 0) {
 
 const INITIAL_SINGLE = {
   id: "acme-web",
-  name: "Agent Village Demo",
+  name: "UltronView Demo",
   projectId: "acme-web",
-  projectName: "Agent Village Demo",
+  projectName: "UltronView Demo",
   theme: "software",
   landmark: "browser_tower",
   updatedAt: new Date().toISOString(),
@@ -6556,8 +6556,8 @@ function controlBot(key, action, value) {
   if (action === "pause" && !ctl.paused) {
     ctl.paused = true;
     bot.status = "waiting";
-    bot.activity = "Paused from Agent Village";
-    addLog(v, bot.name, "Paused from Agent Village");
+    bot.activity = "Paused from UltronView";
+    addLog(v, bot.name, "Paused from UltronView");
   } else if (action === "resume" && ctl.paused) {
     ctl.paused = false;
     if (!ctl.hold) {
@@ -7495,7 +7495,7 @@ function drawFrame(now) {
     // Keep animating after a bad frame, but report the first failure once
     if (!state.frameError) {
       state.frameError = true;
-      console.error("Agent Village preview: frame failed", err);
+      console.error("UltronView preview: frame failed", err);
     }
   }
   requestAnimationFrame(drawFrame);

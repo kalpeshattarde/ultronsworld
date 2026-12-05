@@ -127,7 +127,11 @@ export function childEnv(env, { session, port }) {
     if (typeof v === "string" && !INHERITED_SESSION_VARS.includes(k)) out[k] = v;
   }
   out.AVW_SESSION = session;
-  if (Number.isInteger(port) && port > 0) out.AVW_PORT = String(port);
+  // Both names, so a ULTRONVIEW_PORT in your own environment cannot send the run's pings elsewhere.
+  if (Number.isInteger(port) && port > 0) {
+    out.ULTRONVIEW_PORT = String(port);
+    out.AVW_PORT = String(port);
+  }
   return out;
 }
 
@@ -168,14 +172,14 @@ export function scopedPrompt(prompt, ctx = {}) {
  * @param {{ label?: string, area?: string, file?: string, fileVillage?: string } | null} [about]
  */
 export function steeringNote(prompt, about = null) {
-  if (!about) return `Note from the user, sent from Agent Village:\n${prompt}`;
+  if (!about) return `Note from the user, sent from UltronView:\n${prompt}`;
   const label = oneLine(about.label, 60) || "helper";
   const where = [oneLine(about.area, 60), oneLine(about.file, 200)].filter(Boolean);
   const fileVillage = oneLine(about.fileVillage, 60);
   const context = where.length
     ? ` (${where.join(", ")}${fileVillage ? ` in ${fileVillage}` : ""})`
     : "";
-  return `Note from the user, sent from Agent Village, about your "${label}" helper${context}:\n${prompt}`;
+  return `Note from the user, sent from UltronView, about your "${label}" helper${context}:\n${prompt}`;
 }
 
 // ---------------------------------------------------------------------------- finding the CLI

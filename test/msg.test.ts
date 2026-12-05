@@ -158,7 +158,7 @@ describe("msg CLI with server down", () => {
   it("prints plain help with no arguments", async () => {
     const r = await cli([], {});
     expect(r.code).toBe(0);
-    expect(r.out).toContain("avw msg send");
+    expect(r.out).toContain("ultronview msg send");
   });
 
   it("works via bin/avw.mjs msg --project", async () => {

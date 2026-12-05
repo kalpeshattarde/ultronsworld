@@ -6,7 +6,12 @@ import { appendFile, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { makeCallId, readTranscriptUsage, tallyTranscriptUsage } from "../src/hook.mjs";
+import {
+  makeCallId,
+  proxyCountsUsage,
+  readTranscriptUsage,
+  tallyTranscriptUsage,
+} from "../src/hook.mjs";
 
 const HOOK = path.resolve(__dirname, "..", "src", "hook.mjs");
 let dir: string;
@@ -100,24 +105,21 @@ describe("guard mode", () => {
     const port = await fakeVillage({
       onEvent: () => [
         200,
-        { ok: true, decision: "hold", kind: "paused", reason: "Paused from Agent Village" },
+        { ok: true, decision: "hold", kind: "paused", reason: "Paused from UltronView" },
       ],
       onDecision: (url: string) => {
         polls += 1;
         expect(url).toContain(`callId=${makeCallId("toolu_01")}`);
         return polls < 2
           ? [200, { ok: true, decision: "pending" }]
-          : [
-              200,
-              { ok: true, decision: "block", reason: "the user pressed Block in Agent Village" },
-            ];
+          : [200, { ok: true, decision: "block", reason: "the user pressed Block in UltronView" }];
       },
     });
     const r = await runHook(preEdit, port, ["--guard", "--guard-timeout", "60"]);
     expect(r.code).toBe(2);
     expect(r.stdout).toBe("");
     expect(r.stderr).toBe(
-      "Agent Village blocked this tool call: the user pressed Block in Agent Village. Stop and ask the user how to continue.\n",
+      "UltronView blocked this tool call: the user pressed Block in UltronView. Stop and ask the user how to continue.\n",
     );
     expect(polls).toBe(2);
   });
@@ -293,5 +295,16 @@ describe("transcript usage", () => {
     await writeFile(transcript, TRANSCRIPT);
     await runHook({ ...preEdit, transcript_path: transcript }, port, ["--read-usage"]);
     expect(posts.map((p) => p.event)).toEqual(["PreToolUse"]);
+  });
+});
+
+describe("usage counted by the local proxy", () => {
+  it("knows when Claude Code's spend already goes through the local proxy", () => {
+    expect(proxyCountsUsage({ ANTHROPIC_BASE_URL: "http://127.0.0.1:4320/anthropic" })).toBe(true);
+    expect(proxyCountsUsage({ ANTHROPIC_BASE_URL: "http://localhost:4321/anthropic/" })).toBe(true);
+    expect(proxyCountsUsage({ ANTHROPIC_BASE_URL: "https://api.anthropic.com" })).toBe(false);
+    expect(proxyCountsUsage({ ANTHROPIC_BASE_URL: "http://10.0.0.2:4320/anthropic" })).toBe(false);
+    expect(proxyCountsUsage({ ANTHROPIC_BASE_URL: "not a url" })).toBe(false);
+    expect(proxyCountsUsage({})).toBe(false);
   });
 });

@@ -35,6 +35,7 @@ import {
   heatPulse,
   mergeSessions,
   resolveBotKey,
+  showcaseNote,
   sessionOfId,
   usageLine,
   gateView,
@@ -214,7 +215,23 @@ describe("formatAgo and small helpers", () => {
     expect(commitByLabel("someone")).toBe("Other");
     expect(truncate("long-agent-name-here", 10)).toHaveLength(10);
     expect(labelForConnection("live", true)).toBe("Live demo");
+    expect(labelForConnection("showcase")).toBe("Snapshot");
+    expect(labelForConnection("showcase", true)).toBe("Demo snapshot");
+    expect(labelForConnection("something else")).toBe("Connecting");
     expect(statusView("waiting")).toMatchObject({ label: "Waiting", token: "warn" });
+  });
+
+  it("words the note over a read-only showcase", () => {
+    expect(showcaseNote({ updatedAt: "2026-12-05T10:04:00.000Z" })).toBe(
+      "Read-only snapshot from 2026-12-05, exported with UltronView. Nothing on this page reaches an agent.",
+    );
+    expect(showcaseNote({ updatedAt: "2026-12-05T10:04:00.000Z", demo: true })).toContain(
+      "The builders are scripted; task levels and git are real.",
+    );
+    expect(showcaseNote(null)).toBe(
+      "Read-only snapshot, exported with UltronView. Nothing on this page reaches an agent.",
+    );
+    expect(showcaseNote({ updatedAt: "not a time" })).not.toContain("from");
   });
 
   it("maps agent roles and topics to engineering animations", () => {

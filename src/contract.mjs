@@ -506,13 +506,20 @@ export function buildSampleNeighborhood(config = DEFAULT_CONFIG) {
 
 export const SAMPLE_NEIGHBORHOOD = buildSampleNeighborhood();
 
-/** Render an ES module string served at `/contract.mjs` for the watched project's config. */
+/**
+ * Render an ES module string served at `/contract.mjs` for the watched project's config.
+ * `extra.staticSnapshot` marks the module `ultronview export` writes next to `state.json`: the page
+ * then loads that snapshot instead of looking for a live server (STATIC_SNAPSHOT is false otherwise).
+ * @param {any} [config]
+ * @param {{ villages?: Array<{ id: string, key: string, name: string }>, staticSnapshot?: boolean }} [extra]
+ */
 export function serializeContractModule(config = DEFAULT_CONFIG, extra = {}) {
   const sample = buildSampleState(config);
   const sampleNeighborhood = buildSampleNeighborhood(config);
   const villages = Array.isArray(extra.villages) ? extra.villages : [];
   return [
     `export const STATE_VERSION = ${STATE_VERSION};`,
+    `export const STATIC_SNAPSHOT = ${extra.staticSnapshot === true};`,
     `export const PROJECT_NAME = ${JSON.stringify(config.projectName)};`,
     `export const BUILDINGS = ${JSON.stringify(config.buildings)};`,
     `export const GATES = ${JSON.stringify(config.gates.map((g) => ({ id: g.id, name: g.name })))};`,

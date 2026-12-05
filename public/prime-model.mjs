@@ -6,7 +6,8 @@
 // procedural robot's rig (village units, +Y up, facing +Z, arms hanging). Each joint holds one mesh
 // per kind of surface, named M_<joint>_<kind>, so every robot can colour its own copy.
 
-export const PRIME_MODEL_URL = "/models/prime_unit.glb";
+/** Relative to the page, so it loads at a domain's root and under a sub-path. */
+export const PRIME_MODEL_URL = "./models/prime_unit.glb";
 
 /** Joints in the model, as `J_<joint>`; the village rotates or attaches to every one but wrists. */
 export const PRIME_JOINTS = Object.freeze([

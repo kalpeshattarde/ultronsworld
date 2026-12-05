@@ -2,7 +2,7 @@
 
 | File | What it is |
 | :--- | :--- |
-| [village-preview.html](village-preview.html) | A self-contained demo of Agent Village. Double-click it to open it in Chrome, Edge or Firefox. You don't need Node, a server or an install. |
+| [village-preview.html](village-preview.html) | A self-contained demo of UltronView. Double-click it to open it in Chrome, Edge or Firefox. You don't need Node, a server or an install. |
 | [village-preview.svg](village-preview.svg), [village-neighbors-night.svg](village-neighbors-night.svg) | Still images used in the root [README](../README.md). |
 | [agents-village.config.json](agents-village.config.json), [TASKS.md](TASKS.md) | A small sample project (with `"growth": "auto"`) for the live server's demo mode. |
 | [prime-unit.jpg](prime-unit.jpg), [prime-village.jpg](prime-village.jpg) | The Prime unit robot (Blender renders) and Prime units at work in the live app's 3D village, shown in the root [README](../README.md). |
@@ -58,13 +58,13 @@ If your system asks for reduced motion, robots snap into place, the emotes are h
 
 ### How this compares with the live app
 
-The preview simulates agent controls that the live app (`avw serve`) has for real:
+The preview simulates agent controls that the live app (`ultronview serve`) has for real:
 - spend tracking, through the opt-in `--read-usage` hook or the usage proxy, with the burn pill and heat rings;
 - loop and conflict detection, with the alert banner and conflict beams;
 - Pause / Resume / Approve / Block and budget caps on builder rows and the card, and the opt-in guard hook that holds calls until you decide;
 - the `POST /control/session` actions.
 
-The live app also has features the preview does not show yet: villages that grow from a 9x9 clearing to 21x21, robots that fly to neighbour villages, and the Command Composer. See [Cost, loops and conflicts](../README.md#cost-loops-and-conflicts-opt-in-agent-control) and [Command your agents](../README.md#command-your-agents-command-composer).
+The live app also has features the preview does not show yet: villages that grow from a 9x9 clearing to 21x21, robots that fly to neighbour villages, the Command Composer, and the static 3D showcase (`ultronview export`). See [Cost, loops and conflicts](../README.md#cost-loops-and-conflicts-opt-in-agent-control) and [Command your agents](../README.md#command-your-agents-command-composer).
 
 The preview prices calls with the same per-million-token input and output rates as [`src/pricing.mjs`](../src/pricing.mjs), without cache discounts. Local models cost $0.
 
@@ -77,10 +77,10 @@ Keep it to one inline `<script>`: no `type="module"` and no `src`. Build DOM wit
 ## Sample project with the live server
 
 ```bash
-node bin/avw.mjs serve --project examples --demo
+npx ultronview demo
 ```
 
-Open `http://127.0.0.1:4319`. The live app draws the village in **Realistic 3D** (WebGL) with a **Classic 2D** fallback, and has **Village**, **Agents** and **Fleet** tabs. In demo mode, a scripted session walks the buildings, runs checks and sends sample messages, while reading this folder's tasks and git history.
+`ultronview demo` serves this folder in demo mode and opens `http://127.0.0.1:4319` (or the next free port). From a clone of the repository, `node bin/avw.mjs serve --project examples --demo` does the same on port 4319. The live app draws the village in **Realistic 3D** (WebGL) with a **Classic 2D** fallback, and has **Village**, **Agents** and **Fleet** tabs. In demo mode, a scripted session walks the buildings, runs checks and sends sample messages, while reading this folder's tasks and git history.
 
 ## Prime unit robots
 

@@ -1,39 +1,184 @@
-# Agent Village (`ultronsworld`)
+# UltronView
 
-A local developer tool that watches any project's AI builders (Claude Code, ChatGPT/Codex, Gemini, Antigravity, Cursor, Copilot, Aider, or local LLMs like Ollama) inside an interactive **Realistic 3D Three.js village** (plus **Classic 2D** fallback), an **Agents org chart & live communication graph**, and a **Fleet view**. Features **articulated chrome robot agents** (Blender-built **Prime units**, with the earlier procedural robot as the fallback), domain-adapted tools & landmarks, living village growth as your codebase expands (from a 9x9 clearing up to a 21x21 island), zoom & pan, six 3D camera views (including a walk-around **360° street-level view**), and **multi-project neighbour villages** whose robots fly over to work next door. A **Command Composer** in the side panel sends your agents new work or a note. Each building represents an area of your repository, its level tracks finished tasks, folder size grows machinery and floors, and checks light up at the Proving Ground.
+Watch your AI coding agents build your project in a local 3D village, then share it as a static 3D showcase.
 
-Built with Node 22+ built-ins, locally vendored **Three.js** (served offline from `/vendor/three/`), plain HTML/CSS, and a Canvas 2D fallback. It runs strictly on your own computer (`127.0.0.1`) with no external network requests and is never shipped to customers.
+UltronView turns a repository into an island village. Each building is an area of your code: its level tracks finished tasks, folder size adds floors and machinery, and checks light up at the Proving Ground. Every agent session is a robot. Claude Code, ChatGPT/Codex, Gemini, Antigravity, Cursor, Copilot, Aider and local LLMs such as Ollama all appear as robots that walk to the building they work on, weld, scan and draft. A robot flies next door when its agent touches a neighbour project. You get a **Realistic 3D** Three.js village with a **Classic 2D** fallback, an **Agents** org chart with a live communication graph, and a **Fleet** view.
+
+It is built for solo developers. It runs on your own computer (`127.0.0.1` only), needs Node.js 22+, and has no accounts, no telemetry and no external network requests. Three.js ships with it.
 
 ---
 
-## Preview & Standalone Dummy Demo
+## Quick start
 
-Want to see Agent Village immediately with **zero Node server or installation**? Open the self-contained standalone HTML preview directly in any browser:
+```bash
+npx ultronview demo                 # the 20-second demo village, in your browser
+npx ultronview                      # watch the project in this folder
+npx ultronview export --out dist    # a static 3D showcase for GitHub Pages, Vercel or Cloudflare Pages
+```
 
-- **Local file:** Open [examples/village-preview.html](examples/village-preview.html). It works straight from `file://`, and sample robot agents walk, run, jet-hop, weld, scan and draft UI. In it you can:
-  - drop into the **360° View** at street level, or switch between **3D Iso / Top-Down / Street / Follow Bot / Cinematic**;
-  - click any robot or building for its card, with **360° from here**, **Follow** and emotes such as **Jet hop**;
-  - watch simulated agent control: live spend with heat rings, plus an edit **Conflict**, a runaway **Loop** and a **Budget** cap that each hold a call until you **Approve** or **Block** it;
-  - grow feature machinery, switch context themes (**Software / Video / Email / AI / Game**), show 3 neighbour villages, open the **Agents** org chart, and use Day/Night and Full screen.
+- **`demo`** plays a scripted session: an edit conflict, a costly retry loop and the circuit breaker that stops it.
+- **The bare command** serves the current folder on the next free port and opens your browser; `--no-open` keeps the browser closed.
+- **`export`** writes a folder any static host can serve as it is.
 
-  [examples/README.md](examples/README.md) covers the scripted demo, URL options such as `?cam=pano&theme=night`, and the keys.
-- **Online GitHub preview:** [Launch standalone HTML preview](https://htmlpreview.github.io/?https://github.com/kalpeshattarde/ultronsworld/blob/main/examples/village-preview.html)
+`avw` is a short alias of `ultronview`: `npx ultronview` and an installed `avw` run the same command.
+
+---
+
+## Share a 3D showcase (`ultronview export`)
+
+```bash
+npx ultronview export                          # this folder, into ./dist
+npx ultronview export --project ../my-app --out ../my-app/site
+npx ultronview export --project ../api --project ../web --demo
+```
+
+| Option | Meaning |
+| :--- | :--- |
+| `--project <path>` | Project folder (default: the current folder). Repeat it, or use `--projects a,b`, for neighbour villages on one map |
+| `--out <dir>` | Folder to write (default `dist`). It must be new, empty, or an earlier export |
+| `--demo` | Show the demo's scripted robots at work, handy before you have hooks set up |
+
+The export scans the project the way the live village does and takes one snapshot of it.
+
+**What it writes:**
+- The village page and the Prime unit model.
+- The three.js modules the page uses (`vendor/three/`, with three.js's MIT license).
+- `contract.mjs` and `state.json`.
+- `.nojekyll`, so GitHub Pages serves the folder as it is.
+
+**How the page behaves:**
+- **Read-only:** it has no server behind it, so nothing on it can reach an agent. The Command Composer and the session controls are not shown.
+- **Relative URLs:** every URL is relative, so the site works at a domain's root and under a sub-path such as `https://<user>.github.io/<repo>/`.
+
+**Previewing it:** serve the folder over http (browsers do not load modules from `file://`):
+
+```bash
+npx serve dist
+```
+
+**What gets published:** `state.json` holds what the village shows, nothing more:
+- project and building names, and task counts;
+- the git branch and recent commit subjects;
+- robot names, what they were doing, and file names relative to the project.
+
+It never holds file contents, prompts, API keys or folder paths on your computer:
+- Project keys, which are hashes of folder paths, are replaced.
+- Text that looks like a secret or names a local folder becomes `[hidden]`.
+- If your config itself holds an absolute path, the export stops instead.
+
+Read `dist/state.json` before you publish.
+
+UltronView refuses to write into risky folders:
+- a drive root;
+- your home folder or a project folder (or any folder above one);
+- its own files;
+- a non-empty folder it did not write.
+
+### GitHub Pages
+
+1. In your repository, open **Settings → Pages**.
+2. Set **Source** to **GitHub Actions**.
+3. Add `.github/workflows/showcase.yml`:
+
+```yaml
+name: UltronView showcase
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 20 # recent commits for the village's git panel
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npx --yes ultronview export --out dist
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deployment
+        uses: actions/deploy-pages@v4
+```
+
+### Vercel and Cloudflare Pages
+
+```bash
+npx vercel deploy dist --prod
+npx wrangler pages deploy dist --project-name my-village
+```
+
+Any other static host works too: upload the folder.
+
+---
+
+## Watch your own project
+
+The examples below use `ultronview`; write `npx ultronview` if you run it through npx, or `node bin/avw.mjs` from a clone of this repository.
+
+```bash
+ultronview                                        # this folder, next free port, browser opens
+ultronview quickstart --dir ../my-app             # config, hooks, village, usage proxy, browser
+ultronview serve --project ../my-app              # one project (default port 4319)
+ultronview serve --project ../api --project ../web --project ../worker   # neighbour villages
+ultronview ensure --project ../my-app --port auto # start in the background unless already running
+ultronview list                                   # villages running on this machine
+```
+
+`quickstart` does the following, and Ctrl+C stops it:
+- writes `agents-village.config.json` if the project has none;
+- installs the Claude Code hooks (`--guard --read-usage`);
+- starts the village and the usage proxy on `127.0.0.1` and opens your browser;
+- prints the `ANTHROPIC_BASE_URL` / `OPENAI_BASE_URL` settings for PowerShell and bash.
+
+Pass `--port <number>` or `--port auto`, or set `ULTRONVIEW_PORT` (`AVW_PORT` still works). Run `ultronview help` for every command and option.
+
+### Install it for good
+
+```bash
+npm install -g ultronview
+```
+
+Claude Code hooks store the absolute path of UltronView's hook script. Hooks installed through `npx` point into npx's download cache, which npm can clear, so UltronView warns you when that happens. For hooks that keep working, install it globally (or keep a clone) and run `ultronview hooks install` again.
+
+---
+
+## Try it without installing anything
+
+Open [examples/village-preview.html](examples/village-preview.html) straight from disk: it needs no Node, server or install. Sample robots walk, run, jet-hop, weld, scan and draft UI. You can:
+- drop into the **360° View** at street level, or switch between **3D Iso / Top-Down / Street / Follow Bot / Cinematic**;
+- click any robot or building for its card, with **360° from here**, **Follow** and emotes such as **Jet hop**;
+- watch simulated agent control: live spend with heat rings, plus an edit **Conflict**, a runaway **Loop** and a **Budget** cap that each hold a call until you **Approve** or **Block** it;
+- grow feature machinery, switch context themes (**Software / Video / Email / AI / Game**), show 3 neighbour villages, open the **Agents** org chart, and use Day/Night and Full screen.
+
+[examples/README.md](examples/README.md) covers the scripted demo, URL options such as `?cam=pano&theme=night`, and the keys. Online: [launch the preview](https://htmlpreview.github.io/?https://github.com/kalpeshattarde/ultronview/blob/main/examples/village-preview.html).
 
 | 3D Isometric Village (Day Mode) | Combined Neighbour Villages (Night Mode) |
 | :---: | :---: |
-| ![Agent Village 3D Isometric Preview](examples/village-preview.svg) | ![Combined Neighbour Villages Night Preview](examples/village-neighbors-night.svg) |
+| ![UltronView 3D isometric preview](examples/village-preview.svg) | ![Combined neighbour villages, night](examples/village-neighbors-night.svg) |
 
 ### Prime unit robots
 
-In the full app's 3D view, every AI builder is a **Prime unit**. It is an original heavy android, modelled in Blender from Python code ([tools/blender/](tools/blender/README.md)). It has jointed arms and legs, crimson heat seams, and a chest core that glows in its provider's colour. The village loads it from `public/models/prime_unit.glb` (about 1 MB, no textures). Each unit walks, works, jet-hops, beams in and celebrates with the same animations as before.
+In the 3D view every agent is a **Prime unit**: an original heavy android, modelled in Blender from Python code ([tools/blender/](tools/blender/README.md)).
+- **Look:** jointed arms and legs, crimson heat seams, and a chest core that glows in its provider's colour.
+- **Model:** the village loads it from `public/models/prime_unit.glb` (about 1 MB, no textures).
 
 ![Prime unit robot from the front, three-quarter and back](examples/prime-unit.jpg)
 
 ![Prime units at work in the 3D village](examples/prime-village.jpg)
 
-- To use the earlier procedural robot instead, add `?bot=classic` to the URL. That robot is also the fallback if the model cannot load.
-- The standalone preview above, and the Classic 2D view, draw their own 2D robots.
-- To rebuild the model after changing the Blender code, use Blender 3.6 to 4.x:
+- Add `?bot=classic` to the URL to use the earlier procedural robot instead. It is also the fallback when the model cannot load.
+- The offline preview and the Classic 2D view draw their own 2D robots.
+- To rebuild the model after changing the Blender code (Blender 3.6 to 4.x):
 
 ```bash
 blender -b --factory-startup -P tools/blender/build_prime_unit.py -- --reset --web-glb public/models/prime_unit.glb
@@ -41,116 +186,79 @@ blender -b --factory-startup -P tools/blender/build_prime_unit.py -- --reset --w
 
 ---
 
-## Install, activate and start (paid product)
+## Views and controls
 
-Agent Village is sold as the **Agent Village Control Plane — Lifetime License** ($29 Early Bird for the first 15 buyers (Reg. $99)) at [ultronsworld.in](https://ultronsworld.in). Your purchase gives you access to this private repository and a license key. It is **not** published to the public npm registry, so never run `npx ultronsworld`: that would fetch whatever someone else publishes under the name.
+**Rendering and cameras**
+- **Realistic 3D and Classic 2D:** Three.js WebGL by default (shadows, bloom, waterfalls, welding sparks, sky and stars). Switch to **Classic 2D** at any time, or with `?render=2d`; it is also the fallback.
+- **Cameras:** **Orbit**, **Top-Down**, **Street**, **360° View**, **Follow Bot** and **Cinematic**. `V` cycles them and `C` toggles Cinematic.
+- **360° View (`?cam=pano`):**
+  - Stand at eye level and drag to look all the way around.
+  - Click the ground or a street arrow to walk there, or use `W`/`A`/`S`/`D` and the arrow keys.
+  - Read the compass, and jump anywhere from the minimap.
+  - Select a robot or building and choose **360° from here** to stand right beside it.
+- **Zoom, pan, rotate and quality:**
+  - Scroll to zoom toward the cursor, drag to orbit or pan, and double-click to fly closer.
+  - `+`, `-` and `0` zoom; `R` rotates 90°.
+  - **Quality: High / Low** (`?quality=low`) changes bloom and shadow detail.
+- **Day / Night and Full screen:**
+  - **Night mode** (`?theme=night`) lights windows and lanterns.
+  - **Full screen** (`F`) shows only the map with a compact HUD.
 
-Requires **Node.js 22+**. Runs strictly locally on `127.0.0.1` (`npm install` installs `three`; no external CDN scripts).
+**Robots**
+- **Animations:**
+  - Units beam in when a session starts and beam out when it ends.
+  - They stroll or run along the streets, and jet-hop over roofs for long trips.
+  - They power up when they start working, celebrate when they finish, and face each other when they exchange messages.
+  - The inspector card has **Wave**, **Celebrate**, **Scan**, **Power up** and **Jet hop**.
+  - Reduced-motion settings snap everything to its final pose.
+- **Agents tab (`?view=agents`):**
+  - The org chart runs **You · Founder & CEO**, then Project Teams, Lead Agents and Subagents.
+  - Live arcs show handoffs, questions, answers, blockers and pairing. The arcs are drawn in 3D as well; `?links=0` hides them.
 
-```bash
-git clone <your private repository URL> ultronsworld
-cd ultronsworld
-npm install
-npm install -g .                    # puts `avw` (and `ultronsworld`) on your PATH
-
-avw activate <your-license-key>     # once per machine; then it works fully offline
-avw quickstart --dir ../my-project  # config, hooks, village, usage proxy, browser
-```
-
-`avw quickstart` checks your license, writes `agents-village.config.json` if the project has none, installs the Claude Code hooks (`--guard --read-usage`), starts the village on `127.0.0.1` and the usage proxy, opens your browser, and prints the `ANTHROPIC_BASE_URL` / `OPENAI_BASE_URL` settings for PowerShell and bash. Ctrl+C stops it.
-
-| License command | What it does |
-| :--- | :--- |
-| `avw activate <key>` | Activates this machine with Polar once and saves it in `~/.agent-village/license.json` (works offline afterwards). Pipe the key in on stdin instead to keep it out of your shell history. |
-| `avw status [--check]` | Shows the license (masked key). `--check` confirms it with Polar. |
-| `avw deactivate [--local]` | Frees this machine's activation so you can move the license. `--local` forgets it here without asking Polar. |
-
-Every other command needs an activated license, except `help`, `list` and `hooks remove`. Without one, `avw` prints where to buy it and how to activate.
-
-See the 20-second showcase (conflict beam, retry loop, heat rings, circuit breaker) with:
-
-```bash
-avw demo
-```
-
-Watch any real project on your machine, or combine multiple projects as **connected neighbour villages**:
-
-```bash
-# Single project (default port 4319)
-avw serve --project ../my-project
-
-# Separate project-wise localhost servers with automatic free ports
-avw ensure --project ../project-a --port auto
-avw ensure --project ../project-b --port auto
-avw list
-
-# Combine multiple projects as connected neighbour villages on one 3D map
-avw serve --project ../frontend --project ../backend --project ../worker --demo
-```
-
-Pass `--port <number>` or `--port auto` (or set `AVW_PORT`). From a clone without the global install, use `node bin/avw.mjs` in place of `avw`.
+**Villages**
+- **Growing villages:**
+  - A small project starts on a 9x9 clearing.
+  - At 150, 600 and 2,000 tracked files (or 3, 5 and 7 feature folders), the island grows to 13x13, 17x17 and 21x21, with new avenues, fields and landmarks.
+  - Existing buildings never move. `?grid=13`, `17` or `21` previews a larger board.
+- **Project themes:** UltronView detects the kind of project (`video`, `audio`, `game`, `ai`, `email`, `commerce`, `data`, `mobile`, `web`, `software`) and adapts tool rigs, screens and landmarks. New `feat_*` modules appear as folders grow (`"growth": "auto"`).
+- **Neighbour villages:**
+  - Combined projects share one map, and **All** or a project pill glides to that island.
+  - When an agent works on a file in a neighbour project, its robot flies over to the building that owns the file, works there, and flies home.
 
 ---
 
-## Multiple Views, Living Growth, Zoom/Pan & Controls
+## How UltronView sees your agents
 
-- **Realistic 3D & Classic 2D:** Runs on Three.js WebGL by default (**Realistic 3D** with shadows, bloom, waterfalls, welding sparks, sky/stars, and articulated robots) and falls back cleanly or toggles anytime to **Classic 2D** (`?render=2d`).
-- **Camera Views:** Switch between **Orbit**, **Top-Down**, **Street**, **360° View**, **Follow Bot** (smoothly frames any active robot from an unobstructed 3/4 angle), and **Cinematic** auto-tour (`V` cycles views, `C` toggles Cinematic).
-- **360° View (`?cam=pano`):** Stand at eye level and drag to look all the way around. Click the ground or a street arrow to walk there, use `W`/`A`/`S`/`D` or the arrow keys, read the compass, and jump anywhere from the minimap. Select a robot or building and choose **360° from here** to stand right beside it.
-- **Prime units:** In 3D the robots are Prime units, a heavy android modelled in Blender (`tools/blender/`) with jointed arms and legs, crimson heat seams and a chest core in each provider's colour. Add `?bot=classic` to the URL to use the original procedural robot instead. That robot is also the fallback when the model cannot load.
-- **Robot Animations:** Units beam in when a session starts and beam out when it ends, stroll or run along the streets, jet-hop over the roofs for long trips, power up when they start working, celebrate when they finish, and turn to face each other when they exchange messages. The inspector card has **Wave**, **Celebrate**, **Scan**, **Power up** and **Jet hop** buttons. Reduced-motion settings snap everything to its final pose.
-- **Agents Hierarchy & Live Comms Tab:** Click **Agents** (`?view=agents`) to inspect the company org chart (**You · Founder & CEO** -> Project Teams -> Lead Agents -> Subagents) and real-time handoff, question, answer, blocker, done, and pairing communication arcs (also drawn live in 3D via **Agent links** / `?links=0`).
-- **Living Growth & Project-Domain Adaptation:** Automatically detects project context (`video`, `audio`, `game`, `ai`, `email`, `commerce`, `data`, `mobile`, `web`, `software`) to adapt tool rigs, holographic screens, and domain landmarks, while automatically growing building tiers, yard machinery, and new `feat_*` modules as repository folders expand (`"growth": "auto"`).
-- **Zoom, Pan, Rotate & Quality:** Scroll wheel zooms toward your cursor, drag orbits/pans smoothly, double-click flies closer, `+` / `-` / `100%` adjusts zoom (`+`, `-`, `0` keys), **Rotate 90°** (`R`) turns all 4 angles, and **Quality: High / Low** (`?quality=low`) toggles bloom & shadow detail.
-- **Growing villages:** A small project starts on a 9x9 clearing. As it grows (150, 600 and 2,000 tracked files, 3, 5 and 7 feature folders, or a full clearing), the island adds a ring to become 13x13, 17x17 and 21x21, with new avenues, fields and landmarks. Existing buildings never move, and an open page never shrinks a village. Add `?grid=13`, `17` or `21` to preview a larger board.
-- **Neighbour Village Switcher:** When multiple projects are combined, click **All** or any project pill to glide straight to that neighbour island and inspect its Builders, Gates, Git, and Log.
-- **Robots that fly next door:** When an agent reads or edits a file in a neighbour village on the same map, its robot lifts off, flies over to the building that owns the file, works there, and flies home when it is done. Cards and the roster say "visiting <village> / <building>".
-- **Day / Night mode:** Click **Night mode** / **Day mode** in the header (or add `?theme=night` to the URL). Buildings switch on warm lit windows, street lanterns cast pools of light, and stars twinkle overhead.
-- **Full-screen Village mode:** Click **Full screen** (or press `F`) to hide the header and side panel and view **only** the 3D map with a compact floating HUD. Press `F`, `Esc`, or click **Exit full screen** to return.
-
----
-
-## Watching ALL AI builders live (Claude, ChatGPT, Gemini, Antigravity, Local LLMs)
-
-Agent Village listens to all AI builders in four ways at once:
-1. **Claude Code hooks:** `avw hooks install` streams real-time tool/subagent events.
-2. **Any AI agent via `avw emit` or `POST /events`:** Any tool (ChatGPT/Codex, Gemini CLI, Cursor, Ollama/local script, Aider) can send live session pings:
+1. **Claude Code hooks:** `ultronview hooks install --project ../my-app` streams tool and subagent events in real time.
+2. **Any other agent, through `ultronview emit` or `POST /events`:** ChatGPT/Codex, Gemini CLI, Cursor, Aider or a local script can send live pings:
    ```bash
-   node bin/avw.mjs emit --project ../my-project --provider chatgpt --event PreToolUse --tool Edit --path src/api/auth.ts
-   node bin/avw.mjs emit --project ../my-project --provider local --event PreToolUse --tool Read --path docs/guide.md
+   ultronview emit --project ../my-app --provider chatgpt --event PreToolUse --tool Edit --path src/api/auth.ts
+   ultronview emit --project ../my-app --provider local --event PreToolUse --tool Read --path docs/guide.md
    ```
-3. **Commit signatures:** Commits tagged with `[antigravity]`, `[codex]`, `[chatgpt]`, `[gemini]`, `[cursor]`, `[copilot]`, `[aider]`, `[local]`, or `[ollama]` automatically bring that builder to the Gatehouse with its latest commit.
-4. **Live modified files:** Even without hooks, edits in the working tree within the last 20 seconds light up the matching building on the village scan.
+3. **Commit signatures:** commits tagged `[antigravity]`, `[codex]`, `[chatgpt]`, `[gemini]`, `[cursor]`, `[copilot]`, `[aider]`, `[local]` or `[ollama]` bring that agent to the Gatehouse with its latest commit.
+4. **Your working tree:** even without hooks, files edited in the last 20 seconds light up their building.
 
----
+**Tasks:** building levels come from your task list.
+- **A Markdown table:** the default is `plan/TASKS.md`, falling back to `TASKS.md`. Rows need a task ID (such as `API-12`) and a `Status` column.
+- **A checklist:** with no matching table, UltronView counts checklist items in `TASKS.md`, `TODO.md` or `README.md`.
+  - `- [x]` is done, `- [ ]` to do, and `- [/]` or `- [~]` in progress.
+  - An item goes to the building whose task prefix starts it, else to the building named by the heading above it.
 
-## Auto-start prompt and background starter
+### Starting the village from your agent
 
-Because browsers cannot launch local OS processes directly, you have two easy ways to auto-start the backend:
-
-1. **One command (`avw ensure`):** Starts the server detached in the background only if it is not already running:
-   ```bash
-   node bin/avw.mjs ensure --project ../my-project
-   ```
-2. **Opt-in hook auto-start:**
-   ```bash
-   node bin/avw.mjs hooks install --project ../my-project --autostart
-   ```
-   When Claude Code starts a session and the village server is down, the hook starts it in the background automatically.
-3. **Universal & Multi-Project Auto-Start Prompts:** See [PROMPTS.md](PROMPTS.md) for copy-paste prompts covering **single projects**, **separate project-wise localhost servers**, and **combined neighbour villages** — or generate one directly:
-   ```bash
-   node bin/avw.mjs prompt --project ../my-project
-   node bin/avw.mjs prompt --project ../frontend --project ../backend
-   node bin/avw.mjs prompt --project ../frontend --project ../backend --separate
-   ```
+Browsers cannot start local programs, so there are three ways to bring the village up:
+- **`ultronview ensure --project ../my-app`** starts it in the background unless it is already running.
+- **`ultronview hooks install --project ../my-app --autostart`** starts it when a Claude Code session begins.
+- **`ultronview prompt --project ../my-app`** prints a copy-paste prompt for any agent.
+  - `--separate`, or more than one `--project`, prints prompts for several projects.
+  - `--npx` or `--global` sets how the agent runs UltronView.
+  - [PROMPTS.md](PROMPTS.md) has ready-made prompts.
 
 ---
 
 ## Config file (`agents-village.config.json`)
 
-Place an optional `agents-village.config.json` in the root of your watched project. If missing, Agent Village uses sensible generic defaults. If invalid, Agent Village reports the problem in plain words and stops safely.
-
-See [examples/agents-village.config.json](examples/agents-village.config.json) for a full sample. Supported options:
+The config file is optional; put it in the root of the watched project. Without it UltronView uses generic defaults. If it is invalid, UltronView explains the problem in plain words and stops. [examples/agents-village.config.json](examples/agents-village.config.json) is a full sample.
 
 | Option | Purpose | Default |
 | :--- | :--- | :--- |
@@ -165,24 +273,21 @@ See [examples/agents-village.config.json](examples/agents-village.config.json) f
 | `coverageDir` | Optional folder containing `<squad-id>.json` coverage arrays | `fleet/coverage` |
 | `messageLog` | Relative path to the JSON Lines message log | `fleet/messages.jsonl` |
 | `neighbors` | Optional list of sibling project paths or `{ id?, name?, path }` objects to combine as neighbour villages | `[]` |
-| `growth` | Automatically promote discovered feature folders into new buildings/machinery (`"auto"` or `"off"`) | `"auto"` |
+| `growth` | Promote discovered feature folders into new buildings and machinery (`"auto"` or `"off"`) | `"auto"` |
 
 ---
 
 ## Hooks on and off
 
 ```bash
-# Turn hooks ON for a project
-node bin/avw.mjs hooks install --project ../my-project
-
-# Turn hooks ON with automatic background server launch on SessionStart
-node bin/avw.mjs hooks install --project ../my-project --autostart
-
-# Turn hooks OFF for a project
-node bin/avw.mjs hooks remove --project ../my-project
+ultronview hooks install --project ../my-app              # on
+ultronview hooks install --project ../my-app --autostart  # on, and start the village with each session
+ultronview hooks remove --project ../my-app               # off
 ```
 
-Restart Claude Code after installing or removing hooks. `hooks install` edits **only** `<project>/.claude/settings.local.json`, points to this tool's absolute hook path (`src/hook.mjs`), and never blocks Claude Code if the server is offline.
+Restart Claude Code after installing or removing hooks.
+- `hooks install` edits only `<project>/.claude/settings.local.json`. Your other settings and hooks stay as they were.
+- The hooks never slow Claude Code down or block it when the village is not running.
 
 ---
 
@@ -197,110 +302,125 @@ Each of these is opt-in:
 ```bash
 # Guard mode: PreToolUse waits while a session is paused, over budget, or held for a loop or conflict.
 # Approve lets the call run; Block stops it and tells the agent why. Held calls are blocked after 600s.
-node bin/avw.mjs hooks install --project ../my-project --guard --guard-timeout 600
+ultronview hooks install --project ../my-app --guard --guard-timeout 600
 
 # Count Claude Code token usage from its transcript (only model names and token counts are read)
-node bin/avw.mjs hooks install --project ../my-project --read-usage
+ultronview hooks install --project ../my-app --read-usage
 
 # Or route API calls through a local usage proxy with budgets and a runaway kill switch
-node bin/avw.mjs proxy --project ../my-project --budget 5 --daily-budget 25 --max-rpm 60
+ultronview proxy --project ../my-app --budget 5 --daily-budget 25 --max-rpm 60
 #   ANTHROPIC_BASE_URL=http://127.0.0.1:4320/anthropic
 #   OPENAI_BASE_URL=http://127.0.0.1:4320/openai/v1
 ```
 
-Use either `--read-usage` or the proxy for an agent, not both, or its spend is counted twice. Run `node bin/avw.mjs proxy --help` for every proxy option, including price overrides (`--pricing prices.json`).
+Use either `--read-usage` or the proxy for an agent, not both, or its spend is counted twice. `ultronview proxy --help` lists every proxy option, including price overrides (`--pricing prices.json`).
 
-Sessions can also be controlled over local HTTP, for example:
+**The panel's controls:**
+- **Pause** / **Resume** and a budget cap on each lead agent's row.
+- **Approve** / **Block** on held calls.
+
+**The same controls over local HTTP:**
 
 ```bash
 curl -X POST http://127.0.0.1:4319/control/session -H "content-type: application/json" \
   -d '{"session":"<12-char session id>","action":"pause"}'
 ```
 
-The actions are `pause`, `resume`, `approve`, `block` and `budget` (with `budgetUsd`). Session ids are the keys of `sessions` in `GET /state`. The village panel has the same controls: **Pause** / **Resume** and a budget cap on each lead agent's row, and **Approve** / **Block** on held calls. The offline [preview](examples/village-preview.html) plays a conflict, a runaway loop and a budget hold with demo numbers.
+The actions are `pause`, `resume`, `approve`, `block` and `budget` (with `budgetUsd`). Session ids are the keys of `sessions` in `GET /state`.
 
 ---
 
 ## Command your agents (Command Composer)
 
-The **Command** box at the top of the side panel sends work to your agents. It talks to the village's lead agent until you click a robot (in the 3D or 2D village, or its row under **Builders**); then it talks to that robot. **Back to lead** goes back, and the inspector card's **Command** button puts your cursor in the box.
+The **Command** box at the top of the side panel sends work to your agents.
+- **Who it talks to:**
+  - The village's lead agent, until you click a robot (in the 3D or 2D village, or its row under **Builders**); then that robot.
+  - **Back to lead** goes back to the lead agent.
+  - The inspector card's **Command** button puts your cursor in the box.
+- **New run** starts a new agent in the village's project folder: Claude Code (`claude -p`) or Codex (`codex exec`).
+  - For the lead agent, your text goes as typed.
+  - For a helper or another agent, the new run is told it is taking over that robot's role, with its area and the file it is working on.
+- **Let it edit files** is off by default.
+  - On: Claude Code runs with `--permission-mode acceptEdits`, and Codex with `--sandbox workspace-write`.
+  - Off: they keep their default permissions (Codex works read-only).
+- **Note** leaves a message for a running Claude Code lead agent (for a helper, its lead).
+  - The lead reads it at its next tool call, or when its turn ends, through the project's hooks.
+  - Notes stay in memory only: at most 5 per session, for 15 minutes.
 
-- **New run** starts a new agent in the village's project folder: Claude Code (`claude -p`) or Codex (`codex exec`). For the lead agent your text goes as typed. For a helper or another agent, the new run is told it is taking over that robot's role, with its area and the file it is working on. Its robot arrives in the village straight away.
-- **Let it edit files** is off by default. When on, Claude Code runs with `--permission-mode acceptEdits` and Codex with `--sandbox workspace-write`. When off, they keep their default permissions (Codex works read-only).
-- **Note** leaves a message for a running Claude Code lead agent (for a helper, its lead). The lead reads it at its next tool call, or when its turn ends, through the project's hooks (`avw hooks install`). The roster shows how many notes wait. Notes stay in memory only: at most 5 per session, for 15 minutes.
-- If the robot you picked leaves before you send, the box keeps it as the target, says it has left, and sends nothing until you pick another robot or go back to the lead.
+**What a run needs:**
+- The `claude` or `codex` command on your `PATH`, or its full path in `AVW_CLAUDE_BIN` / `AVW_CODEX_BIN`.
+- For Codex, a project that is a git repository.
 
-You need the `claude` or `codex` command on your `PATH`, or its full path in `AVW_CLAUDE_BIN` / `AVW_CODEX_BIN`. Codex also needs the project to be a git repository. Up to 4 runs go at once, and each is stopped after 60 minutes. The village shows what a run does (its robot, and with the project's hooks its tools and files), not its replies: Claude Code and Codex keep their own session history. Stopping the village does not stop runs already going.
+**Run limits:** up to 4 runs go at once, and each is stopped after 60 minutes. [CONTEXT.md](CONTEXT.md#9-command-composer-post-controlprompt) describes `POST /control/prompt`.
 
-The same commands work over local HTTP from the village page (`POST /control/prompt`); see [CONTEXT.md](CONTEXT.md#9-command-composer-post-controlprompt) for the fields and answers.
+---
+
+## Fleet message board (`ultronview msg`) and Fleet view
+
+The board works with the village running (`POST /fleet/messages`) or stopped; when stopped, it appends to `messageLog`.
+
+```bash
+ultronview msg send --project ../my-app \
+  --from fleet-qa-lead --to fleet-ui-lead --kind question \
+  --subject "Which test fixtures cover auth?" --body "Need cases for token expiry." \
+  --ref QA-01 --ref docs/GUIDE.md
+
+ultronview msg inbox --project ../my-app --to fleet-ui-lead --limit 20
+ultronview msg thread m-1764700000000-ab12 --project ../my-app
+```
+
+The **Fleet** tab shows squad districts, member counts, coverage bars, active leads and specialists, and animated message runners.
 
 ---
 
 ## Privacy and safety
 
-Only minimal metadata ever leaves Claude Code to your own computer (`127.0.0.1`):
-- Event name, 12-character SHA-256 session hash, provider/agent ID/type, tool name
-- **Project-relative** file path for file tools (files outside the repo become `"(outside repo)"`; the UI displays only the file base name)
-- For shell commands: only the program name and a matched category (`typecheck`, `lint`, `tests`, `git_commit`, etc.)
+From your agents to your own computer (`127.0.0.1`), only minimal metadata travels:
+- the event name, a 12-character SHA-256 session hash, the provider and agent id or type, and the tool name;
+- a file path relative to the project, for file tools. Files outside the repository become `"(outside repo)"`, and the page shows only the file name;
+- for shell commands, only the program name and a matched category (`typecheck`, `lint`, `tests`, `git_commit`, and so on).
 
-Never sent or stored: file contents, prompts, full shell commands, tool output, transcript paths, or secrets. A file in a neighbour village is sent as that village's hashed key and a path relative to its folder.
+**Never sent or stored:** file contents, prompts, full shell commands, tool output, transcript paths or secrets. A file in a neighbour village is sent as that village's hashed key and a path relative to its folder.
 
-The opt-in extras keep the same rule. `--read-usage` sends only model names and token counts. `avw proxy` passes requests and responses through unchanged and sends the village only each response's usage numbers and model name; prompts, completions, headers and API keys are never stored or logged.
+**The opt-in extras keep the same rule:**
+- `--read-usage` sends only model names and token counts.
+- `ultronview proxy` passes requests and responses through unchanged, and sends the village only each response's usage numbers and model name. Prompts, completions, headers and API keys are never stored or logged.
 
-The Command Composer takes commands only from the village page itself (`Origin` check, `403` otherwise). It starts an agent only in the folder of a village this server shows, with `spawn`, an argument list and no shell, and passes your text on the agent's stdin, never on its command line. Your text is never logged, stored in the village state or shown to other viewers. A note reaches your agent only with a signature made with your own key (`~/.agent-village/steer.key`, readable only by you), so no other program can slip one in.
+**The Command Composer:**
+- It takes commands only from the village page itself (an `Origin` check; `403` otherwise).
+- It starts an agent only in the folder of a village this server shows, with `spawn`, an argument list and no shell.
+- It passes your text on the agent's stdin, never on its command line. Your text is never logged, stored in the village state or shown to other viewers.
+- A note reaches your agent only with a signature made with your own key (`~/.ultronview/steer.key`, readable only by you), so no other program can slip one in.
 
-Server guards:
+**Server guards:**
 - Binds `127.0.0.1` only.
 - Rejects requests with non-local `Host` headers (`421`), and control requests from other web pages (`403`).
-- Enforces `application/json` content types (`415`), `8 KB` body caps (`413`), schema validation (`400`), no CORS headers, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, and strict `Content-Security-Policy` (`default-src 'self'`).
+- Enforces `application/json` content types (`415`), `8 KB` body caps (`413`) and schema validation (`400`).
+- Sends no CORS headers, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and a strict `Content-Security-Policy` (`default-src 'self'`).
 - All DOM updates use `createElement` and `textContent` only (never `innerHTML`).
 
----
-
-## Fleet message board (`avw msg`) & Fleet view
-
-Works with the server running (`POST /fleet/messages`) or stopped (appends directly to `messageLog`):
-
-```bash
-node bin/avw.mjs msg send --project ../my-project \
-  --from fleet-qa-lead --to fleet-ui-lead --kind question \
-  --subject "Which test fixtures cover auth?" --body "Need cases for token expiry." \
-  --ref QA-01 --ref docs/GUIDE.md
-
-node bin/avw.mjs msg inbox --project ../my-project --to fleet-ui-lead --limit 20
-node bin/avw.mjs msg thread m-1764700000000-ab12 --project ../my-project
-```
-
-Switch to the **Fleet** tab to view squad districts, member counts, coverage bars, active leads/specialists, and animated message runners.
+[Share a 3D showcase](#share-a-3d-showcase-ultronview-export) explains what an export publishes.
 
 ---
 
 ## Windows notes
 
-- **PowerShell 5.1:** PowerShell 5.1 does not support `&&` chaining; use `;` and check `$LASTEXITCODE` / `$?`.
-- **Headless screenshots:** Pages with a live EventSource (`/stream`) stay open forever under `--virtual-time-budget`. Use `--timeout` or drive headless Chrome over `--remote-debugging-port` with Node's built-in `WebSocket`.
-- **Narrow phone viewports:** Headless Chrome on Windows clamps `--window-size` around 500 px; use Chrome DevTools `Emulation.setDeviceMetricsOverride` (`width: 375`) to test phone layouts cleanly.
+- **PowerShell 5.1:** `&&` does not work there; chain commands with `;` and check `$LASTEXITCODE`.
+- **Command Composer:** the village runs `claude.exe` directly, and runs an npm-installed `claude.cmd` or `codex.cmd` through `node`, so no shell is involved. If it cannot find the CLI, set its full path before starting the village: `$env:AVW_CLAUDE_BIN = "C:\path\to\claude.exe"`.
+- **Headless screenshots:** a live page keeps its event stream (`./stream`) open, so `--virtual-time-budget` never finishes. Use `--timeout`, or drive headless Chrome over `--remote-debugging-port`. An exported showcase has no stream, so either works.
 - **Temp paths:** Node on Windows resolves `"/tmp"` to `C:\tmp`; use `os.tmpdir()` in scripts and tests.
-- **Command Composer:** The village runs `claude.exe` directly and runs an npm-installed `claude.cmd` or `codex.cmd` through `node`, so no shell is involved. If it cannot find the CLI, set `AVW_CLAUDE_BIN` or `AVW_CODEX_BIN` to the full path before `avw serve` (PowerShell: `$env:AVW_CLAUDE_BIN = "C:\path\to\claude.exe"`).
 
 ---
 
-## Distribution (private, no public npm)
-
-`package.json` is marked `"private": true`, so `npm publish` refuses: buyers install from the private repository (`npm install -g .`). It still has both `avw` and `ultronsworld` binaries and a strict `files` allowlist (`bin/`, `src/`, `public/`, `examples/`, `README.md`, `PROMPTS.md`, `LICENSE`), so `npm pack` makes a clean tarball if you ever hand out a download instead.
-
-Before shipping a build, set your Polar organization id in `POLAR_ORG_ID` (`src/license.mjs`); `AVW_POLAR_ORG_ID` overrides it, and `AVW_POLAR_SANDBOX=1` tests against Polar's sandbox. `AVW_PRO=1` skips the license check for development and demo recording.
-
-> **Note on persistent Claude Code hooks:** `avw hooks install` stores the absolute path to `src/hook.mjs`, so install from a clone you keep (or the global install) rather than a temporary folder.
-
----
-
-## Tests and formatting
+## Develop and test
 
 ```bash
+git clone https://github.com/kalpeshattarde/ultronview.git
+cd ultronview
 npm install
-npm test
-npm run format:check
+npm test                 # Vitest: 30 files, 443 tests
+npm run format:check     # Prettier
+node bin/avw.mjs demo    # run the CLI from the clone
 ```
 
 The Blender model has its own pure-Python tests, which need no Blender:
@@ -311,29 +431,28 @@ python3 -m unittest discover -s tools/blender/tests
 
 ---
 
-## Documentation Index
+## Documentation
 
-| Document | Audience & Purpose |
+| Document | What it covers |
 | :--- | :--- |
-| [USER-GUIDE.md](USER-GUIDE.md) | End-user guide for views, camera controls, Offline preview & troubleshooting |
-| [AGENT-SETUP.md](AGENT-SETUP.md) | Configuring Claude Code hooks, Antigravity/Codex/Gemini `avw emit` & multi-project hubs |
-| [PROMPT-GUIDE.md](PROMPT-GUIDE.md) & [PROMPTS.md](PROMPTS.md) | Copy-paste auto-start prompts & `avw prompt` CLI guide |
-| [APP-FLOWS.md](APP-FLOWS.md) | Runtime architecture, HTTP/SSE endpoints, profiling & rendering flows |
-| [PROJECT-STRUCTURE.md](PROJECT-STRUCTURE.md) | Annotated directory & file map across `bin/`, `src/`, `public/`, `examples/`, and `test/` |
-| [AGENTS.md](AGENTS.md) & [GEMINI.md](GEMINI.md) | Core developer/AI agent engineering rules and Windows/Antigravity guidelines |
-| [SKILL.md](SKILL.md) | Reusable AI skill workflow for operating & extending `ultronsworld` |
-| [CONTEXT.md](CONTEXT.md) | Stack, config schema & security boundary summary |
-| [tools/blender/README.md](tools/blender/README.md) | How the Prime unit robot is built in Blender and exported for the 3D village |
-| [CHANGES.md](CHANGES.md) | Unified changelog covering both Claude Code and Antigravity sessions |
-| [CONTINUATION.md](CONTINUATION.md) | Current repository state, workspace transition & next actions |
-| [MEMORY.md](MEMORY.md) | Windows PowerShell, `schannel` TLS, Three.js & Chrome DevTools gotchas |
-| [VALIDATION-REPORT.md](VALIDATION-REPORT.md) | Verified Prettier, Vitest (30 files / 430 tests) & browser check results |
+| [USER-GUIDE.md](USER-GUIDE.md) | Views, camera controls, the offline preview and troubleshooting |
+| [AGENT-SETUP.md](AGENT-SETUP.md) | Claude Code hooks, and `ultronview emit` for Antigravity, Codex, Gemini and others |
+| [PROMPT-GUIDE.md](PROMPT-GUIDE.md) and [PROMPTS.md](PROMPTS.md) | Copy-paste auto-start prompts and `ultronview prompt` |
+| [APP-FLOWS.md](APP-FLOWS.md) | Runtime architecture, HTTP/SSE endpoints, profiling and rendering |
+| [CONTEXT.md](CONTEXT.md) | Stack, config schema, endpoints and the security boundary |
+| [PROJECT-STRUCTURE.md](PROJECT-STRUCTURE.md) | Map of `bin/`, `src/`, `public/`, `examples/` and `test/` |
+| [AGENTS.md](AGENTS.md) and [GEMINI.md](GEMINI.md) | Engineering rules for contributors and AI agents |
+| [SKILL.md](SKILL.md) | A reusable AI skill for operating and extending UltronView |
+| [tools/blender/README.md](tools/blender/README.md) | How the Prime unit is built in Blender and exported |
+| [CHANGES.md](CHANGES.md) | Changelog |
+| [CONTINUATION.md](CONTINUATION.md) | Current state and next actions |
+| [MEMORY.md](MEMORY.md) | Windows, TLS, Three.js and Chrome DevTools gotchas |
+| [VALIDATION-REPORT.md](VALIDATION-REPORT.md) | Test, format and browser check results |
 
 ---
 
-## Credit and licence
+## Credit and license
 
-Inspired by `paulrobello/claude-office` (MIT); original code and art.
-Subagent role ideas adapted cleanly from the open-source template directory at `aitmpl.com`.
+MIT License. Copyright (c) 2026 kalpeshattarde. See [LICENSE](LICENSE).
 
-Copyright (c) 2026 kalpeshattarde. All rights reserved. Agent Village is paid software with no open-source license: using it needs a purchased license (see [Distribution](#distribution-private-no-public-npm)).
+Inspired by `paulrobello/claude-office` (MIT); original code and art. Subagent role ideas adapted from the open-source template directory at `aitmpl.com`. Three.js (MIT) ships with UltronView and with every export.

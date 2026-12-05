@@ -4,6 +4,20 @@ Chronological record of work across both **Claude Code (`[claude-code]`)** and *
 
 ---
 
+## UltronView: Open Source on npm, with a Static 3D Showcase (`[claude-code]`, 2026-12-05)
+- **Package:** `ultronview@0.1.0`, MIT (`LICENSE` is back), no `"private"`, for npm. The `ultronview` and `avw` commands run the same CLI. `files` ships `bin/`, `src/`, `public/`, the example config and tasks, `LICENSE`, `README.md` and `PROMPTS.md`.
+- **No license gate:** `src/license.mjs`, `test/license.test.ts` and `AVW_PRO` are gone. `activate`, `deactivate` and `status` print a note that no key is needed.
+- **CLI:** bare `ultronview` watches the current folder and opens the browser; `--version`; hints say `npx ultronview` when run through npx, and `hooks install` warns when its hook would live in npx's cache.
+- **Settings folder and env:** `~/.ultronview` (`ULTRONVIEW_DIR`, or the older `AVW_LICENSE_DIR`) holds `steer.key`; an old `~/.agent-village/steer.key` is still read. `ULTRONVIEW_PORT` comes before `AVW_PORT`.
+- **`ultronview export` (`src/export.mjs`):** a static, read-only 3D showcase for GitHub Pages, Vercel or Cloudflare Pages: the page, only the three.js modules it imports, `contract.mjs` with `STATIC_SNAPSHOT = true`, and a sanitised `state.json`. Project keys are replaced; secrets and local paths become `"[hidden]"`; it refuses unsafe `--out` folders.
+- **Page:** every URL is relative, so an export works under a sub-path. In showcase mode the page reads `./state.json` once, shows a "Snapshot" pill and a read-only note, and hides the Command Composer and agent controls. The page and the offline preview say UltronView.
+- **Tasks:** with no task table, Markdown checklists (`- [x]`, `- [ ]`, `[/]`, `[~]`) in the tasks file, `TASKS.md`, `TODO.md` or `README.md` count (`taskSource`).
+- **three.js:** bare `"three"` imports in the vendored add-ons are rewritten to relative URLs, for the live server and exports alike.
+- **Docs:** README rewritten (three npx commands, a GitHub Pages workflow); AGENTS, CONTEXT, PROJECT-STRUCTURE, CONTINUATION and the guides updated.
+- **Tests:** 30 files, 443 tests (442 pass, 1 skipped on Windows). New `test/export.test.ts` loads the whole exported page under `/demo-repo/`.
+
+---
+
 ## `avw` Starts Through npm's Links (`[claude-code]`)
 - **Bug:** started through the link npm makes for a global install on macOS and Linux, or through a linked package folder (`npm install -g .`), `avw` exited at once and printed nothing. Its entry check compared `process.argv[1]`, which keeps links, with `import.meta.url`, which Node resolves to the real file.
 - **Fix:** `isEntryPoint` (`src/entry.mjs`) resolves both paths before comparing. `bin/avw.mjs`, `src/hook.mjs` and `src/msg.mjs` use it.

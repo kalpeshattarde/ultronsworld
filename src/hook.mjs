@@ -2,7 +2,7 @@
 // and exits 0 silently. Never forwards file contents, prompts, full commands, or tool output.
 // The one thing it may print: a steering note you left for this lead agent from the village page
 // (Command, Steer). It is handed over after a tool call or at the end of a turn, and only when the
-// village signed it with the key in ~/.agent-village, so nothing else on this computer can pose as
+// village signed it with the key in ~/.ultronview, so nothing else on this computer can pose as
 // the village and give your agent instructions. AVW_SESSION (set on runs the village starts) names
 // the session the events are reported under.
 // Opt-in extras:
@@ -24,6 +24,7 @@ import {
   findFreePort,
   findInstanceForProject,
   neighborTarget,
+  portFromEnv,
   probeServer,
   projectKey,
   registeredKeys,
@@ -696,7 +697,7 @@ async function main() {
       process.env.CLAUDE_PROJECT_DIR ||
       (typeof input?.cwd === "string" ? input.cwd : process.cwd());
     const cfg = await loadConfigSafe(root);
-    const explicitPort = Number(process.env.AVW_PORT) || Number(process.env.RF_VILLAGE_PORT);
+    const explicitPort = Number(portFromEnv(process.env)) || 0;
     const discovered = explicitPort ? null : await findInstanceForProject(root);
     let port = explicitPort || discovered?.port || cfg.port || 4319;
     // Projects the same server shows next to this one: a file in one of them is a visit there.
@@ -728,7 +729,7 @@ async function main() {
       if (verdict.block) {
         return finish(
           2,
-          `Agent Village blocked this tool call: ${verdict.reason}. Stop and ask the user how to continue.\n`,
+          `UltronView blocked this tool call: ${verdict.reason}. Stop and ask the user how to continue.\n`,
         );
       }
       return finish(0);

@@ -1,6 +1,6 @@
 # Prime Unit: Procedural Blender Model
 
-`tools/blender/` builds the Agent Village's **Prime unit** in Blender from Python. The Prime unit is a heavy android, **an original design for this project**. It is not a copy of any film, comic or game character.
+`tools/blender/` builds UltronView's **Prime unit** in Blender from Python. The Prime unit is a heavy android, **an original design for this project**. It is not a copy of any film, comic or game character.
 
 Each part is built as a low-density bmesh cage. A modifier stack then gives the cage its final shape. No part starts from a stock sphere or cube.
 

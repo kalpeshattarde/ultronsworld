@@ -1,4 +1,4 @@
-// Adds or removes Agent Village hooks in the watched project's .claude/settings.local.json.
+// Adds or removes UltronView hooks in the watched project's .claude/settings.local.json.
 // Never touches .claude/settings.json, keeps existing settings/hooks, and points at this tool's absolute hook path.
 // Default hooks are async (never slow Claude Code down). `guard: true` makes only PreToolUse synchronous
 // so the village can hold a tool call until you press Approve or Block.
@@ -12,13 +12,25 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const HOOK_FILE = path.resolve(HERE, "hook.mjs").split(path.sep).join("/");
 export const HOOK_COMMAND = `node "${HOOK_FILE}"`;
 export const HOOK_COMMAND_AUTOSTART = `node "${HOOK_FILE}" --autostart`;
+// Hooks written by this install, by an npm or npx install anywhere else, or by an older name of the
+// tool: reinstalling replaces them and removing takes them out.
 const LEGACY_MARKERS = [
   HOOK_FILE,
+  "ultronview/src/hook.mjs",
   "ultronsworld/src/hook.mjs",
   "agents-virtual-world/src/hook.mjs",
   "agent-village/hook.mjs",
 ];
 const TOOL_EVENTS = new Set(["PreToolUse", "PostToolUse", "PostToolUseFailure"]);
+
+/**
+ * True when `file` sits in npx's download cache (`.../_npx/<hash>/node_modules/...`). npm may clear
+ * that cache, and hooks pointing into it would then stop working.
+ * @param {string} [file]
+ */
+export function inNpxCache(file = HOOK_FILE) {
+  return /\/_npx\/[^/]+\/node_modules\//.test(String(file ?? "").replace(/\\/g, "/"));
+}
 
 function isOurs(h) {
   if (typeof h?.command !== "string") return false;
