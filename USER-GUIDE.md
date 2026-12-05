@@ -132,3 +132,21 @@ If the robot you picked leaves the village before you send, the box keeps it as 
 - **On the page:** the pill says **Snapshot** (or **Demo snapshot**), and a note says the page is read-only. There is no **Command** box (and no **Command** button on robot cards), no Pause, Approve or Block, and nothing on the page can reach an agent. You can still move the camera, open the 360° view, click robots and buildings, and switch tabs.
 - **Opening it:** use a web server (`npx serve dist`), not a double-click: browsers do not load the page's modules from a file address. It works at a domain's root and under a sub-path such as `https://<user>.github.io/<repo>/`.
 - **Where it writes:** `--out` must be a new or empty folder, or an earlier export. It refuses your home folder, a drive root, a project folder or a folder above one.
+
+---
+
+## 8. Troubleshooting
+
+### "127.0.0.1 refused to connect" (`ERR_CONNECTION_REFUSED`)
+
+`127.0.0.1` always means the computer the browser runs on, and the village page exists only while UltronView runs on that computer. The error means nothing is serving that address right now:
+
+- **UltronView is not running.** Start it in your project folder and keep that window open: closing it, or pressing Ctrl+C, stops the village. It opens your browser by itself once the village is up.
+  ```bash
+  npx ultronview
+  ```
+- **It did not start.** Read the terminal. `npm error 404 ... 'ultronview@*' is not in this registry` means npm could not find the package (a typo, or a company registry without it); run it straight from GitHub instead, which needs Git: `npx github:kalpeshattarde/ultronview`. UltronView needs Node.js 22 or newer (`node --version`).
+- **Another port.** When port 4319 is taken, UltronView uses the next free one (4320, 4321, ...). Open the address it printed, or run `npx ultronview list` to see the villages running on this computer.
+- **A link on a website or in a chat.** A `http://127.0.0.1:...` link opens the reader's own computer, so it works only for someone already running UltronView there, and never on a phone. To show your village to other people, share an exported showcase (section 7), or point them to `npx ultronview demo`.
+
+A village page that is already open keeps trying. While UltronView is stopped it shows sample data, with a note that the village server is not running, and it goes live again by itself when you start UltronView on the same port.

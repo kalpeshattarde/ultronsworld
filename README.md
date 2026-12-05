@@ -20,6 +20,10 @@ npx ultronview export --out dist    # a static 3D showcase for GitHub Pages, Ver
 - **The bare command** serves the current folder on the next free port and opens your browser; `--no-open` keeps the browser closed.
 - **`export`** writes a folder any static host can serve as it is.
 
+**Keep the window open:** the village runs only while its command does. If your browser says **127.0.0.1 refused to connect**, UltronView is not running on that computer; see [Troubleshooting](USER-GUIDE.md#8-troubleshooting).
+
+**From GitHub:** `npx github:kalpeshattarde/ultronview demo` runs the latest version straight from this repository, without the npm registry. It needs Git.
+
 `avw` is a short alias of `ultronview`: `npx ultronview` and an installed `avw` run the same command.
 
 ---

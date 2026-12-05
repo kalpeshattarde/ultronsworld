@@ -300,7 +300,11 @@ async function cmdServe(argv) {
 
   const label = app.getState().projectName;
   const url = `http://127.0.0.1:${actualPort}`;
-  console.log(`UltronView (${label}) on ${url} (Ctrl+C to stop)${demo ? " [demo]" : ""}`);
+  // One write, so the reminder always arrives with the address.
+  console.log(
+    `UltronView (${label}) on ${url} (Ctrl+C to stop)${demo ? " [demo]" : ""}\n` +
+      "Keep this window open: the village runs only while this command does.",
+  );
   if (argv.includes("--open")) openUrl(url);
   if (dirs.length > 1) {
     console.log(

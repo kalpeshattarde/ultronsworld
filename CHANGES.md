@@ -4,6 +4,14 @@ Chronological record of work across both **Claude Code (`[claude-code]`)** and *
 
 ---
 
+## Start Help: "127.0.0.1 refused to connect" (`[claude-code]`, 2026-12-05)
+- **Cause:** the browser shows this when nothing serves the village's address: UltronView is not running on that computer, it stopped when its window closed, or `npx ultronview` could not fetch the package. Before `ultronview` is on npm, `npx ultronview` answers E404 on every computer, except inside a clone of this repository, where npx runs the clone's own copy.
+- **CLI:** `serve`, `demo` and the bare command print "Keep this window open: the village runs only while this command does." under the address, in the same write.
+- **Docs:** USER-GUIDE.md has a Troubleshooting section (8), which the README's documentation table already named. The README's Quick start links to it and gives `npx github:kalpeshattarde/ultronview demo`, which runs the latest version from GitHub without the npm registry (it needs Git).
+- **Tests:** `test/cli-serve.test.ts` waits for the reminder. 30 files, 443 tests.
+
+---
+
 ## UltronView: Open Source on npm, with a Static 3D Showcase (`[claude-code]`, 2026-12-05)
 - **Package:** `ultronview@0.1.0`, MIT (`LICENSE` is back), no `"private"`, for npm. The `ultronview` and `avw` commands run the same CLI. `files` ships `bin/`, `src/`, `public/`, the example config and tasks, `LICENSE`, `README.md` and `PROMPTS.md`.
 - **No license gate:** `src/license.mjs`, `test/license.test.ts` and `AVW_PRO` are gone. `activate`, `deactivate` and `status` print a note that no key is needed.

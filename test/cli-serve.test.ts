@@ -305,7 +305,8 @@ describe("ultronview with no command", () => {
       stdio: ["ignore", "pipe", "pipe"],
     });
     procs.push(child);
-    const out = await waitForOutput(child, `127.0.0.1:${port}`);
+    // The village runs only while this command does, and the command says so under its address.
+    const out = await waitForOutput(child, "Keep this window open");
     expect(out).toContain(`UltronView (Acme Web App) on http://127.0.0.1:${port}`);
     const state = await (await fetch(`http://127.0.0.1:${port}/state`)).json();
     expect(state.projectName).toBe("Acme Web App");
