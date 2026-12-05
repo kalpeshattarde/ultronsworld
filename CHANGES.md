@@ -14,6 +14,7 @@ Chronological record of work across both **Claude Code (`[claude-code]`)** and *
 - **Tasks:** with no task table, Markdown checklists (`- [x]`, `- [ ]`, `[/]`, `[~]`) in the tasks file, `TASKS.md`, `TODO.md` or `README.md` count (`taskSource`).
 - **three.js:** bare `"three"` imports in the vendored add-ons are rewritten to relative URLs, for the live server and exports alike.
 - **Docs:** README rewritten (three npx commands, a GitHub Pages workflow); AGENTS, CONTEXT, PROJECT-STRUCTURE, CONTINUATION and the guides updated.
+- **Pages workflow:** the README's workflow uses the current major versions: `actions/checkout@v7`, `actions/setup-node@v7` (with `package-manager-cache: false`), `actions/upload-pages-artifact@v5` and `actions/deploy-pages@v5`.
 - **Tests:** 30 files, 443 tests (442 pass, 1 skipped on Windows). New `test/export.test.ts` loads the whole exported page under `/demo-repo/`.
 
 ---

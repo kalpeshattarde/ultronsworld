@@ -96,19 +96,22 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 20 # recent commits for the village's git panel
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
+          package-manager-cache: false # the export installs nothing from the repository
       - run: npx --yes ultronview export --out dist
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 ```
+
+The upload step leaves out hidden files, so `.nojekyll` and `.ultronview-export` are not published; that is fine, because a GitHub Actions deployment runs no Jekyll.
 
 ### Vercel and Cloudflare Pages
 

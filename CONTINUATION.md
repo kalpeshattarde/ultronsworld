@@ -135,7 +135,7 @@ Nothing is committed, pushed or published, and `git remote` is unchanged.
   - `ultronview@0.1.0`, `"license": "MIT"`, no `"private"`, MIT `LICENSE` (Copyright (c) 2026 kalpeshattarde).
   - The bins `ultronview` and `avw` both run `bin/avw.mjs`.
   - `files` packs `bin/`, `src/`, `public/`, `examples/{README.md,TASKS.md,agents-village.config.json}`, `LICENSE`, `README.md` and `PROMPTS.md`. README images, SVGs and `village-preview.html` stay out.
-- **`npm pack --dry-run`:** {{PACK}}.
+- **`npm pack --dry-run`:** 52 files, 906.6 kB packed, 2.0 MB unpacked.
 - **Tests:**
   - 30 Vitest files, 443 tests: 442 pass, plus 1 skipped on Windows.
   - `test/license.test.ts` was removed: its quickstart tests moved to `test/cli-serve.test.ts`, and `proxyCountsUsage` moved to `test/hook-guard.test.ts`.

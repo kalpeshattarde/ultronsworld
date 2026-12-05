@@ -12,7 +12,7 @@
 | :--- | :--- | :--- |
 | **Prettier Style Check** | `npm run format:check` | `All matched files use Prettier code style!` |
 | **Vitest Full Suite** | `npm test` (`vitest run`) | `30 passed (30)` test files, `442 passed \| 1 skipped (443)` tests. The skipped one is the POSIX-only "finds a real executable file on PATH", on Windows |
-| **npm Package** | `npm pack --dry-run` | {{PACK}} |
+| **npm Package** | `npm pack --dry-run` | `ultronview-0.1.0.tgz`: `52` files, `906.6 kB` packed, `2.0 MB` unpacked. `LICENSE` is packed; README images, the SVGs and `village-preview.html` are not |
 
 ### Automated Suite Breakdown (30 Files / 443 Tests)
 - `test/agents.test.ts` (6 tests) — Org hierarchy (`buildOrg`), subagent job titles (`orgTitle`), agent comms links, row wrapping (`splitRows`, `layoutOrg` with a box), spine edge routing (`orgEdgePath`), card-edge clipping (`clipToCard`) and fit scale (`chartScale`)
